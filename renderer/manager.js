@@ -771,7 +771,17 @@ async function loadHue() {
     toast(hide ? "全部隱藏了，打開想要的就好" : "全部顯示");
     loadHue();
   }));
-  $("hueItems").replaceChildren(bulk, ...d.items.map((it) => {
+  // 順序跟小組件一樣：排過的照排的，沒排過的燈→房間→場景→全部關閉（冷氣、電扇在最後）
+  const ord = [...(info.order || [])];
+  const rank = (it) => { const i = ord.indexOf(it.id); return i < 0 ? 1e4 + ({ light: 0, room: 1000, scene: 2000, off: 3000 }[it.kind] ?? 4000) : i; };
+  const items = [...d.items].sort((a, b) => rank(a) - rank(b));
+  const move = async (i, dir) => {
+    const ids = items.map((x) => x.id);
+    [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
+    await window.api.huePrefs({ order: ids });
+    loadHue();
+  };
+  $("hueItems").replaceChildren(bulk, ...items.map((it, i) => {
     const row = document.createElement("div");
     row.className = "row";
     const sub = it.kind === "room" ? `房間 · ${it.count} 盞燈`
@@ -784,7 +794,11 @@ async function loadHue() {
       ? `<select class="select small">${MODES.map(([k, n]) => `<option value="${k}" ${modeKey(sceneMode[it.id]) === k ? "selected" : ""}>${n}</option>`).join("")}</select>` : "";
     row.innerHTML = `<button class="row-icon icon-pick" title="點一下換圖示">${homeIconHTML(homeIconName(it, icons))}</button>
       <span class="row-text"><b>${escapeHTML(it.name)}</b><small>${sub}</small></span>
-      ${modeSel}<input type="checkbox" class="switch" title="顯示在小組件" ${hidden[it.id] ? "" : "checked"} />`;
+      ${modeSel}<span class="move"><button title="往前" ${i === 0 ? "disabled" : ""}>↑</button><button title="往後" ${i === items.length - 1 ? "disabled" : ""}>↓</button></span>
+      <input type="checkbox" class="switch" title="顯示在小組件" ${hidden[it.id] ? "" : "checked"} />`;
+    const [up, down] = row.querySelectorAll(".move button");
+    up.addEventListener("click", () => move(i, -1));
+    down.addEventListener("click", () => move(i, 1));
     row.querySelector("input").addEventListener("change", async (e) => {
       if (e.target.checked) delete hidden[it.id]; else hidden[it.id] = true;
       await window.api.huePrefs({ hidden });

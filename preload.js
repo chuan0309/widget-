@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("api", {
   // 放所有小組件的那個透明視窗
   onHostInit: (cb) => ipcRenderer.on("host:init", (_e, d) => cb(d)),
   onHostLayout: (cb) => ipcRenderer.on("host:layout", (_e, items) => cb(items)),
+  onHomeArrange: (cb) => ipcRenderer.on("home:arrange", (_e, key) => cb(key)),
   hostInteractive: (on) => ipcRenderer.send("host:interactive", !!on),
   hostMove: (key, x, y) => ipcRenderer.send("host:move", key, x, y),
   onWeatherRefresh: (cb) => ipcRenderer.on("weather:refresh", () => cb()),

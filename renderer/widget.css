@@ -449,3 +449,14 @@ body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on { background
 .hm-pop-ico .hm-photo { width: 40px; height: 40px; }
 /* Alt＋拖：換順序時拿起來的方塊 */
 .hm-tile.lifting { transform: scale(1.08); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35); z-index: 3; cursor: grabbing; opacity: 0.92; }
+
+/* 排列模式：方塊輕輕晃（像 iPhone 主畫面編輯），右上角「完成」 */
+.pane.home.arranging .hm-tile { cursor: grab; animation: hm-jiggle 0.28s ease-in-out infinite alternate; }
+.pane.home.arranging .hm-tile:nth-child(2n) { animation-delay: -0.14s; }
+.pane.home.arranging .hm-tile.lifting { animation: none; }
+@keyframes hm-jiggle { from { rotate: -1.2deg; } to { rotate: 1.2deg; } }
+.hm-done {
+  position: absolute; top: 6px; right: 6px; z-index: 5; height: 24px; padding: 0 12px; border: 0; border-radius: 12px;
+  background: var(--blue); color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+}

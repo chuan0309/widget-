@@ -308,6 +308,10 @@ ipcMain.on("widget:menu", (e, key) => {
     { label: "中", type: "radio", checked: cur === "m", click: () => setWidgetSize(key, "m") },
     { label: "大", type: "radio", checked: cur === "l", click: () => setWidgetSize(key, "l") },
     { type: "separator" },
+    // 家庭：進入排列模式，直接拖方塊換位置
+    ...((stackOf(key)?.items || [key]).includes("home")
+      ? [{ label: "排列家庭方塊…", click: () => hostWin?.webContents.send("home:arrange", key) }, { type: "separator" }]
+      : []),
     ...(stackOf(key)
       ? [
           { label: "編輯這個疊放…", click: () => openManager("widgets") },

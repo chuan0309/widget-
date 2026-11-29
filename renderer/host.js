@@ -1057,6 +1057,16 @@ document.addEventListener("pointerdown", (e) => {
 }, true);
 window.addEventListener("blur", () => { if (!homePanel?.picking) closeHomePanel(); });
 window.addEventListener("focus", () => { if (homePanel) homePanel.picking = false; });
+// 右鍵選單「排列家庭方塊」
+api.onHomeArrange?.((key) => {
+  const pane = instances.get(key)?.panes.get("home");
+  if (!pane) return;
+  pane.closest(".stack-scroll") && pane.scrollIntoView({ block: "nearest" });
+  WIDGETS.home.arrange(pane, true);
+});
+const endArrange = () => document.querySelectorAll(".pane.home.arranging").forEach((p) => WIDGETS.home.arrange(p, false));
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest?.(".pane.home.arranging")) endArrange(); }, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") endArrange(); });
 document.addEventListener("keydown", (e) => {
   if (!homePanel) return;
   if (e.key === "Escape") closeHomePanel(); else homePanel.keys?.(e);
@@ -1071,6 +1081,7 @@ WIDGETS.home = {
     pane.addEventListener("click", (e) => {
       const t = e.target.closest("[data-hid]");
       if (t?.dataset.skipClick) { delete t.dataset.skipClick; return; } // 剛剛是長按，不要再切換開關
+      if (pane.classList.contains("arranging")) return; // 排列模式：點了不開關
       WIDGETS.home.tap(pane, inst, e.target);
     });
     const begin = (t) => {
@@ -1089,11 +1100,12 @@ WIDGETS.home = {
       p.spec.apply(p.it, p.cur);
       api.homeAdjust(p.it.id, p.spec.send(p.cur)).finally(() => setTimeout(() => { homeAdjusting = false; p.t.classList.remove("adjust"); loadHome(true); }, 500));
     };
-    // 按住 Alt 拖方塊：換順序（放開就記住）
+    // 換順序：右鍵「排列家庭方塊」進入排列模式（方塊會晃），直接拖；按住 Alt 拖也可以。放開就記住
     let reorder = null;
+    const arranging = () => pane.classList.contains("arranging");
     pane.addEventListener("pointerdown", (e) => {
       const t = e.target.closest("[data-hid]");
-      if (!t || e.button !== 0 || !e.altKey) return;
+      if (!t || e.button !== 0 || !(e.altKey || arranging())) return;
       e.stopImmediatePropagation();
       reorder = { t, id: e.pointerId, moved: false };
       t.setPointerCapture?.(e.pointerId);
@@ -1130,7 +1142,7 @@ WIDGETS.home = {
     pane.addEventListener("pointercancel", endReorder, true);
     pane.addEventListener("pointerdown", (e) => {
       const t = e.target.closest("[data-hid]");
-      if (!t || e.button !== 0 || e.altKey) return;
+      if (!t || e.button !== 0 || e.altKey || arranging()) return;
       press = { t, x: e.clientX, y: e.clientY, id: e.pointerId, adj: null };
       press.timer = setTimeout(() => {
         if (!press) return;
@@ -1166,7 +1178,7 @@ WIDGETS.home = {
     // 滑鼠滾輪：往上增加、往下減少；停下來 0.6 秒才送出
     pane.addEventListener("wheel", (e) => {
       const t = e.target.closest("[data-hid]");
-      if (!t || press) return;
+      if (!t || press || arranging()) return;
       e.preventDefault();
       if (!wheel || wheel.t !== t) {
         if (wheel) { clearTimeout(wheel.timer); finish(wheel); }
@@ -1179,6 +1191,19 @@ WIDGETS.home = {
       wheel.timer = setTimeout(() => { const w = wheel; wheel = null; finish(w); }, 600);
     }, { passive: false });
     setTimeout(() => loadHome(true), 0); // 等小組件登記好再讀（不然第一次會被略過，要等 10 秒）
+  },
+  // 排列模式：方塊輕輕晃、右上角「完成」；按完成、Esc、點小組件外面都會結束
+  arrange(pane, on) {
+    pane.classList.toggle("arranging", on);
+    // 「完成」放在卡片上（不放在方塊那層，定時重畫方塊時才不會被洗掉）；按下去＝點到排列區外面，就結束了
+    const card = pane.closest(".card");
+    card?.querySelector(".hm-done")?.remove();
+    if (on && card) {
+      const b = document.createElement("button");
+      b.className = "hm-done";
+      b.textContent = "完成";
+      card.append(b);
+    }
   },
   showValue(t, spec, v) {
     const pane = t.closest(".pane");
