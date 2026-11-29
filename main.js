@@ -415,6 +415,7 @@ function ensurePopup() {
   popup.loadFile(path.join(__dirname, "renderer", "popup.html"));
   popup.webContents.once("did-finish-load", () => {
     if (!popup || popup.isDestroyed()) return;
+    log("popup window ready");
     popup.showInactive();
     setTimeout(() => {
       if (!popup || popup.isDestroyed()) return;
@@ -422,6 +423,8 @@ function ensurePopup() {
       if (popupDevice) { placePopup(); popup.webContents.send("popup:device", popupPayload(popupDevice)); }
     }, 150);
   });
+  popup.webContents.on("did-fail-load", (_e, code, desc) => log("popup load failed", code, desc));
+  popup.webContents.on("render-process-gone", (_e, d) => log("popup renderer gone", d));
   popup.on("closed", () => { popup = null; popupReady = false; });
   return popup;
 }
@@ -435,6 +438,7 @@ function placePopup() {
 // 彈窗跟著小組件背景：淺色＝白底，其他＝黑底
 const popupPayload = (d) => ({ ...d, theme: settings.background === "light" ? "light" : "dark" });
 function showPopup(device, { force = false } = {}) {
+  log("popup", device?.name, { gaming, force, exists: !!(popup && !popup.isDestroyed()), ready: popupReady });
   if (gaming && !force) return; // 遊戲模式：通知暫停（管理程式的「測試通知」例外）
   popupDevice = device;
   clearTimeout(popupTimer);
