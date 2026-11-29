@@ -580,8 +580,13 @@ function renderGeneral() {
   $("autostart").checked = state.autostart;
   $("desktopLayer").checked = state.desktopLayer;
   $("gameMode").value = state.settings.gameMode || "game";
+  // 遊戲模式中小組件和通知都會暫停：在藍牙頁也講清楚，不然會以為通知壞掉
+  $("btTestHint").textContent = state.gaming ? "⚠️ 現在是遊戲模式，藍牙通知暫停中（在「一般」可以改遊戲模式）" : "看看通知長什麼樣子";
+  $("btTestHint").classList.toggle("err", !!state.gaming);
   $("gameMsg").textContent = state.gaming
-    ? "現在是遊戲模式：小組件暫停中，遊戲關掉後會自動回來"
+    ? (state.settings.gameMode === "steam"
+      ? "現在是遊戲模式：Steam 開著（背景也算），小組件和通知都暫停中。想平常都看得到，改成「玩 Steam 遊戲時」"
+      : "現在是遊戲模式：小組件和通知都暫停中，遊戲關掉後會自動回來")
     : "玩遊戲時把小組件、通知、背景小幫手全部關掉，省下大部分記憶體；玩完自動開回來";
   $("dataFolder").textContent = state.dataFolder;
   $("version").textContent = state.version;

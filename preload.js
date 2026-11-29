@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld("api", {
   onHostLayout: (cb) => ipcRenderer.on("host:layout", (_e, items) => cb(items)),
   onHomeArrange: (cb) => ipcRenderer.on("home:arrange", (_e, key) => cb(key)),
   hostInteractive: (on) => ipcRenderer.send("host:interactive", !!on),
+  hostPainted: () => ipcRenderer.send("host:painted"),
   hostMove: (key, x, y) => ipcRenderer.send("host:move", key, x, y),
   onWeatherRefresh: (cb) => ipcRenderer.on("weather:refresh", () => cb()),
   onTint: (cb) => ipcRenderer.on("glass:tint", (_e, v) => cb(v)),

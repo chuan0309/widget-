@@ -232,12 +232,23 @@ function createHost() {
   hostWin.webContents.on("console-message", (_e, level, message, line, source) => {
     if (level >= 1) log("host console", level, message, `${path.basename(String(source))}:${line}`);
   });
-  const show = (why) => {
-    if (!hostWin || hostWin.isDestroyed() || hostWin.isVisible()) return;
-    log("host show", why);
-    hostWin.showInactive();
-    pinToDesktop(hostWin);
+  // 先用「完全透明」的方式秀出視窗，等小組件真的畫好（畫面回報 host:painted）才變不透明。
+  // 以前一秀出來畫面還沒畫好，Windows 會先塗一整片灰色蓋住桌面，要等很久才消失（遊戲模式結束、程式剛開時常見）
+  const hw = hostWin;
+  hw.setOpacity(0);
+  const reveal = (why) => {
+    if (hw.isDestroyed() || hw.getOpacity() === 1) return;
+    log("host reveal", why);
+    hw.setOpacity(1);
   };
+  const show = (why) => {
+    if (hw.isDestroyed() || hw.isVisible()) return;
+    log("host show", why);
+    hw.showInactive();
+    pinToDesktop(hw);
+    setTimeout(() => reveal("fallback after 6 s"), 6000); // 萬一畫面沒回報
+  };
+  hw.webContents.ipc.once("host:painted", () => setTimeout(() => reveal("painted"), 50));
   hostWin.once("ready-to-show", () => show("ready-to-show"));
   setTimeout(() => show("fallback after 4 s"), 4000); // 萬一 ready-to-show 沒來
   setTimeout(() => {
@@ -421,8 +432,8 @@ function placePopup() {
 
 // 彈窗跟著小組件背景：淺色＝白底，其他＝黑底
 const popupPayload = (d) => ({ ...d, theme: settings.background === "light" ? "light" : "dark" });
-function showPopup(device) {
-  if (gaming) return; // 遊戲模式：通知視窗關掉了，也不要為了通知再開
+function showPopup(device, { force = false } = {}) {
+  if (gaming && !force) return; // 遊戲模式：通知暫停（管理程式的「測試通知」例外）
   popupDevice = device;
   clearTimeout(popupTimer);
   clearTimeout(popupKill);
@@ -814,7 +825,8 @@ ipcMain.on("mgr:open-url", (_e, url) => {
   if (/^https:\/\/(calendar\.google\.com|opendata\.cwa\.gov\.tw)\//.test(String(url))) shell.openExternal(url);
 });
 ipcMain.on("mgr:open", (_e, section) => openManager(typeof section === "string" ? section : undefined));
-ipcMain.on("mgr:test-popup", () => showPopup({ id: "demo", name: "Aero Buds Pro", connected: true, battery: 85 }));
+// 測試通知：遊戲模式中也照樣跳（不然按了沒反應，會以為通知壞掉）
+ipcMain.on("mgr:test-popup", () => showPopup({ id: "demo", name: "Aero Buds Pro", connected: true, battery: 85 }, { force: true }));
 ipcMain.on("mgr:open-folder", () => shell.openPath(app.getPath("userData")));
 ipcMain.on("mgr:quit", () => app.quit());
 // 管理程式改了 Pinterest 設定 → 通知 Pinterest 小組件重新讀

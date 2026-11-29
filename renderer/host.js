@@ -1455,3 +1455,5 @@ navigator.getBattery?.().then((b) => {
 });
 // 新加了天氣或 Pinterest 小組件時，馬上去抓資料
 api.onHostLayout?.(() => setTimeout(() => { loadWeather(); loadAqi(); if (!store.pins) loadPins(); }, 50));
+// 第一次把小組件畫出來之後（等兩個畫面更新，確定真的畫到螢幕上了）告訴主程式可以把視窗顯示出來
+api.onHostLayout?.(() => requestAnimationFrame(() => requestAnimationFrame(() => api.hostPainted?.())));
