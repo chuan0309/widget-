@@ -390,3 +390,10 @@ button.row-icon.icon-pick:hover { outline: 2px solid #0a84ff; outline-offset: 1p
 .icon-grid small { font-size: 12px; opacity: 0.8; }
 .icon-grid label input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .icon-foot { display: flex; justify-content: flex-end; }
+
+/* 拖曳排序：左邊的 ⋮⋮ 把手、拖著的那一列浮起來 */
+.drag { width: 14px; flex-shrink: 0; margin-right: -6px; color: var(--ink-faint); font-size: 14px; letter-spacing: -3px; cursor: grab; text-align: center; user-select: none; }
+.row[data-id] { cursor: grab; }
+body.sorting, body.sorting * { cursor: grabbing !important; }
+.row.dragging { background: rgba(255, 255, 255, 0.1); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); z-index: 2; border-radius: 10px; }
+.row.dragging::before { display: none; }
