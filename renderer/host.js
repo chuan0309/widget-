@@ -176,7 +176,7 @@ function createInstance(item) {
   backdrop.className = "backdrop";
   el.append(backdrop);
 
-  const inst = { key: item.key, kinds: item.kinds.filter((k) => WIDGETS[k]), size: item.size, x: item.x, y: item.y, el, backdrop, panes: new Map(), timers: [] };
+  const inst = { key: item.key, rotate: item.rotate || 0, kinds: item.kinds.filter((k) => WIDGETS[k]), size: item.size, x: item.x, y: item.y, el, backdrop, panes: new Map(), timers: [] };
   const mountPane = (kind, parent) => {
     const pane = document.createElement("div");
     pane.className = `pane ${kind}`;
@@ -208,7 +208,7 @@ function createInstance(item) {
       inst.timers.push(setInterval(() => {
         if (paused || el.matches(":hover")) return;
         scroll.children[(current() + 1) % item.kinds.length].scrollIntoView({ behavior: "smooth" });
-      }, 20000));
+      }, Math.max(60, Number(item.rotate) || 60) * 1000));
     }
   } else {
     mountPane(item.kinds[0], el);
@@ -236,7 +236,7 @@ api.onHostLayout?.((items) => {
   for (const item of items) {
     keep.add(item.key);
     const old = instances.get(item.key);
-    const same = old && old.size === item.size && old.kinds.join() === item.kinds.join();
+    const same = old && old.size === item.size && old.kinds.join() === item.kinds.join() && (old.rotate || 0) === (item.rotate || 0);
     if (same) {
       if (old.x !== item.x || old.y !== item.y) { old.x = item.x; old.y = item.y; placeInstance(old); }
       continue;

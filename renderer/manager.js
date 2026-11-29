@@ -53,6 +53,8 @@ const WIDGET_INFO = [
   { kind: "home", name: "家庭（Hue）", icon: "home" },
 ];
 const SIZE_NAMES = { s: "小", m: "中", l: "大" };
+// 疊放自動輪播的間隔（跟主程式的 ROTATE_SECS 一樣）
+const ROTATE_CHOICES = [[60, "每 1 分鐘"], [120, "每 2 分鐘"], [300, "每 5 分鐘"], [600, "每 10 分鐘"], [900, "每 15 分鐘"], [1800, "每 30 分鐘"], [3600, "每 1 小時"]];
 
 function renderWidgets() {
   renderStacks();
@@ -103,7 +105,8 @@ function renderStacks() {
         </div>`).join("")}</div>
       <div class="stack-bottom">
         ${missing.length ? `<select data-add><option value="">＋ 加入小組件…</option>${missing.map((w) => `<option value="${w.kind}">${w.name}</option>`).join("")}</select>` : ""}
-        <label>自動輪播<input type="checkbox" class="switch" data-rotate ${st.rotate ? "checked" : ""} /></label>
+        <label>自動輪播<select data-every class="select small" ${st.rotate ? "" : "disabled"}>${ROTATE_CHOICES.map(([v, n]) => `<option value="${v}" ${(st.rotateSec || 60) === v ? "selected" : ""}>${n}</option>`).join("")}</select>
+          <input type="checkbox" class="switch" data-rotate ${st.rotate ? "checked" : ""} /></label>
       </div>`;
     const commit = (msg) => saveStacks(stacks, msg);
     el.querySelectorAll("[data-size]").forEach((b) => b.addEventListener("click", () => { st.size = b.dataset.size; commit(`疊放改成${SIZE_NAMES[st.size]}尺寸`); }));
@@ -116,7 +119,9 @@ function renderStacks() {
       commit("已拿掉");
     }));
     el.querySelector("[data-add]")?.addEventListener("change", (e) => { if (e.target.value) { st.items.push(e.target.value); commit("已加入疊放"); } });
-    el.querySelector("[data-rotate]").addEventListener("change", (e) => { st.rotate = e.target.checked; commit(e.target.checked ? "每 20 秒自動換下一個" : "不自動輪播"); });
+    const everyName = () => ROTATE_CHOICES.find(([v]) => v === (st.rotateSec || 60))[1];
+    el.querySelector("[data-rotate]").addEventListener("change", (e) => { st.rotate = e.target.checked; commit(e.target.checked ? `${everyName()}自動換下一個` : "不自動輪播"); });
+    el.querySelector("[data-every]").addEventListener("change", (e) => { st.rotateSec = Number(e.target.value); commit(`改成${everyName()}換一個`); });
     return el;
   }));
 }

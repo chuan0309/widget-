@@ -55,6 +55,8 @@ function log(...args) {
   } catch {}
 }
 log("start", { version: app.getVersion(), os: os.release(), electron: process.versions.electron });
+// 疊放自動輪播可以選的間隔（秒）：1 分鐘～1 小時
+const ROTATE_SECS = [60, 120, 300, 600, 900, 1800, 3600];
 const DEFAULTS = {
   glass: "ios", // 大圓角＋模糊桌布（像 iPhone）
   tint: 30, // 玻璃的透明程度：0 = 最透明，100 = 顏色最深（像 iOS 的「透明 ↔ 不同色調」）
@@ -82,7 +84,7 @@ const DEFAULTS = {
   background: "glass", // 小組件背景：glass 透明玻璃／dark 深色／light 淺色
   desktopLayer: true, // 小組件固定在桌面那一層（其他視窗永遠蓋在上面）
   gameMode: "game", // 遊戲模式：game＝玩 Steam 遊戲時／steam＝Steam 開著就算／off＝不用
-  stacks: [], // 疊放：[{ id, items: ["clock", "weather"], size: "s", rotate: false }]
+  stacks: [], // 疊放：[{ id, items: ["clock", "weather"], size: "s", rotate: false, rotateSec: 60 }]
 };
 const FIRST_RUN = !fs.existsSync(SETTINGS_FILE);
 function loadSettings() {
@@ -190,7 +192,7 @@ function layoutItems() {
     const st = stackOf(key);
     // 舊版設定可能還留著已經拿掉的小組件（例如手機連結），只留現在有的
     const kinds = (st ? st.items : [key]).filter((k) => KINDS.includes(k));
-    return { key, kinds, size, x, y, rotate: !!st?.rotate };
+    return { key, kinds, size, x, y, rotate: st?.rotate ? st.rotateSec || 60 : 0 }; // 自動輪播：幾秒換一個（0＝不輪播）
   }).filter((it) => it.kinds.length > 0);
 }
 function sendLayout() {
@@ -755,6 +757,7 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
       items: [...new Set((st.items || []).filter((k) => KINDS.includes(k)))].slice(0, 6),
       size: SIZES[st.size] ? st.size : "s",
       rotate: !!st.rotate,
+      rotateSec: ROTATE_SECS.includes(Number(st.rotateSec)) ? Number(st.rotateSec) : 60,
     })).filter((st) => st.items.length > 0);
     syncStacks();
   }
