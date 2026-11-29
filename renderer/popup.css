@@ -24,12 +24,19 @@ body {
   background: #000;
   transform-origin: 50% 0;
   transform: scale(0.4, 0); /* 藏起來：縮到螢幕上緣 */
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0);
-  transition: transform 0.5s cubic-bezier(0.32, 1.25, 0.45, 1), box-shadow 0.4s;
+  transition: transform 0.5s cubic-bezier(0.32, 1.25, 0.45, 1);
   will-change: transform;
 }
+/* 影子：固定畫好一次，只淡入淡出（以前直接動畫 box-shadow，每一格都要重畫一大塊模糊，會卡） */
+.notch-bg::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.35);
+  opacity: 0; transition: opacity 0.3s;
+  will-change: opacity;
+}
 .notch.pill .notch-bg { transform: scale(0.475, 0.42); }           /* 小瀏海 */
-.notch.open .notch-bg { transform: none; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.35); }
+.notch.open .notch-bg { transform: none; }
+.notch.open .notch-bg::after { opacity: 1; transition-delay: 0.25s; }
 
 .content {
   position: relative;
@@ -44,7 +51,7 @@ body {
 
 /* 左邊：白色立體產品插圖，打開時轉進來、然後輕輕浮動（像 iPhone 的 AirPods 彈窗） */
 .dev { width: 54px; height: 54px; flex-shrink: 0; display: grid; place-items: center; perspective: 220px; }
-.dev .art { width: 54px; height: 54px; }
+.dev .art { width: 54px; height: 54px; will-change: transform, opacity; }
 .notch.open .dev .art { animation: art-in 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.15) 0.12s both, art-float 2.6s ease-in-out 1s infinite alternate; }
 @keyframes art-in {
   from { opacity: 0; transform: translateY(8px) rotateY(-70deg) scale(0.7); }
@@ -67,26 +74,20 @@ body {
 
 /* 右邊：電量 */
 .batt { display: flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 700; flex-shrink: 0; font-variant-numeric: tabular-nums; }
-@property --p { syntax: "<number>"; inherits: true; initial-value: 0; }
-.ring {
-  --p: 0; width: 26px; height: 26px; border-radius: 50%; position: relative;
-  transition: --p 0.8s 0.2s;
-}
-.ring::before {
-  content: ""; position: absolute; inset: 0; border-radius: 50%;
-  background: conic-gradient(var(--c, #30d158) calc(var(--p) * 1%), rgba(255, 255, 255, 0.18) 0);
-  -webkit-mask: radial-gradient(closest-side, transparent 66%, #000 68%);
-}
+.ring { width: 26px; height: 26px; position: relative; display: grid; place-items: center; }
+.ring svg.r { position: absolute; inset: 0; width: 26px; height: 26px; transform: rotate(-90deg); }
+.ring .track { fill: none; stroke: rgba(255, 255, 255, 0.18); stroke-width: 3.2; }
+.ring .fill { fill: none; stroke: var(--c, #30d158); stroke-width: 3.2; stroke-linecap: round; transition: stroke-dashoffset 0.8s cubic-bezier(0.3, 0.8, 0.3, 1) 0.25s; }
 .ring.low { --c: #ff453a; }
 .ring .bolt { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 8px; height: 12px; fill: #30d158; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before { transition: none !important; }
+  *, *::before, *::after { transition: none !important; }
 }
 
 /* 淺色：白底黑字（小組件選「淺色」背景時） */
 body.light { color: #000; }
 body.light .notch-bg { background: #fff; }
-body.light .notch.open .notch-bg { box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.08); }
+body.light .notch-bg::after { box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.08); }
 body.light .text small { color: rgba(0, 0, 0, 0.5); }
-body.light .ring::before { background: conic-gradient(var(--c, #30d158) calc(var(--p) * 1%), rgba(0, 0, 0, 0.1) 0); }
+body.light .ring .track { stroke: rgba(0, 0, 0, 0.1); }

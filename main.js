@@ -431,7 +431,9 @@ function ensurePopup() {
 function placePopup() {
   if (!popup || popup.isDestroyed()) return;
   const { bounds } = screen.getPrimaryDisplay(); // 換過螢幕也對齊主螢幕正上方
-  popup.setPosition(Math.round(bounds.x + (bounds.width - NOTCH_W) / 2), bounds.y);
+  const x = Math.round(bounds.x + (bounds.width - NOTCH_W) / 2), y = bounds.y;
+  const [cx, cy] = popup.getPosition();
+  if (cx !== x || cy !== y) popup.setPosition(x, y); // 位置沒變就不要動視窗（動視窗會讓動畫頓一下）
 }
 
 // 彈窗跟著小組件背景：淺色＝白底，其他＝黑底

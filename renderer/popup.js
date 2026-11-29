@@ -18,18 +18,32 @@ function render(device) {
   const b = device.battery;
   // 充電中：圓環一定是綠色，中間一個閃電
   const bolt = charging ? `<svg class="bolt" viewBox="0 0 12 18"><path d="M7.2 0 0 10.2h4.6L3.6 18 12 7.2H7.1z"/></svg>` : "";
-  $("batt").innerHTML = b == null ? "" : `<span class="ring ${charging ? "charging" : b <= 20 ? "low" : ""}">${bolt}</span>${b}%`;
-  // 讓圓環從 0 跑到目前電量
-  requestAnimationFrame(() => $("batt").querySelector(".ring")?.style.setProperty("--p", b));
+  const C = 2 * Math.PI * 11.4;
+  $("batt").innerHTML = b == null ? "" : `<span class="ring ${charging ? "charging" : b <= 20 ? "low" : ""}"><svg class="r" viewBox="0 0 26 26"><circle class="track" cx="13" cy="13" r="11.4"/><circle class="fill" cx="13" cy="13" r="11.4" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}"/></svg>${bolt}</span>${b}%`;
+  return () => { const f = $("batt").querySelector(".fill"); if (f) f.style.strokeDashoffset = String(C * (1 - Math.max(0, Math.min(100, b)) / 100)); };
 }
 
-function open(device) {
-  render(device);
-  notch.classList.add("pill");
-  requestAnimationFrame(() => notch.classList.add("open"));
+// 打開前先把內容（名稱的中文字型、產品插圖、圓環）準備好、畫好一次，再開始動畫；
+// 以前是一邊動畫一邊載字型、畫插圖，前幾格掉格，看起來卡卡的
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+let opening = 0;
+async function open(device) {
+  const id = ++opening;
   clearTimeout(closeTimer);
+  const fillRing = render(device);
+  const fontReady = document.fonts.load(`700 15px "Noto Sans TC"`, device.name || "").catch(() => {});
+  await Promise.race([fontReady, new Promise((r) => setTimeout(r, 120))]);
+  notch.getBoundingClientRect(); // 先排版
+  await nextFrame(); await nextFrame();
+  if (id !== opening) return;
+  notch.classList.add("pill");
+  await nextFrame();
+  notch.classList.add("open");
+  fillRing?.();
   closeTimer = setTimeout(close, SHOW_MS);
 }
+// 常用的字先載好（第一次跳通知就不用等）
+document.fonts.load(`700 15px "Noto Sans TC"`, "已連線充電中電量偏低記得").catch(() => {});
 
 function close() {
   clearTimeout(closeTimer);
