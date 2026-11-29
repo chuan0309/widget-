@@ -199,6 +199,43 @@ function renderDevices() {
   }));
 }
 
+
+/* ───────── 清單拖曳排序：按住一列（或左邊的 ⋮⋮）上下拖，放開就存 ───────── */
+// rows 要有 data-id；按鈕、開關、選單上按下去不會開始拖
+function makeSortable(box, onDrop) {
+  let drag = null;
+  box.addEventListener("pointerdown", (e) => {
+    const row = e.target.closest("[data-id]");
+    if (!row || e.button !== 0 || e.target.closest("button:not(.drag), input, select, label")) return;
+    drag = { row, y: e.clientY, id: e.pointerId, on: false };
+  });
+  box.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    if (!drag.on) {
+      if (Math.abs(e.clientY - drag.y) < 5) return;
+      drag.on = true;
+      box.setPointerCapture(drag.id);
+      drag.row.classList.add("dragging");
+      document.body.classList.add("sorting");
+    }
+    const over = [...box.querySelectorAll("[data-id]")].find((r) => { const b = r.getBoundingClientRect(); return e.clientY >= b.top && e.clientY < b.bottom; });
+    if (!over || over === drag.row) return;
+    const b = over.getBoundingClientRect();
+    box.insertBefore(drag.row, e.clientY > b.top + b.height / 2 ? over.nextSibling : over);
+  });
+  const end = () => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (!d.on) return;
+    d.row.classList.remove("dragging");
+    document.body.classList.remove("sorting");
+    onDrop([...box.querySelectorAll("[data-id]")].map((r) => r.dataset.id));
+  };
+  box.addEventListener("pointerup", end);
+  box.addEventListener("pointercancel", end);
+}
+
 // 電量小組件：顯示哪些、順序
 function renderBatteryList() {
   const prefs = state.settings.batteryWidget || { hidden: {}, order: [] };
@@ -215,11 +252,16 @@ function renderBatteryList() {
     [next[i], next[i + dir]] = [next[i + dir], next[i]];
     save({ batteryWidget: { order: next } });
   };
+  if (!$("battList").dataset.sortable) {
+    $("battList").dataset.sortable = "1";
+    makeSortable($("battList"), (ids) => save({ batteryWidget: { order: ids } }, "順序改好了"));
+  }
   $("battList").replaceChildren(...order.map((id, i) => {
     const d = known.find((x) => x.id === id);
     const row = document.createElement("div");
     row.className = "row";
-    row.innerHTML = `
+    row.dataset.id = id;
+    row.innerHTML = `<span class="drag" title="按住拖曳排序">⋮⋮</span>
       <span class="row-icon ${d.connected ? "blue" : ""}">${deviceIcon(deviceType(d.name, d.cod))}</span>
       <span class="row-text"><b>${escapeHTML(d.name)}</b><small>${d.connected ? (d.battery != null ? `電量 ${d.battery}%` : "已連線・讀不到電量") : "未連線"}</small></span>
       <span class="move"><button title="往上" ${i === 0 ? "disabled" : ""}>↑</button><button title="往下" ${i === order.length - 1 ? "disabled" : ""}>↓</button></span>
@@ -781,9 +823,14 @@ async function loadHue() {
     await window.api.huePrefs({ order: ids });
     loadHue();
   };
+  if (!$("hueItems").dataset.sortable) {
+    $("hueItems").dataset.sortable = "1";
+    makeSortable($("hueItems"), async (ids) => { await window.api.huePrefs({ order: ids }); toast("順序改好了"); loadHue(); });
+  }
   $("hueItems").replaceChildren(bulk, ...items.map((it, i) => {
     const row = document.createElement("div");
     row.className = "row";
+    row.dataset.id = it.id;
     const sub = it.kind === "room" ? `房間 · ${it.count} 盞燈`
       : it.kind === "scene" && it.smart ? `智慧場景 · ${escapeHTML(it.room)} · 照時間自動變化（時段在 Hue App 設定）`
       : it.kind === "scene" ? `場景 · ${escapeHTML(it.room)} · Hue App：${it.autoDynamic ? "自動播放（動態）" : "靜態"}${it.canDynamic ? "" : "（只有靜態）"}`
@@ -792,7 +839,7 @@ async function loadHue() {
       : it.kind === "fan" ? "電扇（Matter）" : it.kind === "switch" ? "開關（Matter）" : "燈";
     const modeSel = it.kind === "scene" && !it.smart && it.canDynamic
       ? `<select class="select small">${MODES.map(([k, n]) => `<option value="${k}" ${modeKey(sceneMode[it.id]) === k ? "selected" : ""}>${n}</option>`).join("")}</select>` : "";
-    row.innerHTML = `<button class="row-icon icon-pick" title="點一下換圖示">${homeIconHTML(homeIconName(it, icons))}</button>
+    row.innerHTML = `<span class="drag" title="按住拖曳排序">⋮⋮</span><button class="row-icon icon-pick" title="點一下換圖示">${homeIconHTML(homeIconName(it, icons))}</button>
       <span class="row-text"><b>${escapeHTML(it.name)}</b><small>${sub}</small></span>
       ${modeSel}<span class="move"><button title="往前" ${i === 0 ? "disabled" : ""}>↑</button><button title="往後" ${i === items.length - 1 ? "disabled" : ""}>↓</button></span>
       <input type="checkbox" class="switch" title="顯示在小組件" ${hidden[it.id] ? "" : "checked"} />`;
