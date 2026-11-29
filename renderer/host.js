@@ -279,8 +279,9 @@ function setInteractive(on) {
 }
 // 拖小組件、或長按調亮度拖到小組件外面時，視窗要繼續收滑鼠，不然放開的那一下會收不到
 // 控制面板開著時：滑鼠在小組件或面板上才接收，其他地方照樣點得穿（不會把整個螢幕卡住）
+// 控制面板開著時：整個畫面都收滑鼠，點旁邊空白的地方（就算底下是別的視窗）就把面板關掉，像 iPhone 一樣
 document.addEventListener("mousemove", (e) => {
-  if (dragging || (homeAdjusting && !homePanel)) return;
+  if (dragging || homeAdjusting) return;
   setInteractive(!!e.target.closest?.(".card, .hm-pop-box"));
 }, { passive: true });
 document.addEventListener("mouseleave", () => !dragging && !homeAdjusting && setInteractive(false));
@@ -822,7 +823,10 @@ async function loadHome(force = false) {
   if (!needed || paused || (!force && Date.now() - homeAt < 8000)) return;
   homeAt = Date.now();
   try { store.home = await api.homeGet(); } catch { store.home = { error: "讀取失敗" }; }
-  if (!homeAdjusting) refresh("home"); // 正在長按調亮度時不要重畫，不然手指下的方塊會不見
+  // 正在長按調亮度時不要重畫（手指下的方塊會不見）；控制面板開著時照樣更新，面板也一起同步
+  if (!homeAdjusting || homePanel) refresh("home");
+  const fresh = homePanel && store.home?.items?.find((x) => x.id === homePanel.id);
+  if (fresh) homePanel.sync(fresh);
 }
 let homeAdjusting = false;
 // 每種方塊可以調什麼：燈＝亮度、冷氣＝溫度、電扇＝風速
@@ -870,6 +874,7 @@ function closeHomePanel() {
   p.el.classList.remove("show");
   setTimeout(() => p.el.remove(), 200);
   homeAdjusting = false;
+  setInteractive(false); // 滑鼠如果還在小組件上，下一次移動就會再打開
   setTimeout(() => loadHome(true), 600);
 }
 function openHomePanel(it, tile) {
@@ -878,7 +883,9 @@ function openHomePanel(it, tile) {
   setInteractive(true);
   const spec = HOME_ADJUST[it.kind];
   const isAc = it.kind === "ac", isLight = it.kind === "light" || it.kind === "room";
-  let value = spec.get(it), on = !!it.on, mode = it.on ? it.mode ?? 3 : 0, color = it.color || "#ffe2c0";
+  // 冷氣的「開／關」以電源為準（跟方塊一樣）；開著但模式讀到「關閉」（有些冷氣電源和模式分開記）就當成冷氣
+  const acMode = (x) => (x.on ? (x.mode || 3) : 0);
+  let value = spec.get(it), on = !!it.on, mode = acMode(it), color = it.color || "#ffe2c0";
   const el = document.createElement("div");
   el.className = "hm-pop-box" + (document.body.classList.contains("bg-light") ? " light" : "");
   el.innerHTML = `<button class="hm-pop-x" title="關閉（Esc）">✕</button>
@@ -968,8 +975,19 @@ function openHomePanel(it, tile) {
     if ("color" in v) api.homeAdjust(it.id, { color: v.color });
     if ("value" in v) api.homeAdjust(it.id, spec.send(v.value));
   };
-  homePanel = { el, flush, sendTimer: null };
-  const queue = (k, v) => { pending[k] = v; clearTimeout(homePanel.sendTimer); homePanel.sendTimer = setTimeout(flush, 400); };
+  // 手機、Hue App 或設備本身改了：面板跟著變（自己剛動過的 3 秒內不蓋掉，免得拉到一半跳回去）
+  let lastTouch = 0;
+  const sync = (fresh) => {
+    if (Date.now() - lastTouch < 3000 || Object.keys(pending).length) return;
+    Object.assign(it, fresh);
+    on = !!it.on;
+    if (isAc) mode = acMode(it);
+    if (!isAc && it.color) color = it.color;
+    value = spec.get(it);
+    render();
+  };
+  homePanel = { el, flush, sync, id: it.id, sendTimer: null };
+  const queue = (k, v) => { lastTouch = Date.now(); pending[k] = v; clearTimeout(homePanel.sendTimer); homePanel.sendTimer = setTimeout(flush, 400); };
   const setValue = (v) => {
     const nv = spec.clamp(v);
     if (nv === value && (on || isAc)) return;
