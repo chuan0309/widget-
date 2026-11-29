@@ -431,7 +431,9 @@ function ensurePopup() {
 function placePopup() {
   if (!popup || popup.isDestroyed()) return;
   const { bounds } = screen.getPrimaryDisplay(); // 換過螢幕也對齊主螢幕正上方
-  popup.setPosition(Math.round(bounds.x + (bounds.width - NOTCH_W) / 2), bounds.y);
+  const x = Math.round(bounds.x + (bounds.width - NOTCH_W) / 2), y = bounds.y;
+  const [cx, cy] = popup.getPosition();
+  if (cx !== x || cy !== y) popup.setPosition(x, y); // 位置沒變就不要動視窗（動視窗會讓動畫頓一下）
 }
 
 // 彈窗跟著小組件背景：淺色＝白底，其他＝黑底
@@ -1081,6 +1083,30 @@ const calendar = createCalendar({
 });
 ipcMain.handle("cal:get", () => calendar.get());
 ipcMain.handle("cal:refresh", () => calendar.refresh());
+// 從日曆小組件新增行程
+ipcMain.handle("cal:writable", async () => {
+  if (!google.isLoggedIn()) return { loggedIn: false };
+  if (!google.canWrite()) return { loggedIn: true, canWrite: false };
+  try { return { loggedIn: true, canWrite: true, calendars: (await google.listCalendars()).filter((c) => c.canWrite) }; }
+  catch (e) { return { loggedIn: true, canWrite: true, error: e.message }; }
+});
+ipcMain.handle("cal:add", async (_e, ev) => {
+  if (!google.canWrite()) return { error: "要先重新登入 Google，允許「新增行程」" };
+  try {
+    const r = await google.createEvent(ev || {});
+    log("calendar event added");
+    calendar.refresh().catch(() => {});
+    return { ok: true, ...r };
+  } catch (e) { return { error: e.message }; }
+});
+// 重新登入（為了多拿「新增行程」的權限）
+ipcMain.handle("cal:relogin", async () => {
+  const r = await google.login();
+  if (r.ok) calendar.refresh().catch(() => {});
+  return r;
+});
+// 日曆的新增面板要打字：讓小組件視窗拿到鍵盤
+ipcMain.on("host:focus", () => { if (hostWin && !hostWin.isDestroyed()) { hostWin.setIgnoreMouseEvents(false); hostWin.focus(); } });
 ipcMain.handle("google:status", () => ({ configured: google.configured(), loggedIn: google.isLoggedIn(), email: google.email() }));
 ipcMain.handle("google:login", async () => {
   const r = await google.login();
