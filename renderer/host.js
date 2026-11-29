@@ -281,10 +281,10 @@ function setInteractive(on) {
 // 控制面板開著時：滑鼠在小組件或面板上才接收，其他地方照樣點得穿（不會把整個螢幕卡住）
 // 控制面板開著時：整個畫面都收滑鼠，點旁邊空白的地方（就算底下是別的視窗）就把面板關掉，像 iPhone 一樣
 document.addEventListener("mousemove", (e) => {
-  if (dragging || homeAdjusting) return;
+  if (dragging || homeAdjusting || calPanel) return;
   setInteractive(!!e.target.closest?.(".card, .hm-pop-box"));
 }, { passive: true });
-document.addEventListener("mouseleave", () => !dragging && !homeAdjusting && setInteractive(false));
+document.addEventListener("mouseleave", () => !dragging && !homeAdjusting && !calPanel && setInteractive(false));
 
 /* ───────── 拖動＋自動對齊 ───────── */
 const NO_DRAG = "button, input, a, select, textarea, label, .stack-dots i";
@@ -1287,7 +1287,13 @@ function groupedList(events, max, now) {
 }
 
 WIDGETS.calendar = {
-  tap(pane, inst, target) { if (target.closest("[data-setup]")) api.mgrOpen("calendar"); },
+  // 點空白的地方（或月曆上的某一天）：跳出新增行程的面板；點行程本身不動作
+  tap(pane, inst, target) {
+    if (target.closest("[data-setup]")) return api.mgrOpen("calendar");
+    if (target.closest(".cal-ev, .cal-more")) return;
+    const day = target.closest("[data-day]")?.dataset.day;
+    openCalPanel(day ? new Date(Number(day)) : new Date(), pane.closest(".card"));
+  },
   render(pane, inst) {
     const now = new Date();
     const cal = store.cal;
@@ -1328,7 +1334,7 @@ WIDGETS.calendar = {
       const d = new Date(startGrid); d.setDate(startGrid.getDate() + i);
       if (i >= 35 && d.getMonth() !== now.getMonth()) break;
       const cls = [d.getMonth() !== now.getMonth() ? "other" : "", sameDay(d, now) ? "today" : "", hasEvent.has(d.getTime()) ? "has" : ""].join(" ");
-      grid += `<span class="${cls}">${d.getDate()}</span>`;
+      grid += `<span class="${cls}" data-day="${d.getTime()}">${d.getDate()}</span>`;
     }
     setHTML(pane, `<div class="cal">
       <div class="cal-month-head"><b>${now.getMonth() + 1}月</b><small>${WEEK[now.getDay()]}${l.day ? "・農曆" + l.month + l.day : ""}</small></div>
@@ -1337,6 +1343,104 @@ WIDGETS.calendar = {
   },
 };
 setInterval(() => refresh("calendar"), 60 * 1000); // 過了時間的行程會消失、跨日會換日期
+
+/* ───────── 日曆：新增行程（真的寫進 Google 日曆） ─────────
+   不用系統的下拉選單和日期挑選視窗（它們會跳出另一個視窗，小組件會以為被切走而卡住），全部自己畫 */
+let calPanel = null;
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+function closeCalPanel() {
+  if (!calPanel) return;
+  const p = calPanel;
+  calPanel = null;
+  p.el.classList.remove("show");
+  setTimeout(() => p.el.remove(), 200);
+  setInteractive(false);
+}
+async function openCalPanel(day, card) {
+  closeCalPanel();
+  closeHomePanel?.();
+  const el = document.createElement("div");
+  el.className = "hm-pop-box cal-pop" + (document.body.classList.contains("bg-light") ? " light" : "");
+  document.body.append(el);
+  calPanel = { el };
+  setInteractive(true);
+  api.hostFocus?.(); // 要打字：讓小組件視窗拿到鍵盤
+  // 放在小組件旁邊：左邊放得下就放左邊，不然放右邊；上下對齊小組件
+  const place = () => {
+    const r = card.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, gap = 12, M = 8;
+    const x = r.left - w - gap >= M ? r.left - w - gap : Math.min(innerWidth - w - M, r.right + gap);
+    el.style.left = x + "px";
+    el.style.top = Math.max(M, Math.min(innerHeight - h - M, r.top)) + "px";
+  };
+  const shell = (body) => {
+    el.innerHTML = `<button class="hm-pop-x" title="關閉（Esc）">✕</button><div class="hm-pop-title"><b>新增行程</b><small>寫進你的 Google 日曆</small></div>${body}`;
+    el.querySelector(".hm-pop-x").addEventListener("click", closeCalPanel);
+    place();
+  };
+  shell(`<p class="cp-msg">讀取行事曆…</p>`);
+  requestAnimationFrame(() => el.classList.add("show"));
+  const w = await api.calWritable?.();
+  if (calPanel?.el !== el) return;
+  if (!w?.loggedIn) { shell(`<p class="cp-msg">還沒登入 Google 日曆</p><button class="cp-btn primary" data-go>去設定</button>`); el.querySelector("[data-go]").addEventListener("click", () => { closeCalPanel(); api.mgrOpen("calendar"); }); return; }
+  if (!w.canWrite) {
+    shell(`<p class="cp-msg">之前登入時只允許「讀取」。要從小組件新增行程，需要重新登入一次、允許「新增行程」。</p><button class="cp-btn primary" data-re>重新登入 Google</button>`);
+    el.querySelector("[data-re]").addEventListener("click", async (e) => {
+      e.target.disabled = true; e.target.textContent = "請在瀏覽器完成登入…";
+      const r = await api.calRelogin();
+      if (calPanel?.el !== el) return;
+      if (r?.ok) openCalPanel(day, card); else { e.target.disabled = false; e.target.textContent = "重新登入 Google"; el.querySelector(".cp-msg").textContent = r?.error || "登入沒有完成"; }
+    });
+    return;
+  }
+  const cals = w.calendars || [];
+  if (!cals.length) { shell(`<p class="cp-msg">${esc(w.error || "沒有可以新增行程的行事曆")}</p>`); return; }
+  // 預設時間：下一個整點，一小時
+  const now = new Date();
+  const h0 = Math.min(23, now.getHours() + 1);
+  const st = { date: new Date(day.getFullYear(), day.getMonth(), day.getDate()), allDay: false, start: `${pad(h0)}:00`, end: `${pad(Math.min(23, h0 + 1))}:${h0 + 1 > 23 ? "59" : "00"}`, cal: (cals.find((c) => c.primary) || cals[0]).id };
+  shell(`<input class="cp-title" placeholder="標題" maxlength="300" />
+    <div class="cp-row cp-date"><button data-d="-1" title="前一天">‹</button><span></span><button data-d="1" title="後一天">›</button></div>
+    <div class="cp-row"><button class="cp-chip" data-allday>整天</button>
+      <span class="cp-times"><input type="time" class="cp-start" value="${st.start}" /><i>–</i><input type="time" class="cp-end" value="${st.end}" /></span></div>
+    <input class="cp-loc" placeholder="地點（可以不填）" maxlength="300" />
+    <div class="cp-cals">${cals.map((c) => `<button class="cp-cal" data-cal="${esc(c.id)}" style="--c:${esc(c.color)}"><i></i>${esc(c.name)}</button>`).join("")}</div>
+    <p class="cp-msg err"></p>
+    <div class="cp-row cp-actions"><button class="cp-btn" data-cancel>取消</button><button class="cp-btn primary" data-save>新增</button></div>`);
+  const $q = (s) => el.querySelector(s);
+  const paint = () => {
+    $q(".cp-date span").textContent = `${st.date.getMonth() + 1}月${st.date.getDate()}日 ${WEEK[st.date.getDay()]}`;
+    $q("[data-allday]").classList.toggle("on", st.allDay);
+    $q(".cp-times").hidden = st.allDay;
+    el.querySelectorAll("[data-cal]").forEach((b) => b.classList.toggle("on", b.dataset.cal === st.cal));
+  };
+  paint();
+  el.querySelectorAll("[data-d]").forEach((b) => b.addEventListener("click", () => { st.date.setDate(st.date.getDate() + Number(b.dataset.d)); paint(); }));
+  $q("[data-allday]").addEventListener("click", () => { st.allDay = !st.allDay; paint(); });
+  el.querySelectorAll("[data-cal]").forEach((b) => b.addEventListener("click", () => { st.cal = b.dataset.cal; paint(); }));
+  $q("[data-cancel]").addEventListener("click", closeCalPanel);
+  const save = async () => {
+    const title = $q(".cp-title").value.trim();
+    if (!title) { $q(".cp-msg").textContent = "請輸入標題"; $q(".cp-title").focus(); return; }
+    const btn = $q("[data-save]");
+    btn.disabled = true; btn.textContent = "新增中…";
+    const r = await api.calAdd({ calendarId: st.cal, title, date: ymd(st.date), allDay: st.allDay, start: $q(".cp-start").value, end: $q(".cp-end").value, location: $q(".cp-loc").value });
+    if (calPanel?.el !== el) return;
+    if (r?.ok) {
+      el.innerHTML = `<div class="hm-pop-title"><b>✓ 已新增</b><small>${esc(title)}</small></div>`;
+      setTimeout(closeCalPanel, 1200);
+    } else {
+      btn.disabled = false; btn.textContent = "新增";
+      $q(".cp-msg").textContent = r?.error || "新增失敗";
+    }
+  };
+  $q("[data-save]").addEventListener("click", save);
+  calPanel.keys = (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches("input")) { e.preventDefault(); save(); } };
+  setTimeout(() => $q(".cp-title")?.focus(), 50);
+}
+// 點面板外面、按 Esc、切到別的視窗：關掉
+document.addEventListener("pointerdown", (e) => { if (calPanel && !e.target.closest(".cal-pop")) closeCalPanel(); }, true);
+document.addEventListener("keydown", (e) => { if (!calPanel) return; if (e.key === "Escape") closeCalPanel(); else calPanel.keys?.(e); });
+window.addEventListener("blur", () => closeCalPanel());
 
 /* ───────── Pinterest ───────── */
 const PIN_BADGE = `<span class="pn-badge" aria-label="Pinterest">P</span>`;

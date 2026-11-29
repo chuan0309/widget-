@@ -1,4 +1,4 @@
-// 「使用 Google 帳號登入」→ 讀 Google 日曆（官方 Calendar API，只讀）。
+// 「使用 Google 帳號登入」→ 讀 Google 日曆、從小組件新增行程（官方 Calendar API）。
 //
 // 流程跟一般桌面程式一樣：
 //   1. 打開瀏覽器到 Google 登入頁，使用者選帳號、按「允許」
@@ -15,7 +15,9 @@ const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 const API = "https://www.googleapis.com/calendar/v3";
-const SCOPES = "openid email https://www.googleapis.com/auth/calendar.readonly";
+// calendar.readonly：讀行事曆清單和行程；calendar.events：新增行程（舊的登入沒有這個，要重新登入一次）
+const SCOPES = "openid email https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events";
+const WRITE_SCOPE = "https://www.googleapis.com/auth/calendar.events";
 const LOGIN_TIMEOUT = 5 * 60 * 1000;
 
 const b64url = (buf) => buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -50,6 +52,7 @@ function createGoogle({ settings, save, config }) {
     g.accessToken = seal(data.access_token);
     g.expiresAt = Date.now() + (data.expires_in || 3600) * 1000;
     if (data.refresh_token) g.refreshToken = seal(data.refresh_token);
+    if (data.scope) g.scope = data.scope; // 使用者實際允許了哪些權限
     if (data.id_token) {
       try {
         const payload = JSON.parse(Buffer.from(data.id_token.split(".")[1], "base64").toString("utf8"));
@@ -71,6 +74,18 @@ function createGoogle({ settings, save, config }) {
   async function get(path, retried = false) {
     const res = await net.fetch(API + path, { headers: { Authorization: `Bearer ${await accessToken()}` } });
     if (res.status === 401 && !retried) { G().expiresAt = 0; return get(path, true); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error?.message || `Google 日曆回應錯誤（${res.status}）`);
+    return data;
+  }
+
+  async function post(path, body, retried = false) {
+    const res = await net.fetch(API + path, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res.status === 401 && !retried) { G().expiresAt = 0; return post(path, body, true); }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error?.message || `Google 日曆回應錯誤（${res.status}）`);
     return data;
@@ -170,6 +185,7 @@ function createGoogle({ settings, save, config }) {
         name: c.summaryOverride || c.summary || c.id,
         color: c.backgroundColor || "#0a84ff",
         primary: !!c.primary,
+        canWrite: c.accessRole === "owner" || c.accessRole === "writer",
         // 沒選過的話，跟 Google 日曆網頁上有勾的一樣
         on: c.id in chosen ? !!chosen[c.id] : c.selected !== false,
       }))
@@ -216,7 +232,37 @@ function createGoogle({ settings, save, config }) {
     return { events: results.flatMap((r) => r.events), sources: results.map((r) => r.info) };
   }
 
-  return { configured, login, logout, isLoggedIn, listCalendars, chooseCalendar, fetchEvents, email: () => G().email || "" };
+  // 有沒有「新增行程」的權限（之前只允許讀取的話要重新登入一次）
+  const canWrite = () => isLoggedIn() && String(G().scope || "").split(" ").includes(WRITE_SCOPE);
+
+  // 新增行程：ev = { calendarId, title, date: "2026-11-30", allDay, start: "09:00", end: "10:00", location }
+  async function createEvent(ev) {
+    const title = String(ev.title || "").trim().slice(0, 300);
+    if (!title) throw new Error("請輸入標題");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ev.date || "")) throw new Error("日期不對");
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    let start, end;
+    if (ev.allDay) {
+      const [y, m, d] = ev.date.split("-").map(Number);
+      const next = new Date(y, m - 1, d + 1);
+      const iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+      start = { date: ev.date };
+      end = { date: iso(next) };
+    } else {
+      if (!/^\d{2}:\d{2}$/.test(ev.start || "") || !/^\d{2}:\d{2}$/.test(ev.end || "")) throw new Error("時間不對");
+      const endDate = ev.end <= ev.start ? (() => { const [y, m, d] = ev.date.split("-").map(Number); const x = new Date(y, m - 1, d + 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; })() : ev.date;
+      start = { dateTime: `${ev.date}T${ev.start}:00`, timeZone: tz };
+      end = { dateTime: `${endDate}T${ev.end}:00`, timeZone: tz };
+    }
+    const body = { summary: title, start, end };
+    const loc = String(ev.location || "").trim().slice(0, 300);
+    if (loc) body.location = loc;
+    const cal = String(ev.calendarId || "primary");
+    const data = await post(`/calendars/${encodeURIComponent(cal)}/events`, body);
+    return { id: data.id, link: data.htmlLink };
+  }
+
+  return { configured, login, logout, isLoggedIn, listCalendars, chooseCalendar, fetchEvents, canWrite, createEvent, email: () => G().email || "" };
 }
 
 function resultPage(ok, text) {
