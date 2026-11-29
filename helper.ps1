@@ -565,7 +565,13 @@ while ($true) {
 
   $now = Get-Date
   if ($now -ge $due.audio) { try { Emit 'audio' (Get-AudioJson) } catch {}; $due.audio = $now.AddSeconds(2) }
-  if ($now -ge $due.bt)    { try { Emit 'bt' (Get-BtJson) } catch {}; $due.bt = (Get-Date).AddSeconds($POLL_SECONDS) }
+  if ($now -ge $due.bt) {
+    # A failure used to be swallowed silently and the widget kept showing an old list; report it
+    try { Emit 'bt' (Get-BtJson) } catch { [Console]::Error.WriteLine("bt failed: " + $_.Exception.Message) }
+    # Heartbeat: main.js restarts this helper if it stops hearing from it (stuck on a device call)
+    [Console]::Out.WriteLine("hb {}"); [Console]::Out.Flush()
+    $due.bt = (Get-Date).AddSeconds($POLL_SECONDS)
+  }
   try { Update-Pods } catch {}
   Start-Sleep -Milliseconds 150
 }
