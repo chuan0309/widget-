@@ -380,10 +380,12 @@ function updatePaused() {
   if (p === paused) return;
   paused = p;
   document.body.classList.toggle("paused", p);
+  if (p) api.freeMemory?.();
   if (!p) { tick(); refresh(...Object.keys(WIDGETS)); loadWeather(); }
 }
 document.addEventListener("visibilitychange", updatePaused);
 api.onPaused?.((p) => { mainPaused = p; updatePaused(); });
+setInterval(() => api.freeMemory?.(), 30 * 60000);
 
 /* ════════════════════ 各種小組件 ════════════════════ */
 const WIDGETS = {};
