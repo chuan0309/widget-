@@ -17,6 +17,8 @@ const { createMatterHome } = require("./matter-home");
 // 全螢幕透明視窗，Windows 上常被誤判成「一直被擋住」，結果整個不畫、小組件全部不見。
 // 關掉這個判斷；省電改由我們自己處理（鎖定、睡眠時暫停）。
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
+// 省記憶體：網路功能放在主程式裡跑，不要另外開一個程序（少一個常駐程序，大約省 40～70 MB）
+app.commandLine.appendSwitch("enable-features", "NetworkServiceInProcess2");
 
 // 「使用 Google／Pinterest 帳號登入」需要的程式 ID，打包時由 GitHub 放進 oauth.json（不在原始碼裡）。
 // 自己開發時也可以用環境變數 GW_GOOGLE_CLIENT_ID 等等。
@@ -308,6 +310,10 @@ ipcMain.on("widget:menu", (e, key) => {
     { label: "中", type: "radio", checked: cur === "m", click: () => setWidgetSize(key, "m") },
     { label: "大", type: "radio", checked: cur === "l", click: () => setWidgetSize(key, "l") },
     { type: "separator" },
+    // 家庭：進入排列模式，直接拖方塊換位置
+    ...((stackOf(key)?.items || [key]).includes("home")
+      ? [{ label: "排列家庭方塊…", click: () => hostWin?.webContents.send("home:arrange", key) }, { type: "separator" }]
+      : []),
     ...(stackOf(key)
       ? [
           { label: "編輯這個疊放…", click: () => openManager("widgets") },
@@ -375,10 +381,10 @@ let popup = null;
 let popupDevice = null;
 let popupTimer = null;
 
-// 通知視窗開程式時就建好，而且「一直開著」（完全透明、點得穿）。
-// 以前每次通知才把視窗秀出來，Windows 會先播一段淡入動畫，看起來會閃一塊灰色；
-// 現在視窗不藏也不秀，只有裡面的瀏海在動，就不會有那段多餘的動畫。
+// 通知視窗：要通知時才建，收起來 1 分鐘沒有新通知就整個關掉（省一個常駐的畫面程序，大約 40～90 MB）
+// 建好、畫完（完全透明）才顯示，再等一下才讓瀏海動，Windows 視窗的淡入動畫就不會閃一塊灰色
 let popupReady = false;
+let popupKill = null;
 function ensurePopup() {
   if (popup && !popup.isDestroyed()) return popup;
   const { bounds } = screen.getPrimaryDisplay();
@@ -395,9 +401,13 @@ function ensurePopup() {
   popup.setIgnoreMouseEvents(true, { forward: true }); // 透明的地方點得穿，滑到瀏海上才接收
   popup.loadFile(path.join(__dirname, "renderer", "popup.html"));
   popup.webContents.once("did-finish-load", () => {
-    popupReady = true;
+    if (!popup || popup.isDestroyed()) return;
     popup.showInactive();
-    if (popupDevice) popup.webContents.send("popup:device", popupPayload(popupDevice));
+    setTimeout(() => {
+      if (!popup || popup.isDestroyed()) return;
+      popupReady = true;
+      if (popupDevice) { placePopup(); popup.webContents.send("popup:device", popupPayload(popupDevice)); }
+    }, 150);
   });
   popup.on("closed", () => { popup = null; popupReady = false; });
   return popup;
@@ -415,6 +425,7 @@ function showPopup(device) {
   if (gaming) return; // 遊戲模式：通知視窗關掉了，也不要為了通知再開
   popupDevice = device;
   clearTimeout(popupTimer);
+  clearTimeout(popupKill);
   const win = ensurePopup();
   if (popupReady) {
     placePopup();
@@ -431,6 +442,12 @@ function hidePopup() {
     popup.setIgnoreMouseEvents(true, { forward: true });
     popup.webContents.send("popup:close");
   }
+  schedulePopupKill();
+}
+// 收起來 1 分鐘都沒有新通知：把通知視窗整個關掉，下次要用再建
+function schedulePopupKill() {
+  clearTimeout(popupKill);
+  popupKill = setTimeout(() => { if (!popupDevice && popup && !popup.isDestroyed()) popup.destroy(); }, 60000);
 }
 
 ipcMain.on("popup:mouse", (_e, inside) => popup?.setIgnoreMouseEvents(!inside, { forward: true }));
@@ -613,7 +630,7 @@ function evaluateDevices() {
     }
 
     // 通知還開著時，電量晚一點才讀到就順便更新
-    if (popupDevice && d.id === popupDevice.id && popup && !popup.isDestroyed()) {
+    if (popupDevice && d.id === popupDevice.id && popupReady && popup && !popup.isDestroyed()) {
       popupDevice = { ...d, alert: popupDevice.alert };
       popup.webContents.send("popup:device", popupPayload(popupDevice));
     }
@@ -954,7 +971,7 @@ const phonePush = createPhonePush(settings, saveSettings, (st) => {
   evaluateDevices();
   const phone = devices.find((d) => d.connected && /iphone/i.test(d.name));
   if (st.charging && settings.bluetooth.notifyConnect) showPopup(phone ? { ...phone, charging: true, battery: st.level ?? phone.battery } : { id: "iphone-push", name: "iPhone", connected: true, battery: st.level, charging: true });
-  else if (phone && popupDevice?.id === phone.id && popup && !popup.isDestroyed()) popup.webContents.send("popup:device", popupPayload(phone));
+  else if (phone && popupDevice?.id === phone.id && popupReady && popup && !popup.isDestroyed()) popup.webContents.send("popup:device", popupPayload(phone));
 }, log);
 ipcMain.handle("phone:info", () => phonePush.info());
 ipcMain.handle("phone:set", (_e, on) => { phonePush.setOn(on); return phonePush.info(); });
@@ -1050,7 +1067,7 @@ ipcMain.handle("google:calendars", async () => {
   catch (e) { return { error: e.message, loginExpired: !!e.loginExpired }; }
 });
 ipcMain.handle("google:choose", (_e, id, on) => { google.chooseCalendar(String(id), !!on); return calendar.refresh(); });
-ipcMain.on("popup:close", () => { clearTimeout(popupTimer); popupDevice = null; popup?.setIgnoreMouseEvents(true, { forward: true }); }); // 瀏海收回去了
+ipcMain.on("popup:close", () => { clearTimeout(popupTimer); popupDevice = null; popup?.setIgnoreMouseEvents(true, { forward: true }); schedulePopupKill(); }); // 瀏海收回去了
 
 /* ───────── 智慧家庭：Philips Hue（本機 Bridge） ───────── */
 const hue = createHue(settings, saveSettings, log);
@@ -1156,7 +1173,6 @@ function setGaming(on) {
     firstSnapshot = true; // 玩遊戲時接上的裝置不要一口氣跳一堆通知
     if (!helper) { startHelper(); syncPods(); }
     createHost();
-    ensurePopup();
   }
   managerWin?.webContents.send("mgr:refresh");
 }
@@ -1172,6 +1188,15 @@ if (!app.requestSingleInstanceLock()) {
   // 再點一次程式捷徑 → 打開管理程式
   app.on("second-instance", () => openManager());
   app.whenReady().then(() => {
+    // 記憶體：開了 30 秒、之後每 30 分鐘把每個程序用多少寫進 debug.log（之後要查誰吃記憶體比較好查）
+    const memLog = () => {
+      const { webContents } = require("electron");
+      const pages = new Map(webContents.getAllWebContents().map((w) => [w.getOSProcessId(), path.basename(String(w.getURL()).split("?")[0]) || "page"]));
+      const procs = app.getAppMetrics().map((m) => ({ type: m.type === "Tab" ? pages.get(m.pid) || "Tab" : m.type === "Utility" ? m.serviceName || m.name || "Utility" : m.type, mb: Math.round((m.memory?.workingSetSize || 0) / 1024) }));
+      log("memory", { totalMB: procs.reduce((a, p) => a + p.mb, 0), procs });
+    };
+    setTimeout(memLog, 30000);
+    setInterval(memLog, 30 * 60000);
     nativeTheme.themeSource = "dark"; // 讓毛玻璃是深色，白字才看得清楚
     app.setAppUserModelId("local.glasswidgets.app");
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "assets", "tray.png")));
@@ -1192,7 +1217,6 @@ if (!app.requestSingleInstanceLock()) {
     startGameWatch();
     hue.watch(homeChanged);                 // Hue 即時同步
     if (matterOn()) setTimeout(matterItems, 3000); // Matter：先連上、開始訂閱（手機改了也會馬上知道）
-    ensurePopup(); // 先把通知視窗建好
     // 鎖定螢幕、睡眠時小組件停止更新，省電
     powerMonitor.on("lock-screen", () => setPaused(true));
     powerMonitor.on("suspend", () => setPaused(true));

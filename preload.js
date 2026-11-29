@@ -1,12 +1,15 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webFrame } = require("electron");
 
 // 只開放這幾個功能給畫面用，畫面本身碰不到電腦其他東西
 contextBridge.exposeInMainWorld("api", {
   getState: () => ipcRenderer.invoke("get-state"),
+  // 把畫面暫存的圖片、字型解碼結果丟掉（螢幕鎖定時、每 30 分鐘一次），記憶體才不會越積越多
+  freeMemory: () => webFrame.clearCache(),
   widgetMenu: (key) => ipcRenderer.send("widget:menu", key),
   // 放所有小組件的那個透明視窗
   onHostInit: (cb) => ipcRenderer.on("host:init", (_e, d) => cb(d)),
   onHostLayout: (cb) => ipcRenderer.on("host:layout", (_e, items) => cb(items)),
+  onHomeArrange: (cb) => ipcRenderer.on("home:arrange", (_e, key) => cb(key)),
   hostInteractive: (on) => ipcRenderer.send("host:interactive", !!on),
   hostMove: (key, x, y) => ipcRenderer.send("host:move", key, x, y),
   onWeatherRefresh: (cb) => ipcRenderer.on("weather:refresh", () => cb()),

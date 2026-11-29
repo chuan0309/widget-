@@ -279,8 +279,9 @@ function setInteractive(on) {
 }
 // 拖小組件、或長按調亮度拖到小組件外面時，視窗要繼續收滑鼠，不然放開的那一下會收不到
 // 控制面板開著時：滑鼠在小組件或面板上才接收，其他地方照樣點得穿（不會把整個螢幕卡住）
+// 控制面板開著時：整個畫面都收滑鼠，點旁邊空白的地方（就算底下是別的視窗）就把面板關掉，像 iPhone 一樣
 document.addEventListener("mousemove", (e) => {
-  if (dragging || (homeAdjusting && !homePanel)) return;
+  if (dragging || homeAdjusting) return;
   setInteractive(!!e.target.closest?.(".card, .hm-pop-box"));
 }, { passive: true });
 document.addEventListener("mouseleave", () => !dragging && !homeAdjusting && setInteractive(false));
@@ -379,10 +380,12 @@ function updatePaused() {
   if (p === paused) return;
   paused = p;
   document.body.classList.toggle("paused", p);
+  if (p) api.freeMemory?.();
   if (!p) { tick(); refresh(...Object.keys(WIDGETS)); loadWeather(); }
 }
 document.addEventListener("visibilitychange", updatePaused);
 api.onPaused?.((p) => { mainPaused = p; updatePaused(); });
+setInterval(() => api.freeMemory?.(), 30 * 60000);
 
 /* ════════════════════ 各種小組件 ════════════════════ */
 const WIDGETS = {};
@@ -822,7 +825,10 @@ async function loadHome(force = false) {
   if (!needed || paused || (!force && Date.now() - homeAt < 8000)) return;
   homeAt = Date.now();
   try { store.home = await api.homeGet(); } catch { store.home = { error: "讀取失敗" }; }
-  if (!homeAdjusting) refresh("home"); // 正在長按調亮度時不要重畫，不然手指下的方塊會不見
+  // 正在長按調亮度時不要重畫（手指下的方塊會不見）；控制面板開著時照樣更新，面板也一起同步
+  if (!homeAdjusting || homePanel) refresh("home");
+  const fresh = homePanel && store.home?.items?.find((x) => x.id === homePanel.id);
+  if (fresh) homePanel.sync(fresh);
 }
 let homeAdjusting = false;
 // 每種方塊可以調什麼：燈＝亮度、冷氣＝溫度、電扇＝風速
@@ -870,6 +876,7 @@ function closeHomePanel() {
   p.el.classList.remove("show");
   setTimeout(() => p.el.remove(), 200);
   homeAdjusting = false;
+  setInteractive(false); // 滑鼠如果還在小組件上，下一次移動就會再打開
   setTimeout(() => loadHome(true), 600);
 }
 function openHomePanel(it, tile) {
@@ -878,7 +885,9 @@ function openHomePanel(it, tile) {
   setInteractive(true);
   const spec = HOME_ADJUST[it.kind];
   const isAc = it.kind === "ac", isLight = it.kind === "light" || it.kind === "room";
-  let value = spec.get(it), on = !!it.on, mode = it.on ? it.mode ?? 3 : 0, color = it.color || "#ffe2c0";
+  // 冷氣的「開／關」以電源為準（跟方塊一樣）；開著但模式讀到「關閉」（有些冷氣電源和模式分開記）就當成冷氣
+  const acMode = (x) => (x.on ? (x.mode || 3) : 0);
+  let value = spec.get(it), on = !!it.on, mode = acMode(it), color = it.color || "#ffe2c0";
   const el = document.createElement("div");
   el.className = "hm-pop-box" + (document.body.classList.contains("bg-light") ? " light" : "");
   el.innerHTML = `<button class="hm-pop-x" title="關閉（Esc）">✕</button>
@@ -968,8 +977,19 @@ function openHomePanel(it, tile) {
     if ("color" in v) api.homeAdjust(it.id, { color: v.color });
     if ("value" in v) api.homeAdjust(it.id, spec.send(v.value));
   };
-  homePanel = { el, flush, sendTimer: null };
-  const queue = (k, v) => { pending[k] = v; clearTimeout(homePanel.sendTimer); homePanel.sendTimer = setTimeout(flush, 400); };
+  // 手機、Hue App 或設備本身改了：面板跟著變（自己剛動過的 3 秒內不蓋掉，免得拉到一半跳回去）
+  let lastTouch = 0;
+  const sync = (fresh) => {
+    if (Date.now() - lastTouch < 3000 || Object.keys(pending).length) return;
+    Object.assign(it, fresh);
+    on = !!it.on;
+    if (isAc) mode = acMode(it);
+    if (!isAc && it.color) color = it.color;
+    value = spec.get(it);
+    render();
+  };
+  homePanel = { el, flush, sync, id: it.id, sendTimer: null };
+  const queue = (k, v) => { lastTouch = Date.now(); pending[k] = v; clearTimeout(homePanel.sendTimer); homePanel.sendTimer = setTimeout(flush, 400); };
   const setValue = (v) => {
     const nv = spec.clamp(v);
     if (nv === value && (on || isAc)) return;
@@ -1039,6 +1059,16 @@ document.addEventListener("pointerdown", (e) => {
 }, true);
 window.addEventListener("blur", () => { if (!homePanel?.picking) closeHomePanel(); });
 window.addEventListener("focus", () => { if (homePanel) homePanel.picking = false; });
+// 右鍵選單「排列家庭方塊」
+api.onHomeArrange?.((key) => {
+  const pane = instances.get(key)?.panes.get("home");
+  if (!pane) return;
+  pane.closest(".stack-scroll") && pane.scrollIntoView({ block: "nearest" });
+  WIDGETS.home.arrange(pane, true);
+});
+const endArrange = () => document.querySelectorAll(".pane.home.arranging").forEach((p) => WIDGETS.home.arrange(p, false));
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest?.(".pane.home.arranging")) endArrange(); }, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") endArrange(); });
 document.addEventListener("keydown", (e) => {
   if (!homePanel) return;
   if (e.key === "Escape") closeHomePanel(); else homePanel.keys?.(e);
@@ -1053,6 +1083,7 @@ WIDGETS.home = {
     pane.addEventListener("click", (e) => {
       const t = e.target.closest("[data-hid]");
       if (t?.dataset.skipClick) { delete t.dataset.skipClick; return; } // 剛剛是長按，不要再切換開關
+      if (pane.classList.contains("arranging")) return; // 排列模式：點了不開關
       WIDGETS.home.tap(pane, inst, e.target);
     });
     const begin = (t) => {
@@ -1071,11 +1102,12 @@ WIDGETS.home = {
       p.spec.apply(p.it, p.cur);
       api.homeAdjust(p.it.id, p.spec.send(p.cur)).finally(() => setTimeout(() => { homeAdjusting = false; p.t.classList.remove("adjust"); loadHome(true); }, 500));
     };
-    // 按住 Alt 拖方塊：換順序（放開就記住）
+    // 換順序：右鍵「排列家庭方塊」進入排列模式（方塊會晃），直接拖；按住 Alt 拖也可以。放開就記住
     let reorder = null;
+    const arranging = () => pane.classList.contains("arranging");
     pane.addEventListener("pointerdown", (e) => {
       const t = e.target.closest("[data-hid]");
-      if (!t || e.button !== 0 || !e.altKey) return;
+      if (!t || e.button !== 0 || !(e.altKey || arranging())) return;
       e.stopImmediatePropagation();
       reorder = { t, id: e.pointerId, moved: false };
       t.setPointerCapture?.(e.pointerId);
@@ -1112,7 +1144,7 @@ WIDGETS.home = {
     pane.addEventListener("pointercancel", endReorder, true);
     pane.addEventListener("pointerdown", (e) => {
       const t = e.target.closest("[data-hid]");
-      if (!t || e.button !== 0 || e.altKey) return;
+      if (!t || e.button !== 0 || e.altKey || arranging()) return;
       press = { t, x: e.clientX, y: e.clientY, id: e.pointerId, adj: null };
       press.timer = setTimeout(() => {
         if (!press) return;
@@ -1148,7 +1180,7 @@ WIDGETS.home = {
     // 滑鼠滾輪：往上增加、往下減少；停下來 0.6 秒才送出
     pane.addEventListener("wheel", (e) => {
       const t = e.target.closest("[data-hid]");
-      if (!t || press) return;
+      if (!t || press || arranging()) return;
       e.preventDefault();
       if (!wheel || wheel.t !== t) {
         if (wheel) { clearTimeout(wheel.timer); finish(wheel); }
@@ -1161,6 +1193,19 @@ WIDGETS.home = {
       wheel.timer = setTimeout(() => { const w = wheel; wheel = null; finish(w); }, 600);
     }, { passive: false });
     setTimeout(() => loadHome(true), 0); // 等小組件登記好再讀（不然第一次會被略過，要等 10 秒）
+  },
+  // 排列模式：方塊輕輕晃、右上角「完成」；按完成、Esc、點小組件外面都會結束
+  arrange(pane, on) {
+    pane.classList.toggle("arranging", on);
+    // 「完成」放在卡片上（不放在方塊那層，定時重畫方塊時才不會被洗掉）；按下去＝點到排列區外面，就結束了
+    const card = pane.closest(".card");
+    card?.querySelector(".hm-done")?.remove();
+    if (on && card) {
+      const b = document.createElement("button");
+      b.className = "hm-done";
+      b.textContent = "完成";
+      card.append(b);
+    }
   },
   showValue(t, spec, v) {
     const pane = t.closest(".pane");
