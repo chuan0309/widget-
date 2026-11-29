@@ -128,36 +128,10 @@ body.bg-glass .card.on-light::after { background: var(--card-bg); }
 /* 被蓋住或螢幕鎖定時：所有動畫停下來，省電 */
 body.paused *, body.paused *::before, body.paused *::after { animation-play-state: paused !important; }
 
-/* 電量圓環（widget 跟通知共用）*/
-@property --p { syntax: "<number>"; inherits: true; initial-value: 0; }
-.ring {
-  --p: 0;
-  --size: 58px;
-  --ring-color: var(--ok);
-  width: var(--size); height: var(--size);
-  border-radius: 50%;
-  display: grid; place-items: center;
-  position: relative;
-  background: rgb(var(--fg) / 0.07);
-  transition: --p 1s;
-}
-.ring::before {
-  content: ""; position: absolute; inset: 0; border-radius: 50%;
-  background: conic-gradient(var(--ring-color) calc(var(--p) * 1%), rgb(var(--fg) / 0.16) 0);
-  -webkit-mask: radial-gradient(closest-side, transparent 84%, #000 86%);
-}
-.ring.low { --ring-color: #ff453a; }
-.ring.unknown { --ring-color: rgb(var(--fg) / 0.45); }
-.ring svg:not(.ms) {
-  width: calc(var(--size) * 0.4); height: calc(var(--size) * 0.4);
-  fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
-}
-
 /* Material Symbols 圖示：實心白色 */
 svg.ms { fill: var(--ink); stroke: none; }
 /* 裝置圖示的螢幕：淡淡的（外框挖空後再補半透明） */
 svg.dev .scr { opacity: 0.38; }
-.ring svg.ms { width: calc(var(--size) * 0.46); height: calc(var(--size) * 0.46); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

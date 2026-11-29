@@ -83,7 +83,6 @@ const DEFAULTS = {
   fontWeight: 600, // 小組件字體粗細：300（細）～ 800（粗），管理程式用滑桿調
   background: "glass", // 小組件背景：glass 透明玻璃／dark 深色／light 淺色
   desktopLayer: true, // 小組件固定在桌面那一層（其他視窗永遠蓋在上面）
-  gameMode: "game", // 遊戲模式：game＝玩 Steam 遊戲時／steam＝Steam 開著就算／off＝不用
   stacks: [], // 疊放：[{ id, items: ["clock", "weather"], size: "s", rotate: false, rotateSec: 60 }]
 };
 const FIRST_RUN = !fs.existsSync(SETTINGS_FILE);
@@ -235,7 +234,7 @@ function createHost() {
     if (level >= 1) log("host console", level, message, `${path.basename(String(source))}:${line}`);
   });
   // 先用「完全透明」的方式秀出視窗，等小組件真的畫好（畫面回報 host:painted）才變不透明。
-  // 以前一秀出來畫面還沒畫好，Windows 會先塗一整片灰色蓋住桌面，要等很久才消失（遊戲模式結束、程式剛開時常見）
+  // 以前一秀出來畫面還沒畫好，Windows 會先塗一整片灰色蓋住桌面，要等很久才消失
   const hw = hostWin;
   hw.setOpacity(0);
   const reveal = (why) => {
@@ -266,9 +265,9 @@ function createHost() {
   // 畫面程式萬一當掉，自動重開，不會讓小組件整個消失
   hostWin.webContents.on("render-process-gone", (_e, d) => {
     log("host renderer gone", d);
-    if (app.isQuitting || gaming) return;
+    if (app.isQuitting) return;
     hostWin?.destroy();
-    setTimeout(() => !gaming && createHost(), 1000);
+    setTimeout(() => createHost(), 1000);
   });
 }
 
@@ -437,9 +436,8 @@ function placePopup() {
 
 // 彈窗跟著小組件背景：淺色＝白底，其他＝黑底
 const popupPayload = (d) => ({ ...d, theme: settings.background === "light" ? "light" : "dark" });
-function showPopup(device, { force = false } = {}) {
-  log("popup", device?.name, { gaming, force, exists: !!(popup && !popup.isDestroyed()), ready: popupReady });
-  if (gaming && !force) return; // 遊戲模式：通知暫停（管理程式的「測試通知」例外）
+function showPopup(device) {
+  log("popup", device?.name, { exists: !!(popup && !popup.isDestroyed()), ready: popupReady });
   popupDevice = device;
   clearTimeout(popupTimer);
   clearTimeout(popupKill);
@@ -480,7 +478,7 @@ const pendingHelper = []; // 小幫手還沒準備好時先排隊
 // 小幫手每 8 秒會回報一次「還活著」；超過 60 秒沒聽到就重開它
 let helperAlive = 0;
 setInterval(() => {
-  if (!helper || gaming || Date.now() - helperAlive < 60000) return;
+  if (!helper || Date.now() - helperAlive < 60000) return;
   log("helper silent for 60 s, restarting");
   try { helper.kill(); } catch {}
 }, 20000);
@@ -516,9 +514,9 @@ function startHelper() {
   const proc = helper;
   proc.on("exit", (code) => {
     log("helper exit", code);
-    if (helper !== proc) return; // 已經換成新的小幫手了（例如遊戲模式結束後重開）
+    if (helper !== proc) return; // 已經換成新的小幫手了
     helper = null;
-    if (!app.isQuitting && !gaming) setTimeout(() => { if (!gaming && !helper) { startHelper(); syncPods(); if (hostWin) pinToDesktop(hostWin); } }, 5000); // 掛掉就重開（遊戲模式是故意關的）
+    if (!app.isQuitting) setTimeout(() => { if (!helper) { startHelper(); syncPods(); if (hostWin) pinToDesktop(hostWin); } }, 5000); // 掛掉就重開
   });
 }
 
@@ -723,7 +721,6 @@ function managerState() {
     devices,
     autostart: app.getLoginItemSettings().openAtLogin,
     desktopLayer: settings.desktopLayer !== false,
-    gaming,
     weatherSource: settings.weatherSource || "openmeteo",
     cwaHasKey: cwa.hasKey(),
     locate: locateInfo,
@@ -807,10 +804,6 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
     sendToKind(null, "glass:background", settings.background);
   }
   if ("autostart" in patch) app.setLoginItemSettings({ openAtLogin: !!patch.autostart });
-  if (["game", "steam", "off"].includes(patch.gameMode)) {
-    settings.gameMode = patch.gameMode;
-    checkGame();
-  }
   if ("desktopLayer" in patch) {
     settings.desktopLayer = !!patch.desktopLayer;
     log("desktopLayer", settings.desktopLayer);
@@ -832,8 +825,7 @@ ipcMain.on("mgr:open-url", (_e, url) => {
   if (/^https:\/\/(calendar\.google\.com|opendata\.cwa\.gov\.tw)\//.test(String(url))) shell.openExternal(url);
 });
 ipcMain.on("mgr:open", (_e, section) => openManager(typeof section === "string" ? section : undefined));
-// 測試通知：遊戲模式中也照樣跳（不然按了沒反應，會以為通知壞掉）
-ipcMain.on("mgr:test-popup", () => showPopup({ id: "demo", name: "Aero Buds Pro", connected: true, battery: 85 }, { force: true }));
+ipcMain.on("mgr:test-popup", () => showPopup({ id: "demo", name: "Aero Buds Pro", connected: true, battery: 85 }));
 ipcMain.on("mgr:open-folder", () => shell.openPath(app.getPath("userData")));
 ipcMain.on("mgr:quit", () => app.quit());
 // 管理程式改了 Pinterest 設定 → 通知 Pinterest 小組件重新讀
@@ -1163,58 +1155,6 @@ ipcMain.handle("hue:pair", async (_e, ip) => {
 ipcMain.handle("hue:unpair", () => { hue.stopWatch(); hue.unpair(); sendToKind("home", "home:changed"); return hue.info(); });
 ipcMain.handle("hue:prefs", (_e, prefs) => { hue.setPrefs(prefs || {}); sendToKind("home", "home:changed"); return hue.info(); });
 
-/* ───────── 遊戲模式：玩遊戲時把小組件整個關掉，省記憶體 ───────── */
-// 玩全螢幕遊戲時桌面本來就看不到，所以把小組件畫面、瀏海通知、背景小幫手（PowerShell）都關掉，
-// 只留主程式偵測什麼時候玩完；玩完自動全部開回來。
-// 偵測方式：Steam 會在登錄檔 HKCU\Software\Valve\Steam 的 RunningAppID 寫「正在玩的遊戲編號」（沒在玩是 0）。
-let gaming = false;
-let gameChecking = false;
-function runQuiet(cmd, args) {
-  return new Promise((resolve) => {
-    execFile(cmd, args, { windowsHide: true, timeout: 5000 }, (err, stdout) => resolve(err ? "" : String(stdout)));
-  });
-}
-async function detectGame() {
-  const mode = settings.gameMode || "game";
-  if (mode === "off" || process.platform !== "win32") return false;
-  if (mode === "steam") {
-    const out = await runQuiet("tasklist", ["/FI", "IMAGENAME eq steam.exe", "/NH", "/FO", "CSV"]);
-    return /"steam\.exe"/i.test(out);
-  }
-  const out = await runQuiet("reg", ["query", "HKCU\\Software\\Valve\\Steam", "/v", "RunningAppID"]);
-  const m = out.match(/RunningAppID\s+REG_DWORD\s+0x([0-9a-f]+)/i);
-  return !!m && parseInt(m[1], 16) !== 0;
-}
-async function checkGame() {
-  if (gameChecking) return;
-  gameChecking = true;
-  try {
-    const on = await detectGame();
-    if (on !== gaming) setGaming(on);
-  } finally { gameChecking = false; }
-}
-function setGaming(on) {
-  gaming = on;
-  log("game mode", on);
-  tray?.setToolTip(on ? "Glass Widgets（遊戲模式：小組件暫停）" : "Glass Widgets");
-  if (on) {
-    hidePopup();
-    for (const w of [hostWin, popup]) if (w && !w.isDestroyed()) w.destroy();
-    hostWin = null; popup = null; popupReady = false;
-    if (helper) { helper.kill(); helper = null; }
-    session.defaultSession.clearCache().catch(() => {}); // 圖片、網頁快取也清掉
-  } else {
-    firstSnapshot = true; // 玩遊戲時接上的裝置不要一口氣跳一堆通知
-    if (!helper) { startHelper(); syncPods(); }
-    createHost();
-  }
-  managerWin?.webContents.send("mgr:refresh");
-}
-function startGameWatch() {
-  setTimeout(checkGame, 10 * 1000);
-  setInterval(checkGame, 15 * 1000); // 每 15 秒看一次（只是讀一個登錄檔值，很輕）
-}
-
 /* ───────── 啟動 ───────── */
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -1248,7 +1188,6 @@ if (!app.requestSingleInstanceLock()) {
     calendar.start();
     setupUpdater();
     startAutoLocate();
-    startGameWatch();
     hue.watch(homeChanged);                 // Hue 即時同步
     if (matterOn()) setTimeout(matterItems, 3000); // Matter：先連上、開始訂閱（手機改了也會馬上知道）
     // 鎖定螢幕、睡眠時小組件停止更新，省電

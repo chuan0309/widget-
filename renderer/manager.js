@@ -584,22 +584,11 @@ $("locateNow").addEventListener("click", async () => {
 function renderGeneral() {
   $("autostart").checked = state.autostart;
   $("desktopLayer").checked = state.desktopLayer;
-  $("gameMode").value = state.settings.gameMode || "game";
-  // 遊戲模式中小組件和通知都會暫停：在藍牙頁也講清楚，不然會以為通知壞掉
-  $("btTestHint").textContent = state.gaming ? "⚠️ 現在是遊戲模式，藍牙通知暫停中（在「一般」可以改遊戲模式）" : "看看通知長什麼樣子";
-  $("btTestHint").classList.toggle("err", !!state.gaming);
-  $("gameMsg").textContent = state.gaming
-    ? (state.settings.gameMode === "steam"
-      ? "現在是遊戲模式：Steam 開著（背景也算），小組件和通知都暫停中。想平常都看得到，改成「玩 Steam 遊戲時」"
-      : "現在是遊戲模式：小組件和通知都暫停中，遊戲關掉後會自動回來")
-    : "玩遊戲時把小組件、通知、背景小幫手全部關掉，省下大部分記憶體；玩完自動開回來";
   $("dataFolder").textContent = state.dataFolder;
   $("version").textContent = state.version;
 }
 $("autostart").addEventListener("change", (e) =>
   save({ autostart: e.target.checked }, e.target.checked ? "開機時會自動啟動" : "已關閉自動啟動"));
-$("gameMode").addEventListener("change", (e) =>
-  save({ gameMode: e.target.value }, { game: "玩 Steam 遊戲時自動進入遊戲模式", steam: "Steam 開著就進入遊戲模式", off: "不使用遊戲模式" }[e.target.value]));
 $("desktopLayer").addEventListener("change", (e) =>
   save({ desktopLayer: e.target.checked }, e.target.checked ? "小組件放回桌面那一層" : "小組件不再固定在桌面那一層"));
 $("openFolder").addEventListener("click", () => window.api.mgrOpenFolder());
