@@ -459,8 +459,18 @@ let devices = [];
 let firstSnapshot = true;
 const pendingHelper = []; // 小幫手還沒準備好時先排隊
 
+// 小幫手卡住（例如讀某個藍牙裝置一直沒回應）時，小組件會一直顯示舊的裝置清單。
+// 小幫手每 8 秒會回報一次「還活著」；超過 60 秒沒聽到就重開它
+let helperAlive = 0;
+setInterval(() => {
+  if (!helper || gaming || Date.now() - helperAlive < 60000) return;
+  log("helper silent for 60 s, restarting");
+  try { helper.kill(); } catch {}
+}, 20000);
+
 function startHelper() {
   if (process.platform !== "win32") return;
+  helperAlive = Date.now();
   const script = path.join(__dirname, "helper.ps1").replace("app.asar", "app.asar.unpacked");
   helper = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], { windowsHide: true });
   for (const line of pendingHelper.splice(0)) helper.stdin.write(line + "\n");
@@ -478,6 +488,7 @@ function startHelper() {
       try { data = JSON.parse(line.slice(sp + 1)); } catch { continue; }
       const kind = line.slice(0, sp);
       if (!reported.has(kind)) { reported.add(kind); log("helper first", kind, Array.isArray(data) ? data.length : "?"); }
+      helperAlive = Date.now();
       if (kind === "bt" && Array.isArray(data)) handleDevices(data);
       else if (kind === "audio" && Array.isArray(data)) handleAudio(data);
       else if (kind === "pods" && data && typeof data === "object") handlePods(data);
@@ -608,6 +619,10 @@ function evaluateDevices() {
   devices = next;
   const json = JSON.stringify(devices);
   if (json !== lastBroadcast) { lastBroadcast = json; broadcast("devices", devices); }
+  // 連線中的裝置有變就記一筆（之後「小組件少了某台」比較好查）
+  const connKey = next.filter((d) => d.connected).map((d) => `${d.name}${d.battery != null ? " " + d.battery + "%" : ""}`).sort().join(" | ");
+  const connIds = next.filter((d) => d.connected).map((d) => d.id).sort().join(",");
+  if (connIds !== evaluateDevices.lastIds) { evaluateDevices.lastIds = connIds; log("connected", connKey); }
 
   const first = firstSnapshot;
   firstSnapshot = false;
