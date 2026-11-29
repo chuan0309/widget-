@@ -1103,7 +1103,7 @@ ipcMain.handle("cal:add", async (_e, ev) => {
 const placeCache = new Map();
 ipcMain.handle("place:search", async (_e, q) => {
   q = String(q || "").trim().slice(0, 100);
-  if (q.length < 2) return [];
+  if (q.length < 1) return [];
   if (placeCache.has(q)) return placeCache.get(q);
   try {
     const u = new URL("https://photon.komoot.io/api/");

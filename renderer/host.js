@@ -1446,7 +1446,7 @@ async function openCalPanel(day, card) {
     if (e.isComposing) return;
     clearTimeout(sugTimer);
     const q = loc.value.trim();
-    if (q.length < 2) { sugItems = []; showSug(); return; }
+    if (!q) { sugItems = []; showSug(); return; } // 打一個字就開始找
     sugTimer = setTimeout(async () => {
       const seq = ++sugSeq;
       const r = await api.placeSearch?.(q);
