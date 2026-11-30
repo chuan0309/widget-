@@ -428,7 +428,7 @@ body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on { background
 /* 模式：膠囊按鈕＋iPhone 樣式的選單（毛玻璃、選中的打勾） */
 .hm-mode-wrap { position: relative; width: 100%; display: flex; justify-content: center; }
 .hm-mode { width: 200px; border: 0; border-radius: 22px; padding: 11px 18px; display: flex; align-items: center; justify-content: center; position: relative; background: rgba(120, 120, 128, 0.4); color: inherit; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
-.hm-mode i { position: absolute; right: 16px; font-style: normal; font-size: 11px; line-height: 0.8; opacity: 0.8; writing-mode: vertical-lr; letter-spacing: -3px; }
+.hm-mode .updown { position: absolute; right: 16px; top: 50%; translate: 0 -50%; opacity: 0.8; }
 /* 跟 iPhone 一樣：選單直接在按鈕的位置展開（蓋住按鈕、往上長），比按鈕寬，勾勾在左邊 */
 .hm-menu {
   position: absolute; bottom: -6px; left: 50%; translate: -50% 0; width: 236px; padding: 8px 0; border-radius: 26px; z-index: 2;
@@ -481,7 +481,7 @@ body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on { background
 .cs-pick { cursor: pointer; }
 .cs-v { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--cs-dim); min-width: 0; }
 .cs-v span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
-.cs-v > i:last-child { font-style: normal; font-size: 10px; letter-spacing: -2px; opacity: 0.7; }
+.cs-v .updown { opacity: 0.7; }
 .cs-pill { border: 0; border-radius: 9px; padding: 6px 10px; font: inherit; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink, #fff); background: var(--cs-fill); cursor: pointer; white-space: nowrap; }
 .cal-pop .cs-pill { color: inherit; }
 .cs-pill.act { color: var(--red) !important; }
@@ -544,3 +544,5 @@ body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on { background
 /* 新增行程面板裡：地點建議直接接在地點下面（面板本身會捲動，浮出去會被切掉） */
 .cal-pop .cp-suggest { position: static; max-height: none; border-radius: 0; padding: 4px; background: none; box-shadow: none; }
 .cal-pop .cp-suggest::before { display: none; }
+/* 上下箭頭（重複、行事曆、提示、冷氣模式）：粗細一樣、上下對稱 */
+svg.updown { width: 8px; height: 12px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

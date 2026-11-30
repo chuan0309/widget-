@@ -859,6 +859,8 @@ const homeName = (it) => it.kind === "room" ? "燈光" : it.name;
    冷氣：可以拖的弧形刻度盤＋模式選單；燈：大圓角亮度條（燈的顏色）＋顏色圓點；電扇：風速條
    電腦上另外可以：滾輪、方向鍵 ↑↓（←→）調整，Esc 或點外面關閉 */
 let homePanel = null;
+// 「⌃⌄」選單箭頭：自己畫，上下完全對稱（用文字的話兩個符號高低、粗細不一樣，看起來歪）
+const UPDOWN = `<svg class="updown" viewBox="0 0 8 12" aria-hidden="true"><path d="M1.5 4.5 4 2l2.5 2.5M1.5 7.5 4 10l2.5-2.5"/></svg>`;
 const AC_MODES = [[0, "關閉"], [3, "冷氣"], [4, "暖氣"], [1, "自動"], [7, "送風"], [8, "除濕"]];
 const AC_VERB = { 3: "降溫到", 4: "加溫到", 1: "自動", 7: "送風", 8: "除濕" };
 // 燈的顏色圓點：色溫用 mired（153 最冷白、500 最暖黃），彩色用 hex
@@ -898,7 +900,7 @@ function openHomePanel(it, tile) {
               <linearGradient id="hmAuto" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#2fbf71"/><stop offset="1" stop-color="#7be0a8"/></linearGradient></defs>
             <path class="hm-dial-track" d=""/><path class="hm-dial-fill" d=""/><circle class="hm-dial-knob" r="17"/><circle class="hm-dial-dot" r="5"/></svg>
           <div class="hm-dial-mid"><small class="hm-verb"></small><b class="hm-big"></b><small class="hm-now"></small></div></div>
-          <div class="hm-mode-wrap"><button class="hm-mode"><span></span><i>⌃⌄</i></button>
+          <div class="hm-mode-wrap"><button class="hm-mode"><span></span>${UPDOWN}</button>
             <div class="hm-menu">${AC_MODES.map(([m, n]) => `<button data-mode="${m}"><i>✓</i>${n}</button>`).join("")}</div></div>`
       : `<div class="hm-pill"><i></i><span class="hm-pill-ico">${icon(isLight ? "bulb" : "fan")}</span></div>
          ${isLight && (it.canColor || it.canCt) ? `<div class="hm-swatches">${LIGHT_SWATCHES.filter((w) => (w.hex ? it.canColor : it.canCt)).map((w, i) => `<button data-sw="${LIGHT_SWATCHES.indexOf(w)}" style="background:${w.css}"></button>`).join("")}
@@ -1424,16 +1426,16 @@ async function openCalPanel(day, card) {
         <div class="cs-row">結束<span class="cs-v"><button class="cs-pill" data-k="ed"></button><button class="cs-pill" data-k="et"></button></span></div>
         <div class="cs-exp" data-for="e"></div>
         <div class="cs-row">整日<span class="cs-v"><button class="cs-switch" data-allday role="switch"></button></span></div>
-        <button class="cs-row cs-pick" data-k="repeat">重複<span class="cs-v"><span data-val="repeat"></span><i>⌃⌄</i></span></button>
+        <button class="cs-row cs-pick" data-k="repeat">重複<span class="cs-v"><span data-val="repeat"></span>${UPDOWN}</span></button>
         <div class="cs-exp" data-for="repeat"></div>
       </div>
       <div class="cs-hd">地點</div>
       <div class="cs-grp cp-locbox"><input class="cp-loc" placeholder="地點（打字會跳出建議）" maxlength="300" autocomplete="off" /><div class="cp-suggest" hidden></div></div>
       <div class="cs-hd">選項</div>
       <div class="cs-grp">
-        <button class="cs-row cs-pick" data-k="cal">行事曆<span class="cs-v"><i class="cs-dot"></i><span data-val="cal"></span><i>⌃⌄</i></span></button>
+        <button class="cs-row cs-pick" data-k="cal">行事曆<span class="cs-v"><i class="cs-dot"></i><span data-val="cal"></span>${UPDOWN}</span></button>
         <div class="cs-exp" data-for="cal"></div>
-        <button class="cs-row cs-pick" data-k="remind">提示<span class="cs-v"><span data-val="remind"></span><i>⌃⌄</i></span></button>
+        <button class="cs-row cs-pick" data-k="remind">提示<span class="cs-v"><span data-val="remind"></span>${UPDOWN}</span></button>
         <div class="cs-exp" data-for="remind"></div>
       </div>
       <div class="cs-grp"><textarea class="cp-notes" placeholder="附註" maxlength="4000" rows="2"></textarea></div>
