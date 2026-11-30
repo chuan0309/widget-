@@ -280,7 +280,7 @@ body.bg-light .bglyph svg { --bolt-cut: #fff; }
 .mu-m .mu-text { padding-right: 24px; }
 .mu-m .mu-text b { font-size: 17px; }
 .mu-m .mu-play { width: 38px; height: 38px; }
-.mu-m .mu-ctl { margin-left: -6px; }
+.mu-m .mu-ctl { justify-content: center; gap: 22px; }
 /* 大：上面大封面、下面歌名、進度、置中的控制 */
 .mu-l { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
 .mu-l .mu-badge { right: 16px; top: 16px; width: 24px; height: 24px; }
