@@ -461,38 +461,76 @@ body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on { background
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
 }
 
-/* ───────── 日曆：新增行程面板（沿用家庭面板的外框） ───────── */
-.cal-pop { width: 320px; align-items: stretch; gap: 10px; }
-.cal-pop .hm-pop-title { align-self: center; margin-bottom: 2px; }
-.cal-pop input { font: inherit; font-size: 14px; color: inherit; border: 0; outline: 0; border-radius: 12px; padding: 10px 12px; background: rgba(120, 120, 128, 0.32); user-select: text; }
-.cal-pop input:focus { box-shadow: 0 0 0 2px var(--blue); }
-.cal-pop input::placeholder { color: rgba(235, 235, 245, 0.45); }
-.cal-pop.light input::placeholder { color: rgba(60, 60, 67, 0.45); }
-.cal-pop input[type="time"] { flex: 1; min-width: 0; width: 0; padding: 8px 6px; text-align: center; font-variant-numeric: tabular-nums; }
-.cal-pop input::-webkit-calendar-picker-indicator { display: none; }
-.cp-row { display: flex; align-items: center; gap: 8px; }
-.cp-date { justify-content: space-between; background: rgba(120, 120, 128, 0.32); border-radius: 12px; padding: 4px; }
-.cp-date span { font-size: 14px; font-weight: 600; }
-.cp-date button { width: 34px; height: 30px; border: 0; border-radius: 9px; background: none; color: inherit; font-size: 20px; cursor: pointer; }
-.cp-date button:hover { background: rgba(255, 255, 255, 0.12); }
-.cp-times { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
-.cp-times[hidden] { display: none; }
-.cp-times i { font-style: normal; opacity: 0.6; }
-.cp-chip, .cp-cal { flex-shrink: 0; white-space: nowrap; border: 0; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 600; color: inherit; background: rgba(120, 120, 128, 0.32); cursor: pointer; }
-.cp-chip.on { background: var(--blue); color: #fff; }
-.cp-cals { display: flex; flex-wrap: wrap; gap: 6px; max-height: 96px; overflow: auto; }
-.cp-cal { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cp-cal i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
-.cp-cal.on { box-shadow: inset 0 0 0 2px var(--c); }
-.cp-msg { font-size: 13px; line-height: 1.45; opacity: 0.85; min-height: 0; }
+/* ───────── 日曆：新增行程面板（照 iPhone「行事曆」的新增行程） ───────── */
+.cal-pop { --cs-grp: rgba(58, 58, 60, 0.72); --cs-sep: rgba(84, 84, 88, 0.65); --cs-dim: rgba(235, 235, 245, 0.6); --cs-ph: rgba(235, 235, 245, 0.35); --cs-fill: rgba(120, 120, 128, 0.24);
+  width: 340px; max-height: calc(100vh - 16px); padding: 14px 14px 16px; gap: 0; align-items: stretch; background: rgba(28, 28, 30, 0.94); }
+.cal-pop.light { --cs-grp: #fff; --cs-sep: rgba(60, 60, 67, 0.18); --cs-dim: rgba(60, 60, 67, 0.6); --cs-ph: rgba(60, 60, 67, 0.3); --cs-fill: rgba(120, 120, 128, 0.14); background: rgba(242, 242, 247, 0.97); }
+.cs-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.cs-top b { flex: 1; text-align: center; font-size: 16px; font-weight: 700; }
+.cs-round { width: 40px; height: 40px; border-radius: 50%; border: 0; display: grid; place-items: center; flex-shrink: 0; font: inherit; font-size: 17px; font-weight: 700; color: inherit; background: rgba(120, 120, 128, 0.32); cursor: pointer; }
+.cs-round.ghost { background: none; cursor: default; }
+.cs-round.ok { background: var(--blue); color: #fff; }
+.cs-round.ok[disabled] { background: var(--cs-fill); color: var(--cs-ph); cursor: default; }
+.cs-body { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; margin: 0 -4px; padding: 0 4px; scrollbar-width: none; }
+.cs-body::-webkit-scrollbar { display: none; }
+.cs-grp { border-radius: 18px; background: var(--cs-grp); overflow: hidden; flex-shrink: 0; }
+.cs-hd { font-size: 12px; font-weight: 600; color: var(--cs-dim); margin: 2px 0 -6px 14px; }
+.cs-row { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 14px; position: relative; font: inherit; font-size: 15px; font-weight: 500; color: inherit; background: none; border: 0; text-align: left; }
+.cs-grp > * + *::before { content: ""; position: absolute; top: 0; left: 14px; right: 0; border-top: 0.5px solid var(--cs-sep); }
+.cs-grp > * + * { position: relative; }
+.cs-pick { cursor: pointer; }
+.cs-v { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--cs-dim); min-width: 0; }
+.cs-v span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+.cs-v > i:last-child { font-style: normal; font-size: 10px; letter-spacing: -2px; opacity: 0.7; }
+.cs-pill { border: 0; border-radius: 9px; padding: 6px 10px; font: inherit; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink, #fff); background: var(--cs-fill); cursor: pointer; white-space: nowrap; }
+.cal-pop .cs-pill { color: inherit; }
+.cs-pill.act { color: var(--red) !important; }
+.cs-pill[hidden] { display: none; }
+.cs-switch { width: 46px; height: 28px; border: 0; border-radius: 14px; position: relative; background: rgba(120, 120, 128, 0.32); cursor: pointer; transition: background 0.2s; }
+.cs-switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25); transition: transform 0.25s var(--ease-spring); }
+.cs-switch.on { background: var(--green); }
+.cs-switch.on::after { transform: translateX(18px); }
+.cs-titlecard { display: flex; align-items: stretch; }
+.cs-bar { width: 5px; margin: 9px 0 9px 10px; border-radius: 3px; background: var(--cal, var(--blue)); flex-shrink: 0; }
+.cs-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--cal)); flex-shrink: 0; }
+.cal-pop input, .cal-pop textarea { width: 100%; font: inherit; font-size: 15px; color: inherit; border: 0; outline: 0; background: none; padding: 12px 14px; user-select: text; resize: none; }
+.cal-pop input::placeholder, .cal-pop textarea::placeholder { color: var(--cs-ph); }
+.cs-titlecard input { padding-left: 10px; font-weight: 600; }
+.cs-exp[hidden] { display: none; }
+/* 小月曆 */
+.cs-month { padding: 6px 12px 12px; }
+.cs-mh { display: flex; justify-content: space-between; align-items: center; padding: 4px 2px 8px; }
+.cs-mh b { font-size: 14px; }
+.cs-mh button { width: 30px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--red); font-size: 20px; cursor: pointer; }
+.cs-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; text-align: center; }
+.cs-grid i { font-style: normal; font-size: 11px; color: var(--cs-dim); padding-bottom: 4px; }
+.cs-grid button { width: 32px; height: 32px; margin: auto; border: 0; border-radius: 50%; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.cs-grid button:hover { background: var(--cs-fill); }
+.cs-grid button.o { opacity: 0.3; }
+.cs-grid button.today { color: var(--red); }
+.cs-grid button.sel { background: var(--red); color: #fff; }
+/* 時間清單、選項清單 */
+.cs-times { max-height: 200px; overflow-y: auto; padding: 4px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; scrollbar-width: thin; }
+.cs-times button { border: 0; border-radius: 9px; padding: 7px 0; background: none; color: inherit; font: inherit; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.cs-times button:hover { background: var(--cs-fill); }
+.cs-times button.sel { background: var(--red); color: #fff; }
+.cs-list { padding: 4px; max-height: 220px; overflow-y: auto; }
+.cs-list button { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; border-radius: 10px; padding: 9px 10px; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.cs-list button:hover { background: var(--cs-fill); }
+.cs-list button span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-list button b { color: var(--blue); visibility: hidden; }
+.cs-list button.sel b { visibility: visible; }
+.cs-done { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 30px 0; }
+.cs-done b { font-size: 19px; }
+.cs-done small { font-size: 13px; opacity: 0.7; }
+.cp-msg { font-size: 13px; line-height: 1.45; opacity: 0.85; padding: 4px 6px; }
 .cp-msg.err { color: #ff6961; opacity: 1; }
 .cp-msg:empty { display: none; }
-.cp-actions { justify-content: flex-end; margin-top: 2px; }
-.cp-btn { border: 0; border-radius: 12px; padding: 9px 16px; font: inherit; font-size: 14px; font-weight: 700; color: inherit; background: rgba(120, 120, 128, 0.32); cursor: pointer; }
+.cp-btn { align-self: center; border: 0; border-radius: 12px; padding: 9px 16px; margin-top: 8px; font: inherit; font-size: 14px; font-weight: 700; color: inherit; background: rgba(120, 120, 128, 0.32); cursor: pointer; }
 .cp-btn.primary { background: var(--blue); color: #fff; }
 .cp-btn[disabled] { opacity: 0.6; cursor: default; }
 .cal-grid [data-day] { cursor: pointer; }
-.cp-locbox { position: relative; display: flex; flex-direction: column; }
+.cp-locbox { position: relative; display: flex; flex-direction: column; overflow: visible; }
 .cp-suggest {
   position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 3; max-height: 240px; overflow: auto;
   border-radius: 14px; padding: 4px; background: rgba(44, 44, 48, 0.98); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
@@ -503,3 +541,6 @@ body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on { background
 .cp-suggest button:hover, .cp-suggest button.on { background: rgba(10, 132, 255, 0.85); color: #fff; }
 .cp-suggest b { font-size: 13.5px; font-weight: 600; }
 .cp-suggest small { font-size: 11.5px; opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* 新增行程面板裡：地點建議直接接在地點下面（面板本身會捲動，浮出去會被切掉） */
+.cal-pop .cp-suggest { position: static; max-height: none; border-radius: 0; padding: 4px; background: none; box-shadow: none; }
+.cal-pop .cp-suggest::before { display: none; }
