@@ -1456,7 +1456,24 @@ async function openCalPanel(day, card) {
     }
     return `<div class="cs-month"><div class="cs-mh"><b>${m.getFullYear()}年${m.getMonth() + 1}月</b><span><button data-mon="-1">‹</button><button data-mon="1">›</button></span></div><div class="cs-grid">${g}</div></div>`;
   };
-  const timesHTML = (sel) => `<div class="cs-times">${Array.from({ length: 96 }, (_, i) => i * 15).map((m) => `<button data-min="${m}" class="${m === sel ? "sel" : ""}">${timeLabel(m)}</button>`).join("")}</div>`;
+  // 時間：照 iPhone 的滾輪（上午／下午、時、分 三欄，上下滾，停在中間那格的就是選到的）
+  // 內容跟目前選的值無關（才不會每次改都重畫、捲動位置跳掉），選到哪格是用捲動位置表示
+  const WHEEL = { ampm: ["上午", "下午"], hour: Array.from({ length: 12 }, (_, i) => String(i || 12)), min: Array.from({ length: 12 }, (_, i) => pad(i * 5)) };
+  const timesHTML = () => `<div class="cs-wheel"><i class="cs-band"></i>${Object.entries(WHEEL).map(([k, items]) =>
+    `<div class="cs-col" data-col="${k}">${items.map((t, i) => `<button data-wi="${i}">${t}</button>`).join("")}</div>`).join("")}</div>`;
+  const WH = 34; // 一格的高度（跟 CSS 一樣）
+  const wheelIdx = (m) => ({ ampm: m >= 720 ? 1 : 0, hour: Math.floor(m / 60) % 12, min: Math.round((m % 60) / 5) % 12 });
+  // 把滾輪捲到目前的值（剛打開時）
+  const syncWheel = (box, m, smooth) => {
+    const idx = wheelIdx(m);
+    box.querySelectorAll(".cs-col").forEach((c) => c.scrollTo({ top: idx[c.dataset.col] * WH, behavior: smooth ? "smooth" : "instant" }));
+  };
+  // 使用者滾完（停 0.12 秒）：讀三欄停在哪格，換回分鐘
+  const readWheel = (box) => {
+    const v = {};
+    box.querySelectorAll(".cs-col").forEach((c) => { v[c.dataset.col] = Math.max(0, Math.min(11, Math.round(c.scrollTop / WH))); });
+    return Math.min(1439, (v.ampm ? 720 : 0) + (v.hour % 12) * 60 + v.min * 5);
+  };
   const listHTML = (items, cur, dot) => `<div class="cs-list">${items.map(([v, n, c]) => `<button data-opt="${esc(String(v))}" class="${v === cur ? "sel" : ""}">${dot ? `<i class="cs-dot" style="--c:${esc(c)}"></i>` : ""}<span>${esc(n)}</span><b>✓</b></button>`).join("")}</div>`;
 
   const paint = () => {
@@ -1476,19 +1493,37 @@ async function openCalPanel(day, card) {
     // 展開區
     const exp = { s: "", e: "", repeat: "", cal: "", remind: "" };
     if (st.open === "sd") exp.s = monthHTML(st.start);
-    if (st.open === "st") exp.s = timesHTML(st.sMin);
+    if (st.open === "st") exp.s = timesHTML();
     if (st.open === "ed") exp.e = monthHTML(st.end);
-    if (st.open === "et") exp.e = timesHTML(st.eMin);
+    if (st.open === "et") exp.e = timesHTML();
     if (st.open === "repeat") exp.repeat = listHTML(REPEATS, st.repeat);
     if (st.open === "cal") exp.cal = listHTML(cals.map((x) => [x.id, x.name, x.color]), st.cal, true);
     if (st.open === "remind") exp.remind = listHTML(REMINDS, st.remind);
     for (const [k, html] of Object.entries(exp)) {
       const box = $q(`.cs-exp[data-for="${k}"]`);
+      const fresh = box.__html !== html || box.__open !== st.open;
       if (box.__html !== html) { box.innerHTML = html; box.__html = html; }
       box.hidden = !html;
+      // 滾輪剛打開：捲到目前的時間；之後的滾動都監聽
+      const wheel = fresh && box.querySelector(".cs-wheel");
+      if (wheel) {
+        const which = st.open;
+        syncWheel(wheel, which === "st" ? st.sMin : st.eMin, false);
+        let tm = null;
+        wheel.querySelectorAll(".cs-col").forEach((c) => c.addEventListener("scroll", () => {
+          clearTimeout(tm);
+          tm = setTimeout(() => { if (st.open === which) setTime(which, readWheel(wheel)); }, 120);
+        }, { passive: true }));
+      }
+      box.__open = st.open;
     }
-    $q(".cs-times .sel")?.scrollIntoView({ block: "center" });
     place();
+  };
+  // 滾輪選了時間：開始改了結束跟著移；結束不比開始晚就跨到隔天
+  const setTime = (which, m) => {
+    if (which === "st") { if (m === st.sMin) return; setStart(null, m); }
+    else { if (m === st.eMin) return; st.eMin = m; if (sameD(st.end, st.start) && st.eMin <= st.sMin) st.end = new Date(st.start.getTime() + 864e5); }
+    paint();
   };
   // 開始改了：結束跟著移，保持一樣長
   const dur = () => (st.end - st.start) / 6e4 + (st.eMin - st.sMin);
@@ -1515,11 +1550,11 @@ async function openCalPanel(day, card) {
       else { st.end = d; if (st.end < st.start) st.end = new Date(st.start); }
       st.open = null; return paint();
     }
-    if (t.dataset.min != null) {
-      const m = Number(t.dataset.min);
-      if (st.open === "st") setStart(null, m);
-      else { st.eMin = m; if (sameD(st.end, st.start) && st.eMin <= st.sMin) st.end = new Date(st.start.getTime() + 864e5); }
-      st.open = null; return paint();
+    // 滾輪上點某一格：捲到那格（捲完會自己讀值）
+    if (t.dataset.wi != null) {
+      const col = t.closest(".cs-col");
+      col.scrollTo({ top: Number(t.dataset.wi) * WH, behavior: "smooth" });
+      return;
     }
     if (t.dataset.opt != null) {
       const v = t.dataset.opt;

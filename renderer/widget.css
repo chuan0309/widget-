@@ -509,11 +509,13 @@ body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on { background
 .cs-grid button.o { opacity: 0.3; }
 .cs-grid button.today { color: var(--red); }
 .cs-grid button.sel { background: var(--red); color: #fff; }
-/* 時間清單、選項清單 */
-.cs-times { max-height: 200px; overflow-y: auto; padding: 4px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; scrollbar-width: thin; }
-.cs-times button { border: 0; border-radius: 9px; padding: 7px 0; background: none; color: inherit; font: inherit; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
-.cs-times button:hover { background: var(--cs-fill); }
-.cs-times button.sel { background: var(--red); color: #fff; }
+/* 時間滾輪（照 iPhone）：三欄上下滾、停在中間那條灰色帶子上的就是選到的；上下兩端淡出 */
+.cs-wheel { position: relative; display: grid; grid-template-columns: 1.2fr 1fr 1fr; height: 170px; padding: 0 18px; }
+.cs-band { position: absolute; left: 12px; right: 12px; top: 68px; height: 34px; border-radius: 9px; background: var(--cs-fill); pointer-events: none; }
+.cs-col { position: relative; height: 170px; overflow-y: auto; scroll-snap-type: y mandatory; padding: 68px 0; scrollbar-width: none; overscroll-behavior: contain;
+  -webkit-mask: linear-gradient(transparent, #000 32%, #000 68%, transparent); }
+.cs-col::-webkit-scrollbar { display: none; }
+.cs-col button { display: block; width: 100%; height: 34px; border: 0; background: none; color: inherit; font: inherit; font-size: 19px; font-weight: 500; font-variant-numeric: tabular-nums; scroll-snap-align: center; cursor: pointer; }
 .cs-list { padding: 4px; max-height: 220px; overflow-y: auto; }
 .cs-list button { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; border-radius: 10px; padding: 9px 10px; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .cs-list button:hover { background: var(--cs-fill); }
