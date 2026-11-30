@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld("api", {
   calWritable: () => ipcRenderer.invoke("cal:writable"),
   calAdd: (ev) => ipcRenderer.invoke("cal:add", ev),
   calRelogin: () => ipcRenderer.invoke("cal:relogin"),
+  placeSearch: (q) => ipcRenderer.invoke("place:search", q),
   hostFocus: () => ipcRenderer.send("host:focus"),
   googleStatus: () => ipcRenderer.invoke("google:status"),
   googleLogin: () => ipcRenderer.invoke("google:login"),

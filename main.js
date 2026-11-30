@@ -1099,6 +1099,37 @@ ipcMain.handle("cal:add", async (_e, ev) => {
     return { ok: true, ...r };
   } catch (e) { return { error: e.message }; }
 });
+// 地點建議：Photon（OpenStreetMap 的資料，專門給「邊打字邊找」用的免費服務），以天氣設定的城市為中心優先
+const placeCache = new Map();
+ipcMain.handle("place:search", async (_e, q) => {
+  q = String(q || "").trim().slice(0, 100);
+  if (q.length < 1) return [];
+  if (placeCache.has(q)) return placeCache.get(q);
+  try {
+    const u = new URL("https://photon.komoot.io/api/");
+    u.searchParams.set("q", q);
+    u.searchParams.set("limit", "6");
+    if (settings.city?.lat != null) { u.searchParams.set("lat", settings.city.lat); u.searchParams.set("lon", settings.city.lon); }
+    const res = await net.fetch(u.href, { headers: { "User-Agent": "GlassWidgets/1.0 (desktop widget)" } });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const out = [];
+    for (const f of data.features || []) {
+      const p = f.properties || {};
+      const street = [p.street, p.housenumber ? p.housenumber + "號" : ""].join("");
+      // 台灣的地址習慣：城市→區→路→號
+      const addr = [p.city || p.county || p.state, p.district, street].filter(Boolean).join("");
+      const name = p.name || street || addr;
+      if (!name) continue;
+      const full = name && addr && !addr.includes(name) ? `${name}，${addr}` : addr || name;
+      if (out.some((o) => o.full === full)) continue;
+      out.push({ name, addr: addr && addr !== name ? addr : "", full });
+    }
+    placeCache.set(q, out);
+    if (placeCache.size > 200) placeCache.delete(placeCache.keys().next().value);
+    return out;
+  } catch { return []; }
+});
 // 重新登入（為了多拿「新增行程」的權限）
 ipcMain.handle("cal:relogin", async () => {
   const r = await google.login();

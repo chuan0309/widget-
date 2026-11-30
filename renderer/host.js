@@ -1402,7 +1402,7 @@ async function openCalPanel(day, card) {
     <div class="cp-row cp-date"><button data-d="-1" title="前一天">‹</button><span></span><button data-d="1" title="後一天">›</button></div>
     <div class="cp-row"><button class="cp-chip" data-allday>整天</button>
       <span class="cp-times"><input type="time" class="cp-start" value="${st.start}" /><i>–</i><input type="time" class="cp-end" value="${st.end}" /></span></div>
-    <input class="cp-loc" placeholder="地點（可以不填）" maxlength="300" />
+    <div class="cp-locbox"><input class="cp-loc" placeholder="地點（打字會跳出建議，可以不填）" maxlength="300" autocomplete="off" /><div class="cp-suggest" hidden></div></div>
     <div class="cp-cals">${cals.map((c) => `<button class="cp-cal" data-cal="${esc(c.id)}" style="--c:${esc(c.color)}"><i></i>${esc(c.name)}</button>`).join("")}</div>
     <p class="cp-msg err"></p>
     <div class="cp-row cp-actions"><button class="cp-btn" data-cancel>取消</button><button class="cp-btn primary" data-save>新增</button></div>`);
@@ -1434,12 +1434,45 @@ async function openCalPanel(day, card) {
     }
   };
   $q("[data-save]").addEventListener("click", save);
-  calPanel.keys = (e) => { if (e.key === "Enter" && !e.isComposing && e.target.matches("input")) { e.preventDefault(); save(); } };
+  // 地點：邊打字邊跳出建議（停 0.3 秒才查；中文選字時不查）；↑↓ 選、Enter 或點一下填入
+  const loc = $q(".cp-loc"), sug = $q(".cp-suggest");
+  let sugItems = [], sugIdx = -1, sugTimer = null, sugSeq = 0;
+  const showSug = () => {
+    sug.hidden = !sugItems.length;
+    sug.innerHTML = sugItems.map((it, i) => `<button data-i="${i}" class="${i === sugIdx ? "on" : ""}"><b>${esc(it.name)}</b>${it.addr ? `<small>${esc(it.addr)}</small>` : ""}</button>`).join("");
+  };
+  const pick = (i) => { const it = sugItems[i]; if (!it) return; loc.value = it.full; sugItems = []; sugIdx = -1; showSug(); };
+  loc.addEventListener("input", (e) => {
+    if (e.isComposing) return;
+    clearTimeout(sugTimer);
+    const q = loc.value.trim();
+    if (!q) { sugItems = []; showSug(); return; } // 打一個字就開始找
+    sugTimer = setTimeout(async () => {
+      const seq = ++sugSeq;
+      const r = await api.placeSearch?.(q);
+      if (seq !== sugSeq || calPanel?.el !== el || loc.value.trim() !== q) return;
+      sugItems = r || []; sugIdx = -1; showSug();
+    }, 300);
+  });
+  loc.addEventListener("compositionend", () => loc.dispatchEvent(new Event("input")));
+  loc.addEventListener("blur", () => setTimeout(() => { sugItems = []; showSug(); }, 150));
+  sug.addEventListener("pointerdown", (e) => { const b = e.target.closest("[data-i]"); if (b) { e.preventDefault(); pick(Number(b.dataset.i)); } });
+  calPanel.keys = (e) => {
+    if (e.target === loc && sugItems.length && !e.isComposing) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); sugIdx = (sugIdx + (e.key === "ArrowDown" ? 1 : -1) + sugItems.length) % sugItems.length; showSug(); return; }
+      if (e.key === "Enter" && sugIdx >= 0) { e.preventDefault(); pick(sugIdx); return; }
+    }
+    if (e.key === "Enter" && !e.isComposing && e.target.matches("input")) { e.preventDefault(); save(); }
+  };
   setTimeout(() => $q(".cp-title")?.focus(), 50);
 }
 // 點面板外面、按 Esc、切到別的視窗：關掉
 document.addEventListener("pointerdown", (e) => { if (calPanel && !e.target.closest(".cal-pop")) closeCalPanel(); }, true);
-document.addEventListener("keydown", (e) => { if (!calPanel) return; if (e.key === "Escape") closeCalPanel(); else calPanel.keys?.(e); });
+document.addEventListener("keydown", (e) => {
+  if (!calPanel) return;
+  if (e.key === "Escape") { const s = calPanel.el.querySelector(".cp-suggest:not([hidden])"); if (s) { s.hidden = true; return; } closeCalPanel(); }
+  else calPanel.keys?.(e);
+});
 window.addEventListener("blur", () => closeCalPanel());
 
 /* ───────── Pinterest ───────── */
