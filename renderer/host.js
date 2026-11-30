@@ -820,8 +820,10 @@ WIDGETS.audio = {
 /* ───────── 音樂（正在播放）：像 iPhone 的 Spotify 小工具，背景是專輯封面的顏色 ───────── */
 // 資料來自 Windows 的媒體工作階段（helper.ps1），Spotify 優先，不用登入
 store.media = null;
-const SPOTIFY_BADGE = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1ed760"/>
-  <path d="M6.2 8.9c3.9-1.1 8.4-.8 11.6 1.1M6.7 12.3c3.3-.9 6.9-.6 9.6 1M7.3 15.4c2.6-.7 5.2-.5 7.4.8" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+// 白色圓、三條弧線是挖空的（透出後面的背景色）
+const SPOTIFY_BADGE = `<svg viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="mu-sp-cut"><rect width="24" height="24" fill="#fff"/>
+  <path d="M5.6 8.7c4.2-1.25 9.1-.9 12.7 1.25M6.2 12.35c3.5-1 7.5-.7 10.5 1.05M6.8 15.75c2.8-.75 5.7-.55 8.1.9" fill="none" stroke="#000" stroke-width="1.9" stroke-linecap="round"/></mask></defs>
+  <circle cx="12" cy="12" r="12" fill="#fff" mask="url(#mu-sp-cut)"/></svg>`;
 const MU_ICON = {
   play: `<svg viewBox="0 0 24 24"><path d="M8 5.6v12.8c0 .8.9 1.3 1.6.9l10-6.4c.6-.4.6-1.3 0-1.7l-10-6.4C8.9 4.3 8 4.8 8 5.6z"/></svg>`,
   pause: `<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>`,
