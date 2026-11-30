@@ -51,6 +51,7 @@ const WIDGET_INFO = [
   { kind: "calendar", name: "Google 日曆", icon: "calendar" },
   { kind: "pinterest", name: "Pinterest", icon: "pin" },
   { kind: "home", name: "家庭（Hue）", icon: "home" },
+  { kind: "music", name: "音樂（Spotify）", icon: "music" },
 ];
 const SIZE_NAMES = { s: "小", m: "中", l: "大" };
 // 疊放自動輪播的間隔（跟主程式的 ROTATE_SECS 一樣）

@@ -236,6 +236,72 @@ body.bg-light .bglyph svg { --bolt-cut: #fff; }
 .au-now b { font-size: 14px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .au-now small { font-size: 11px; color: var(--ink-soft); }
 
+/* ───────── 音樂（正在播放） ───────── */
+/* 背景是專輯封面的主色（像 iPhone 的 Spotify 小工具）；還沒算出顏色前先用深灰 */
+.pane.music:not(.mu-empty) {
+  --fg: 255 255 255; --ink: #fff; --ink-soft: rgba(255, 255, 255, 0.68); color: #fff;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--mu-bg, #2c2c30) 88%, #fff), var(--mu-bg, #2c2c30) 55%, color-mix(in srgb, var(--mu-bg, #2c2c30) 80%, #000));
+  transition: background 0.6s;
+}
+.mu { height: 100%; position: relative; }
+.mu button { color: inherit; }
+.mu-art { display: block; border-radius: 10px; object-fit: cover; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); cursor: pointer; flex-shrink: 0; background: rgba(255, 255, 255, 0.12); }
+.mu-noart { display: grid; place-items: center; }
+.mu-noart svg { width: 40%; height: 40%; fill: rgba(255, 255, 255, 0.6); }
+.mu-badge { position: absolute; width: 22px; height: 22px; cursor: pointer; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3)); }
+.mu-badge svg { width: 100%; height: 100%; display: block; }
+.mu-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mu-text b { font-size: 15px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mu-text small { font-size: 13px; font-weight: 600; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mu-play { width: 40px; height: 40px; border-radius: 50%; background: #fff; display: grid; place-items: center; flex-shrink: 0; transition: transform 0.12s; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
+.mu-play svg { width: 20px; height: 20px; fill: #111; }
+.mu-play:active, .mu-skip:active { transform: scale(0.9); }
+.mu-skip { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; transition: background 0.15s, transform 0.12s; }
+.mu-skip:hover { background: rgba(255, 255, 255, 0.14); }
+.mu-skip svg { width: 20px; height: 20px; fill: #fff; }
+.mu-skip:disabled { opacity: 0.35; pointer-events: none; }
+.mu-ctl { display: flex; align-items: center; gap: 14px; }
+.mu-bar { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
+.mu-bar i { display: block; height: 100%; width: 0; background: #fff; border-radius: 2px; transition: width 1s linear; }
+.mu-time { display: flex; justify-content: space-between; margin-top: 4px; font-size: 10.5px; font-weight: 600; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+/* 小：封面左上、標誌右上，歌名和播放鍵在下面 */
+.mu-s { padding: 14px; }
+.mu-s .mu-art { width: 66px; height: 66px; }
+.mu-s .mu-badge { right: 14px; top: 14px; }
+.mu-s .mu-foot { position: absolute; left: 14px; right: 12px; bottom: 13px; display: flex; align-items: flex-end; gap: 8px; }
+.mu-s .mu-text { flex: 1; }
+.mu-s .mu-text b { font-size: 14px; }
+.mu-s .mu-text small { font-size: 12px; }
+/* 中：大封面在左，右邊歌名、進度、控制 */
+.mu-m { padding: 14px 16px; display: flex; gap: 14px; align-items: center; }
+.mu-m .mu-art { width: 122px; height: 122px; }
+.mu-m .mu-badge { right: 12px; top: 12px; }
+.mu-side { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.mu-m .mu-text { padding-right: 24px; }
+.mu-m .mu-text b { font-size: 17px; }
+.mu-m .mu-play { width: 38px; height: 38px; }
+.mu-m .mu-ctl { margin-left: -6px; }
+/* 大：上面大封面、下面歌名、進度、置中的控制 */
+.mu-l { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.mu-l .mu-badge { right: 16px; top: 16px; width: 24px; height: 24px; }
+.mu-l .mu-art { width: 176px; height: 176px; border-radius: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+.mu-l .mu-side { gap: 12px; justify-content: flex-end; }
+.mu-l .mu-text b { font-size: 19px; }
+.mu-l .mu-text small { font-size: 14px; }
+.mu-l .mu-ctl { justify-content: center; gap: 30px; }
+.mu-l .mu-play { width: 50px; height: 50px; }
+.mu-l .mu-play svg { width: 24px; height: 24px; }
+.mu-l .mu-skip { width: 42px; height: 42px; }
+.mu-l .mu-skip svg { width: 24px; height: 24px; }
+/* 沒在播放：玻璃底，一個音符跟「打開 Spotify」 */
+.mu-idle { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; text-align: center; }
+.mu-note { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(160deg, #3ee07a, #1db954); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.4); }
+.mu-note svg { width: 26px; height: 26px; fill: #fff; }
+.mu-idle b { font-size: 14px; font-weight: 700; }
+.mu-idle small { font-size: 11.5px; color: var(--ink-soft); }
+.mu-open { margin-top: 4px; padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: rgb(var(--fg) / 0.16); transition: background 0.15s; }
+.mu-open:hover { background: rgb(var(--fg) / 0.26); }
+
 /* ───────── Google 日曆 ───────── */
 .cal { height: 100%; padding: 14px var(--pad); display: flex; gap: 14px; }
 .cal-today { display: flex; flex-direction: column; flex-shrink: 0; }

@@ -60,8 +60,8 @@ const ROTATE_SECS = [60, 120, 300, 600, 900, 1800, 3600];
 const DEFAULTS = {
   glass: "ios", // 大圓角＋模糊桌布（像 iPhone）
   tint: 30, // 玻璃的透明程度：0 = 最透明，100 = 顏色最深（像 iOS 的「透明 ↔ 不同色調」）
-  widgets: { clock: true, weather: true, battery: true, audio: true, calendar: true, pinterest: true, aqi: false, home: false },
-  sizes: { clock: "s", weather: "s", battery: "m", audio: "s", calendar: "m", pinterest: "l", aqi: "s", home: "m" }, // s 小、m 中、l 大
+  widgets: { clock: true, weather: true, battery: true, audio: true, calendar: true, pinterest: true, aqi: false, home: false, music: false },
+  sizes: { clock: "s", weather: "s", battery: "m", audio: "s", calendar: "m", pinterest: "l", aqi: "s", home: "m", music: "m" }, // s 小、m 中、l 大
   positions: {},
   city: { name: "台北市", lat: 25.033, lon: 121.565 },
   weatherAuto: true, // 天氣自動定位
@@ -99,7 +99,7 @@ function loadSettings() {
       audio: { ...DEFAULTS.audio, ...saved.audio },
       // 拿掉已經不存在的小組件（例如舊版的手機連結）
       stacks: (Array.isArray(saved.stacks) ? saved.stacks : [])
-        .map((st) => ({ ...st, items: (st.items || []).filter((k) => ["battery", "clock", "weather", "aqi", "audio", "calendar", "pinterest", "home"].includes(k)) }))
+        .map((st) => ({ ...st, items: (st.items || []).filter((k) => ["battery", "clock", "weather", "aqi", "audio", "calendar", "pinterest", "home", "music"].includes(k)) }))
         .filter((st) => st.items.length > 0),
       pinterest: { ...DEFAULTS.pinterest, ...saved.pinterest },
       bluetooth: { ...DEFAULTS.bluetooth, ...saved.bluetooth, muted: { ...saved.bluetooth?.muted } },
@@ -123,14 +123,14 @@ function saveSettings() {
 /* ───────── 小組件：全部放在「一個」透明視窗裡 ───────── */
 // 以前一個小組件一個視窗（每個都是一份瀏覽器，很吃記憶體）。現在整個主螢幕只有一個
 // 透明、點得穿的視窗，所有小組件都畫在裡面：記憶體少很多，拖動也只是畫面裡的移動，很順。
-const KINDS = ["battery", "clock", "weather", "aqi", "audio", "calendar", "pinterest", "home"]; // 也是預設排列的順序
+const KINDS = ["battery", "clock", "weather", "aqi", "audio", "calendar", "pinterest", "home", "music"]; // 也是預設排列的順序
 const SIZES = {
   s: { width: 170, height: 170, cols: 1, rows: 1 },
   m: { width: 356, height: 170, cols: 2, rows: 1 },
   l: { width: 356, height: 356, cols: 2, rows: 2 },
 };
 const CELL = 186; // 170 + 16 間距
-const WIDGET_NAMES = { clock: "時鐘", weather: "天氣", battery: "電量", audio: "音訊輸出", calendar: "Google 日曆", pinterest: "Pinterest", aqi: "空氣品質", home: "家庭" };
+const WIDGET_NAMES = { clock: "時鐘", weather: "天氣", battery: "電量", audio: "音訊輸出", calendar: "Google 日曆", pinterest: "Pinterest", aqi: "空氣品質", home: "家庭", music: "音樂" };
 
 // 小組件的 key：一般小組件就是種類名稱（"clock"），疊放是 "stack:<id>"
 const stackOf = (key) => String(key).startsWith("stack:") ? (settings.stacks || []).find((st) => `stack:${st.id}` === key) : null;
@@ -509,6 +509,8 @@ function startHelper() {
       if (kind === "bt" && Array.isArray(data)) handleDevices(data);
       else if (kind === "audio" && Array.isArray(data)) handleAudio(data);
       else if (kind === "pods" && data && typeof data === "object") handlePods(data);
+      else if (kind === "media" && data && typeof data === "object") handleMedia(data);
+      else if (kind === "mart" && data && typeof data === "object") handleMediaArt(data);
     }
   });
   helper.stderr.on("data", (d) => log("helper stderr", String(d).slice(0, 500)));
@@ -558,6 +560,22 @@ function handleAudio(list) {
 
 ipcMain.handle("audio:get", () => ({ outputs: audioOutputs, auto: settings.audio.auto, priority: settings.audio.priority }));
 ipcMain.handle("audio:set", (_e, id) => setAudioOutput(String(id)));
+
+/* ───────── 正在播放（Spotify 或任何會出現在 Windows 音量面板的播放器） ───────── */
+// helper.ps1 讀 Windows 的媒體工作階段：歌名、歌手、封面、播放狀態、進度，不用登入 Spotify
+let media = null;      // { key, app, title, artist, album, playing, pos, dur, upd, canPrev, canNext }
+let mediaArt = null;   // { key, art }：封面（data: 網址），換歌才會更新
+const mediaState = () => {
+  if (!media || media.none || !media.title) return { none: true };
+  return { ...media, art: mediaArt && mediaArt.key === media.key ? mediaArt.art : null };
+};
+function handleMedia(d) { media = d; broadcast("media", mediaState()); }
+function handleMediaArt(d) { mediaArt = d; if (media && media.key === d.key) broadcast("media", mediaState()); }
+ipcMain.handle("media:get", () => mediaState());
+ipcMain.handle("media:cmd", (_e, cmd) => {
+  if (["toggle", "play", "pause", "next", "prev"].includes(cmd)) helperSend(`media ${cmd}`);
+});
+ipcMain.handle("media:open", () => shell.openExternal("spotify:").catch(() => shell.openExternal("https://open.spotify.com/")));
 
 // 有些裝置（iPhone、部分耳機）在 Windows 裡會出現兩筆：傳統藍牙＋低功耗藍牙，合併成一筆
 function mergeSameDevice(list) {
@@ -712,8 +730,12 @@ function setWidgetEnabled(kind, on) {
 }
 // AirPods 廣播監聽只在電量小組件有顯示時開著（沒顯示就不用一直收藍牙廣播）
 function syncPods() {
-  const shown = settings.widgets.battery || (settings.stacks || []).some((st) => st.items.includes("battery"));
-  helperSend(`pods ${shown ? "on" : "off"}`);
+  const shownKind = (k) => settings.widgets[k] || (settings.stacks || []).some((st) => st.items.includes(k));
+  helperSend(`pods ${shownKind("battery") ? "on" : "off"}`);
+  // 音樂小組件有顯示才去讀「正在播放」（沒顯示就不讀，省資源）
+  const music = shownKind("music");
+  if (!music) media = null;
+  helperSend(`media ${music ? "on" : "off"}`);
 }
 
 function managerState() {
