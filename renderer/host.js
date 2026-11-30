@@ -898,9 +898,13 @@ WIDGETS.music = {
     });
   },
   render(pane, inst) {
-    const m = store.media;
-    if ((!m || m.none) && store.spot?.items?.length) return WIDGETS.music.favs(pane, inst);
-    if (!m || m.none) {
+    const live = store.media && !store.media.none && store.media.title ? store.media : null;
+    const favs = store.spot?.items?.length ? store.spot.items : null;
+    // 上面那塊：正在播放的；沒有的話用 Spotify 上一首聽的（跟 iPhone 一樣）
+    const last = !live && store.spot?.last?.title ? { ...store.spot.last, playing: false, dur: 0, app: "spotify" } : null;
+    const m = live || last;
+    if (!m && favs && inst.size !== "l") return WIDGETS.music.favs(pane, inst);
+    if (!m && !favs) {
       pane.classList.remove("mu-fav");
       pane.style.removeProperty("--mu-bg");
       pane.classList.add("mu-empty");
@@ -910,26 +914,43 @@ WIDGETS.music = {
       return;
     }
     pane.classList.remove("mu-empty", "mu-fav");
-    const col = muColor(m);
+    const col = muColor({ art: m?.art || favs?.[0]?.img });
     if (col) pane.style.setProperty("--mu-bg", `hsl(${col.h.toFixed(0)} ${(col.s * 100).toFixed(0)}% ${(col.l * 100).toFixed(0)}%)`);
     else pane.style.removeProperty("--mu-bg");
-    const art = m.art ? `<img class="mu-art" src="${m.art}" alt="" data-mu="open">` : `<span class="mu-art mu-noart" data-mu="open">${icon("music")}</span>`;
-    const badge = isSpotify(m) ? `<span class="mu-badge" data-mu="open" title="打開 Spotify">${SPOTIFY_BADGE}</span>` : "";
-    const text = `<div class="mu-text"><b>${esc(m.title)}</b><small>${esc(m.artist || m.album || "")}</small></div>`;
-    const play = (cls = "") => `<button class="mu-play ${cls}" data-mu="toggle" title="${m.playing ? "暫停" : "播放"}">${m.playing ? MU_ICON.pause : MU_ICON.play}</button>`;
-    const bar = m.dur > 0 ? `<div class="mu-prog"><div class="mu-bar"><i></i></div><div class="mu-time"><span class="mu-t0"></span><span class="mu-t1"></span></div></div>` : "";
-    const ctl = `<div class="mu-ctl">
-      <button class="mu-skip" data-mu="prev" title="上一首" ${m.canPrev === false ? "disabled" : ""}>${MU_ICON.prev}</button>
-      ${play()}
-      <button class="mu-skip" data-mu="next" title="下一首" ${m.canNext === false ? "disabled" : ""}>${MU_ICON.next}</button></div>`;
+    const badge = !m || isSpotify(m) ? `<span class="mu-badge" data-mu="open" title="打開 Spotify">${SPOTIFY_BADGE}</span>` : "";
+    // 播放鍵：有播放器就播放／暫停；只有「上一首聽的」就在 Spotify 打開那首
+    const play = (cls = "") => !m ? "" : live
+      ? `<button class="mu-play ${cls}" data-mu="toggle" title="${m.playing ? "暫停" : "播放"}">${m.playing ? MU_ICON.pause : MU_ICON.play}</button>`
+      : `<button class="mu-play ${cls}" data-mu="uri" data-uri="${esc(m.uri)}" title="在 Spotify 播放">${MU_ICON.play}</button>`;
+    const art = !m ? "" : m.art ? `<img class="mu-art" src="${m.art}" alt="" data-mu="open">` : `<span class="mu-art mu-noart" data-mu="open">${icon("music")}</span>`;
+    const text = !m ? `<div class="mu-text"><b>最近常聽</b></div>` : `<div class="mu-text"><b>${esc(m.title)}</b><small>${esc(m.artist || m.album || "")}</small></div>`;
+    const tiles = (n) => `<div class="mu-grid">${favs.slice(0, n).map((x) =>
+      `<button class="mu-tile ${x.type}" data-mu="uri" data-uri="${esc(x.uri)}" title="${esc(x.name)}${x.sub ? "－" + esc(x.sub) : ""}"><img src="${x.img}" alt=""></button>`).join("")}</div>`;
     let html;
-    if (inst.size === "s") html = `<div class="mu mu-s">${art}${badge}<div class="mu-foot">${text}${play("sm")}</div></div>`;
-    else if (inst.size === "m") html = `<div class="mu mu-m">${art}<div class="mu-side">${text}${bar}${ctl}</div>${badge}</div>`;
-    else html = `<div class="mu mu-l">${badge}${art}<div class="mu-side">${text}${bar}${ctl}</div></div>`;
+    if (inst.size === "s") {
+      html = `<div class="mu mu-s">${art}${badge}<div class="mu-foot">${text}${play("sm")}</div></div>`;
+    } else if (favs) {
+      // 有登入 Spotify：像 iPhone，上面是歌、中間一條進度線、下面是常聽的
+      const line = `<div class="mu-line"><i class="mu-bar-i"></i></div>`;
+      html = inst.size === "m"
+        ? `<div class="mu mu-combo mu-cm"><div class="mu-top">${art}${text}${play()}${badge}</div>${line}${tiles(4)}</div>`
+        : `<div class="mu mu-combo mu-cl"><div class="mu-top">${art}${text}${play()}${badge}</div>${line}${tiles(8)}</div>`;
+    } else {
+      // 沒登入：只有正在播放，留上一首／下一首和時間
+      const bar = m.dur > 0 ? `<div class="mu-prog"><div class="mu-bar"><i class="mu-bar-i"></i></div><div class="mu-time"><span class="mu-t0"></span><span class="mu-t1"></span></div></div>` : "";
+      const ctl = `<div class="mu-ctl">
+        <button class="mu-skip" data-mu="prev" title="上一首" ${m.canPrev === false ? "disabled" : ""}>${MU_ICON.prev}</button>
+        ${play()}
+        <button class="mu-skip" data-mu="next" title="下一首" ${m.canNext === false ? "disabled" : ""}>${MU_ICON.next}</button></div>`;
+      html = inst.size === "m"
+        ? `<div class="mu mu-m">${art}<div class="mu-side">${text}${bar}${ctl}</div>${badge}</div>`
+        : `<div class="mu mu-l">${badge}${art}<div class="mu-side">${text}${bar}${ctl}</div></div>`;
+    }
     setHTML(pane, html);
-    muProgress(pane, m);
+    if (live) muProgress(pane, m);
   },
 };
+
 // 沒在播放：最近一個月常聽的歌、播放清單、歌手（歌和清單是方的、歌手是圓的，像 iPhone 的 Spotify 小工具）
 WIDGETS.music.favs = (pane, inst) => {
   const items = store.spot.items;
@@ -948,14 +969,14 @@ WIDGETS.music.favs = (pane, inst) => {
 
 // 只更新進度條和時間（每秒一次，不重畫整個小組件）
 function muProgress(pane, m) {
-  const bar = pane.querySelector(".mu-bar i");
-  if (!bar) return;
+  const bar = pane.querySelector(".mu-bar-i");
+  if (!bar || !(m.dur > 0)) return;
   const p = muPos(m);
   bar.style.width = `${(p / m.dur * 100).toFixed(2)}%`;
   const t0 = muTime(p), t1 = "-" + muTime(Math.max(0, m.dur - p));
   const a = pane.querySelector(".mu-t0"), b = pane.querySelector(".mu-t1");
-  if (a.textContent !== t0) a.textContent = t0;
-  if (b.textContent !== t1) b.textContent = t1;
+  if (a && a.textContent !== t0) a.textContent = t0;
+  if (b && b.textContent !== t1) b.textContent = t1;
 }
 setInterval(() => {
   const m = store.media;

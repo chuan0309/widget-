@@ -174,7 +174,7 @@ function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
   let loading = null;
   async function favorites(force = false) {
     if (!isLoggedIn()) return { loggedIn: false, items: [] };
-    if (!force && fav && Date.now() - fav.at < FAV_TTL) return { loggedIn: true, items: fav.items };
+    if (!force && fav && Date.now() - fav.at < FAV_TTL) return { loggedIn: true, items: fav.items, last: fav.last };
     if (loading) return loading;
     loading = (async () => {
       try {
@@ -224,12 +224,18 @@ function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
           }
           if (!added) break;
         }
-        await Promise.all(items.map(async (x) => { x.img = await toData(x.img); }));
-        fav = { at: Date.now(), items: items.filter((x) => x.img) };
+        // 上一首聽的歌：沒在播放時，小組件上面那塊顯示它（跟 iPhone 一樣）
+        const lt = recent?.items?.[0]?.track;
+        const last = lt ? { title: lt.name, artist: (lt.artists || []).map((a) => a.name).join("、"), uri: lt.uri, art: pickImage(lt.album?.images) } : null;
+        await Promise.all([
+          ...items.map(async (x) => { x.img = await toData(x.img); }),
+          last && (async () => { last.art = await toData(last.art); })(),
+        ]);
+        fav = { at: Date.now(), items: items.filter((x) => x.img), last };
         log("spotify favorites", { tracks: T.length, artists: A.length, playlists: P.length, shown: fav.items.length });
-        return { loggedIn: true, items: fav.items };
+        return { loggedIn: true, items: fav.items, last };
       } catch (e) {
-        return { loggedIn: isLoggedIn(), items: fav?.items || [], error: e.message };
+        return { loggedIn: isLoggedIn(), items: fav?.items || [], last: fav?.last || null, error: e.message };
       } finally { loading = null; }
     })();
     return loading;

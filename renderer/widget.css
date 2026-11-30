@@ -293,6 +293,30 @@ body.bg-light .bglyph svg { --bolt-cut: #fff; }
 .mu-l .mu-play svg { width: 24px; height: 24px; }
 .mu-l .mu-skip { width: 42px; height: 42px; }
 .mu-l .mu-skip svg { width: 24px; height: 24px; }
+/* 有登入 Spotify（中、大）：像 iPhone，上面是歌、中間一條進度線、下面是常聽的 */
+.mu-combo { display: flex; flex-direction: column; padding: 14px 16px; }
+.mu-top { display: flex; align-items: center; gap: 12px; position: relative; flex-shrink: 0; }
+.mu-top .mu-text { flex: 1; }
+.mu-top .mu-badge { position: static; flex-shrink: 0; }
+.mu-line { height: 3px; margin: 10px -16px; background: rgba(255, 255, 255, 0.22); flex-shrink: 0; }
+.mu-line i { display: block; height: 100%; width: 0; background: #fff; transition: width 1s linear; }
+.mu-combo .mu-grid { flex: 1; }
+.mu-cm .mu-art { width: 46px; height: 46px; border-radius: 7px; }
+.mu-cm .mu-play { width: 38px; height: 38px; }
+.mu-cm .mu-play svg { width: 18px; height: 18px; }
+.mu-cl { padding: 16px; }
+.mu-cl .mu-top { align-items: center; }
+.mu-cl .mu-art { width: 112px; height: 112px; border-radius: 10px; }
+.mu-cl .mu-text { padding-right: 52px; }
+.mu-cl .mu-text b { font-size: 19px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mu-cl .mu-text small { font-size: 15px; }
+.mu-cl .mu-top .mu-badge { position: absolute; right: 0; top: 0; width: 24px; height: 24px; }
+.mu-cl .mu-top .mu-play { position: absolute; right: 0; bottom: 0; width: 44px; height: 44px; }
+.mu-cl .mu-line { margin: 16px -16px 6px; }
+.mu-cl .mu-grid { column-gap: 14px; row-gap: 0; align-content: space-evenly; }
+/* 小：歌名可以換兩行 */
+.mu-s .mu-text b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
 /* 沒在播放＋有登入 Spotify：常聽的封面格子 */
 .pane.music.mu-fav { --fg: 255 255 255; --ink: #fff; --ink-soft: rgba(255, 255, 255, 0.68); color: #fff; }
 .mu-favs { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
