@@ -271,6 +271,8 @@ code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; paddi
   background: conic-gradient(from -40deg, #ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0);
 }
 .btn.signin.pinterest { background: #e60023; }
+.btn.signin.spotify { background: #1db954; color: #000; }
+.btn.signin.spotify:disabled { opacity: 0.45; }
 .signin-big { padding: 26px 20px; flex-direction: column; text-align: center; gap: 12px; }
 .signin-big .row-text { align-items: center; }
 .signin-big .row-text small { white-space: normal; }

@@ -22,6 +22,7 @@
       <button data-go="bluetooth"><span data-icon="other"></span>藍牙通知</button>
       <button data-go="audio"><span data-icon="speaker"></span>音訊輸出</button>
       <button data-go="calendar"><span data-icon="calendar"></span>Google 日曆</button>
+      <button data-go="spotify"><span data-icon="music"></span>Spotify</button>
       <button data-go="pinterest"><span data-icon="pin"></span>Pinterest</button>
       <button data-go="home"><span data-icon="home"></span>智慧家庭</button>
       <button data-go="weather"><span data-icon="partly_cloudy"></span>天氣</button>
@@ -179,6 +180,27 @@
         <div class="group" id="gCals"></div>
       </div>
 
+    </section>
+
+    <!-- Spotify -->
+    <section data-section="spotify">
+      <h1>Spotify</h1>
+      <p class="lead">音樂小組件平常顯示正在播放的歌（不用登入）。登入 Spotify 之後，沒在播放時會改成顯示你最近一個月常聽的歌、歌手和播放清單，點一下就在 Spotify 打開。</p>
+      <div class="group" id="spAccount"></div>
+      <div id="spSetup" hidden>
+        <h2>第一次要先建立 Spotify App（只要做一次）</h2>
+        <div class="group steps">
+          <div class="row"><span class="num">1</span><span class="row-text"><b>到 developer.spotify.com/dashboard 登入，按「Create app」</b>
+            <small>名稱、說明隨便填（例如 Glass Widgets）；「Which API/SDKs」勾 Web API</small></span>
+            <button class="btn small ghost" id="spOpenDash"><span data-icon="open_in_new"></span>打開</button></div>
+          <div class="row"><span class="num">2</span><span class="row-text"><b>Redirect URI 填這個，一字不差</b><small>貼上後要按旁邊的 Add，再按最下面的 Save</small></span>
+            <span class="copy"><code id="spRedirect">http://127.0.0.1:47834/callback</code>
+              <button class="btn small ghost" id="spCopy"><span data-icon="content_copy"></span>複製</button></span></div>
+          <div class="row stack"><span class="num">3</span><span class="row-text"><b>把 App 頁面上的 Client ID 貼到這裡</b><small>Client ID 不是密碼，不用擔心；不需要 Client secret</small></span>
+            <div class="fields"><input id="spClientId" placeholder="Client ID（32 個英數字）" spellcheck="false" />
+              <button class="btn small" id="spSaveId">儲存</button></div></div>
+        </div>
+      </div>
     </section>
 
     <!-- Pinterest -->

@@ -8,6 +8,7 @@ const wallpaper = require("./wallpaper");
 const { createCalendar } = require("./calendar");
 const { autoUpdater } = require("electron-updater");
 const { createGoogle } = require("./google");
+const { createSpotify } = require("./spotify");
 const { createCwa } = require("./cwa");
 const { createPhonePush } = require("./phone-push");
 const { createHue } = require("./hue");
@@ -37,6 +38,7 @@ function loadOAuthConfig() {
       appId: t(f.pinterest?.appId, e.GW_PINTEREST_APP_ID),
       appSecret: t(f.pinterest?.appSecret, e.GW_PINTEREST_APP_SECRET),
     },
+    spotify: { clientId: t(f.spotify?.clientId, e.GW_SPOTIFY_CLIENT_ID) },
   };
 }
 const OAUTH = loadOAuthConfig();
@@ -630,6 +632,11 @@ ipcMain.handle("media:cmd", (_e, cmd) => {
   if (["toggle", "play", "pause", "next", "prev"].includes(cmd)) helperSend(`media ${cmd}`);
 });
 ipcMain.handle("media:open", () => shell.openExternal("spotify:").catch(() => shell.openExternal("https://open.spotify.com/")));
+// 點常聽清單的某一格：在 Spotify 裡打開那首歌／歌手／播放清單（只接受 spotify: 開頭的網址）
+ipcMain.handle("media:openUri", (_e, uri) => {
+  const m = /^spotify:(track|artist|playlist|album):([A-Za-z0-9]{10,40})$/.exec(String(uri));
+  if (m) shell.openExternal(uri).catch(() => shell.openExternal(`https://open.spotify.com/${m[1]}/${m[2]}`));
+});
 
 // 有些裝置（iPhone、部分耳機）在 Windows 裡會出現兩筆：傳統藍牙＋低功耗藍牙，合併成一筆
 function mergeSameDevice(list) {
@@ -793,7 +800,7 @@ function syncPods() {
 }
 
 function managerState() {
-  const { pinterest, calendar: _cal, ...rest } = settings;
+  const { pinterest, calendar: _cal, spotify: _sp, ...rest } = settings;
   return {
     settings: { ...rest, positions: undefined },
     devices,
@@ -900,7 +907,7 @@ ipcMain.on("mgr:reset-positions", () => {
 ipcMain.on("mgr:show-widgets", showAllWidgets);
 // 只開放打開 Google 日曆設定頁
 ipcMain.on("mgr:open-url", (_e, url) => {
-  if (/^https:\/\/(calendar\.google\.com|opendata\.cwa\.gov\.tw)\//.test(String(url))) shell.openExternal(url);
+  if (/^https:\/\/(calendar\.google\.com|opendata\.cwa\.gov\.tw|developer\.spotify\.com)\//.test(String(url))) shell.openExternal(url);
 });
 ipcMain.on("mgr:open", (_e, section) => openManager(typeof section === "string" ? section : undefined));
 ipcMain.on("mgr:test-popup", () => showPopup({ id: "demo", name: "Aero Buds Pro", connected: true, battery: 85 }));
@@ -1150,6 +1157,19 @@ function startAutoLocate() {
 
 /* ───────── Google 日曆 ───────── */
 const google = createGoogle({ settings, save: saveSettings, config: OAUTH.google });
+
+/* ───────── Spotify 帳號：沒在播放時顯示最近常聽的 ───────── */
+const spotify = createSpotify({ settings, save: saveSettings, builtInClientId: OAUTH.spotify.clientId, log });
+const pushSpotifyFav = async (force) => broadcast("spotify:fav", await spotify.favorites(force));
+ipcMain.handle("spotify:status", () => spotify.status());
+ipcMain.handle("spotify:clientId", (_e, id) => { spotify.setClientId(id); return spotify.status(); });
+ipcMain.handle("spotify:login", async () => {
+  const r = await spotify.login();
+  if (r.ok) pushSpotifyFav(true);
+  return r;
+});
+ipcMain.handle("spotify:logout", () => { spotify.logout(); pushSpotifyFav(); return spotify.status(); });
+ipcMain.handle("spotify:fav", (_e, force) => spotify.favorites(!!force));
 const calendar = createCalendar({
   google,
   onUpdate: (data) => {
