@@ -35,6 +35,7 @@ function go(section) {
   document.querySelectorAll("section").forEach((s) => s.classList.toggle("on", s.dataset.section === section));
   if (section === "pinterest") loadPinterest();
   if (section === "calendar") loadGoogle();
+  if (section === "spotify") loadSpotify();
   if (section === "audio") loadAudio();
   if (section === "home") loadHue();
 }
@@ -522,6 +523,52 @@ async function loadGoogle() {
     return row;
   }));
 }
+
+/* ───────── Spotify：登入帳號 ───────── */
+async function loadSpotify() {
+  const st = await window.api.spotifyStatus();
+  const box = $("spAccount");
+  $("spRedirect").textContent = st.redirect;
+  if (st.loggedIn) {
+    $("spSetup").hidden = true;
+    box.innerHTML = `<div class="row">
+        <span class="row-icon blue">${icon("check_circle")}</span>
+        <span class="row-text"><b>已登入 Spotify</b><small>${escapeHTML(st.name || "")}</small></span>
+        <button class="btn small ghost" id="spLogout">${icon("logout")}登出</button></div>`;
+    $("spLogout").addEventListener("click", async () => {
+      await window.api.spotifyLogout();
+      toast("已登出 Spotify");
+      loadSpotify();
+    });
+    return;
+  }
+  const ready = !!(st.clientId || st.builtIn);
+  $("spSetup").hidden = !!st.builtIn && !st.clientId;
+  if (document.activeElement !== $("spClientId")) $("spClientId").value = st.clientId || "";
+  box.innerHTML = `<div class="row signin-big">
+      <span class="row-text"><b>${ready ? "登入後就會顯示你常聽的" : "先照下面 3 個步驟建立 Spotify App"}</b>
+        <small id="spMsg">${ready ? "會打開瀏覽器，按「同意」就完成。只會讀取，不會改你的任何東西。" : "做完再回來按登入"}</small></span>
+      <button class="btn signin spotify" id="spLogin" ${ready ? "" : "disabled"}>${icon("login")}使用 Spotify 帳號登入</button></div>`;
+  $("spLogin").addEventListener("click", async () => {
+    $("spLogin").disabled = true;
+    $("spMsg").textContent = "請在瀏覽器登入並按「同意」，完成後會自動回到這裡…";
+    const r = await window.api.spotifyLogin();
+    if (r.ok) { toast("登入成功"); loadSpotify(); }
+    else { $("spLogin").disabled = false; $("spMsg").textContent = r.error; $("spMsg").classList.add("err"); }
+  });
+}
+$("spSaveId").addEventListener("click", async () => {
+  const id = $("spClientId").value.trim();
+  if (id && !/^[0-9a-f]{32}$/i.test(id)) { toast("Client ID 應該是 32 個英文和數字"); return; }
+  await window.api.spotifyClientId(id);
+  toast(id ? "已儲存，可以登入了" : "已清除");
+  loadSpotify();
+});
+$("spCopy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("spRedirect").textContent); toast("已複製"); }
+  catch { toast("複製失敗，請手動選取"); }
+});
+$("spOpenDash").addEventListener("click", () => window.api.mgrOpenUrl("https://developer.spotify.com/dashboard"));
 
 /* ───────── 天氣 ───────── */
 function renderCity() {

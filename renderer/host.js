@@ -885,6 +885,7 @@ WIDGETS.music = {
       if (!b) return;
       const act = b.dataset.mu;
       if (act === "open") return api.mediaOpen?.();
+      if (act === "uri") return api.mediaOpenUri?.(b.dataset.uri);
       api.mediaCmd?.(act);
       // 先把按鈕換過來，不用等 helper 回報（感覺比較跟手）
       if (act === "toggle" && store.media && !store.media.none) {
@@ -898,15 +899,17 @@ WIDGETS.music = {
   },
   render(pane, inst) {
     const m = store.media;
+    if ((!m || m.none) && store.spot?.items?.length) return WIDGETS.music.favs(pane, inst);
     if (!m || m.none) {
+      pane.classList.remove("mu-fav");
       pane.style.removeProperty("--mu-bg");
       pane.classList.add("mu-empty");
       setHTML(pane, `<div class="mu mu-idle"><span class="mu-note">${icon("music")}</span>
-        <b>沒有在播放音樂</b>${inst.size === "s" ? "" : `<small>在 Spotify 播一首歌，這裡就會顯示</small>`}
+        <b>沒有在播放音樂</b>${inst.size === "s" ? "" : `<small>${store.spot?.loggedIn ? "在 Spotify 播一首歌，這裡就會顯示" : "到設定登入 Spotify，沒播放時會顯示你常聽的"}</small>`}
         <button class="mu-open" data-mu="open">打開 Spotify</button></div>`);
       return;
     }
-    pane.classList.remove("mu-empty");
+    pane.classList.remove("mu-empty", "mu-fav");
     const col = muColor(m);
     if (col) pane.style.setProperty("--mu-bg", `hsl(${col.h.toFixed(0)} ${(col.s * 100).toFixed(0)}% ${(col.l * 100).toFixed(0)}%)`);
     else pane.style.removeProperty("--mu-bg");
@@ -927,6 +930,22 @@ WIDGETS.music = {
     muProgress(pane, m);
   },
 };
+// 沒在播放：最近一個月常聽的歌、播放清單、歌手（歌和清單是方的、歌手是圓的，像 iPhone 的 Spotify 小工具）
+WIDGETS.music.favs = (pane, inst) => {
+  const items = store.spot.items;
+  const n = { s: 4, m: 4, l: 12 }[inst.size];
+  const shown = items.slice(0, n);
+  pane.classList.remove("mu-empty");
+  pane.classList.add("mu-fav");
+  // 背景用第一張封面的顏色
+  const col = muColor({ art: shown[0].img });
+  if (col) pane.style.setProperty("--mu-bg", `hsl(${col.h.toFixed(0)} ${(col.s * 100).toFixed(0)}% ${(col.l * 100).toFixed(0)}%)`);
+  else pane.style.removeProperty("--mu-bg");
+  const head = inst.size === "s" ? "" : `<div class="mu-fhead"><b>最近常聽</b><span class="mu-badge" data-mu="open" title="打開 Spotify">${SPOTIFY_BADGE}</span></div>`;
+  setHTML(pane, `<div class="mu mu-favs mu-f${inst.size}">${head}<div class="mu-grid">${shown.map((x) =>
+    `<button class="mu-tile ${x.type}" data-mu="uri" data-uri="${esc(x.uri)}" title="${esc(x.name)}${x.sub ? "－" + esc(x.sub) : ""}"><img src="${x.img}" alt=""></button>`).join("")}</div></div>`);
+};
+
 // 只更新進度條和時間（每秒一次，不重畫整個小組件）
 function muProgress(pane, m) {
   const bar = pane.querySelector(".mu-bar i");
@@ -943,6 +962,14 @@ setInterval(() => {
   if (paused || !m || m.none || !m.playing) return;
   for (const inst of instances.values()) { const pane = inst.panes.get("music"); if (pane) muProgress(pane, m); }
 }, 1000);
+store.spot = null;
+async function loadSpotFav(force = false) {
+  if (![...instances.values()].some((i) => i.panes.has("music"))) return;
+  try { store.spot = await api.spotifyFav?.(force); } catch {}
+  refresh("music");
+}
+setInterval(() => { if (!paused) loadSpotFav(); }, 30 * 60000); // 主程式那邊 30 分鐘才真的重抓一次
+
 async function loadMedia() {
   if (![...instances.values()].some((i) => i.panes.has("music"))) return;
   try { store.media = await api.mediaGet?.(); } catch {}
@@ -1870,6 +1897,7 @@ api.onDevices((list) => { store.devices = list; refresh("battery"); });
 api.onBatteryPrefs?.((p) => { store.batteryPrefs = p; refresh("battery"); });
 api.onAudio?.((list) => { store.audio = list; refresh("audio"); });
 api.onMedia?.((m) => { store.media = m; refresh("music"); });
+api.onSpotifyFav?.((d) => { store.spot = d; refresh("music"); });
 api.onCalUpdate?.((d) => { store.cal = d; refresh("calendar"); });
 // 筆電才顯示自己的電池；桌機（沒有電池時 Chromium 回報 100%、充電中、0 秒充飽）不顯示
 navigator.getBattery?.().then((b) => {
@@ -1883,6 +1911,6 @@ navigator.getBattery?.().then((b) => {
   b.addEventListener("chargingchange", read);
 });
 // 新加了天氣或 Pinterest 小組件時，馬上去抓資料
-api.onHostLayout?.(() => setTimeout(() => { loadWeather(); loadAqi(); if (!store.pins) loadPins(); if (!store.media) loadMedia(); }, 50));
+api.onHostLayout?.(() => setTimeout(() => { loadWeather(); loadAqi(); if (!store.pins) loadPins(); if (!store.media) loadMedia(); if (!store.spot) loadSpotFav(); }, 50));
 // 第一次把小組件畫出來之後（等兩個畫面更新，確定真的畫到螢幕上了）告訴主程式可以把視窗顯示出來
 api.onHostLayout?.(() => requestAnimationFrame(() => requestAnimationFrame(() => api.hostPainted?.())));

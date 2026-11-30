@@ -75,12 +75,14 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           PINTEREST_APP_ID: ${{ secrets.PINTEREST_APP_ID }}
           PINTEREST_APP_SECRET: ${{ secrets.PINTEREST_APP_SECRET }}
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
         run: |
           node -e "
             const e = process.env;
             require('fs').writeFileSync('oauth.json', JSON.stringify({
               google: { clientId: (e.GOOGLE_CLIENT_ID || '').trim(), clientSecret: (e.GOOGLE_CLIENT_SECRET || '').trim() },
               pinterest: { appId: (e.PINTEREST_APP_ID || '').trim(), appSecret: (e.PINTEREST_APP_SECRET || '').trim() },
+              spotify: { clientId: (e.SPOTIFY_CLIENT_ID || '').trim() },
             }));
             console.log('Google sign-in:', e.GOOGLE_CLIENT_ID ? 'yes' : 'no', '/ Pinterest sign-in:', e.PINTEREST_APP_ID ? 'yes' : 'no');
           "
