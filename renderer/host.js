@@ -1365,25 +1365,26 @@ async function openCalPanel(day, card) {
   calPanel = { el };
   setInteractive(true);
   api.hostFocus?.(); // 要打字：讓小組件視窗拿到鍵盤
-  // 放在小組件旁邊：左邊放得下就放左邊，不然放右邊；上下對齊小組件
+  // 放在小組件旁邊：左邊放得下就放左邊，不然放右邊；上下盡量對齊小組件、不超出螢幕
   const place = () => {
     const r = card.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, gap = 12, M = 8;
     const x = r.left - w - gap >= M ? r.left - w - gap : Math.min(innerWidth - w - M, r.right + gap);
     el.style.left = x + "px";
     el.style.top = Math.max(M, Math.min(innerHeight - h - M, r.top)) + "px";
   };
-  const shell = (body) => {
-    el.innerHTML = `<button class="hm-pop-x" title="關閉（Esc）">✕</button><div class="hm-pop-title"><b>新增行程</b><small>寫進你的 Google 日曆</small></div>${body}`;
-    el.querySelector(".hm-pop-x").addEventListener("click", closeCalPanel);
+  // 只有說明文字的畫面（還沒登入、要重新登入…）
+  const note = (body) => {
+    el.innerHTML = `<div class="cs-top"><button class="cs-round" data-x title="關閉（Esc）">✕</button><b>新增行程</b><span class="cs-round ghost"></span></div>${body}`;
+    el.querySelector("[data-x]").addEventListener("click", closeCalPanel);
     place();
   };
-  shell(`<p class="cp-msg">讀取行事曆…</p>`);
+  note(`<p class="cp-msg">讀取行事曆…</p>`);
   requestAnimationFrame(() => el.classList.add("show"));
   const w = await api.calWritable?.();
   if (calPanel?.el !== el) return;
-  if (!w?.loggedIn) { shell(`<p class="cp-msg">還沒登入 Google 日曆</p><button class="cp-btn primary" data-go>去設定</button>`); el.querySelector("[data-go]").addEventListener("click", () => { closeCalPanel(); api.mgrOpen("calendar"); }); return; }
+  if (!w?.loggedIn) { note(`<p class="cp-msg">還沒登入 Google 日曆</p><button class="cp-btn primary" data-go>去設定</button>`); el.querySelector("[data-go]").addEventListener("click", () => { closeCalPanel(); api.mgrOpen("calendar"); }); return; }
   if (!w.canWrite) {
-    shell(`<p class="cp-msg">之前登入時只允許「讀取」。要從小組件新增行程，需要重新登入一次、允許「新增行程」。</p><button class="cp-btn primary" data-re>重新登入 Google</button>`);
+    note(`<p class="cp-msg">之前登入時只允許「讀取」。要從小組件新增行程，需要重新登入一次、允許「新增行程」。</p><button class="cp-btn primary" data-re>重新登入 Google</button>`);
     el.querySelector("[data-re]").addEventListener("click", async (e) => {
       e.target.disabled = true; e.target.textContent = "請在瀏覽器完成登入…";
       const r = await api.calRelogin();
@@ -1393,47 +1394,141 @@ async function openCalPanel(day, card) {
     return;
   }
   const cals = w.calendars || [];
-  if (!cals.length) { shell(`<p class="cp-msg">${esc(w.error || "沒有可以新增行程的行事曆")}</p>`); return; }
-  // 預設時間：下一個整點，一小時
+  if (!cals.length) { note(`<p class="cp-msg">${esc(w.error || "沒有可以新增行程的行事曆")}</p>`); return; }
+
+  // ── 狀態 ── 時間用「分鐘」（0～1439）；預設：下一個整點、一小時
   const now = new Date();
-  const h0 = Math.min(23, now.getHours() + 1);
-  const st = { date: new Date(day.getFullYear(), day.getMonth(), day.getDate()), allDay: false, start: `${pad(h0)}:00`, end: `${pad(Math.min(23, h0 + 1))}:${h0 + 1 > 23 ? "59" : "00"}`, cal: (cals.find((c) => c.primary) || cals[0]).id };
-  shell(`<input class="cp-title" placeholder="標題" maxlength="300" />
-    <div class="cp-row cp-date"><button data-d="-1" title="前一天">‹</button><span></span><button data-d="1" title="後一天">›</button></div>
-    <div class="cp-row"><button class="cp-chip" data-allday>整天</button>
-      <span class="cp-times"><input type="time" class="cp-start" value="${st.start}" /><i>–</i><input type="time" class="cp-end" value="${st.end}" /></span></div>
-    <div class="cp-locbox"><input class="cp-loc" placeholder="地點（打字會跳出建議，可以不填）" maxlength="300" autocomplete="off" /><div class="cp-suggest" hidden></div></div>
-    <div class="cp-cals">${cals.map((c) => `<button class="cp-cal" data-cal="${esc(c.id)}" style="--c:${esc(c.color)}"><i></i>${esc(c.name)}</button>`).join("")}</div>
-    <p class="cp-msg err"></p>
-    <div class="cp-row cp-actions"><button class="cp-btn" data-cancel>取消</button><button class="cp-btn primary" data-save>新增</button></div>`);
+  const d0 = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  const startMin = Math.min(23, now.getHours() + 1) * 60;
+  const st = {
+    start: new Date(d0), end: new Date(d0), sMin: startMin, eMin: Math.min(1439, startMin + 60),
+    allDay: false, repeat: "none", remind: null, cal: (cals.find((c) => c.primary) || cals[0]).id,
+    open: null, // 現在展開的是哪一個：sd／st／ed／et／repeat／cal／remind
+    month: new Date(d0.getFullYear(), d0.getMonth(), 1),
+  };
+  const REPEATS = [["none", "永不"], ["daily", "每天"], ["weekly", "每週"], ["monthly", "每月"], ["yearly", "每年"]];
+  const REMINDS = [[null, "行事曆預設"], [-1, "不提醒"], [0, "行程開始時"], [5, "5 分鐘前"], [10, "10 分鐘前"], [15, "15 分鐘前"], [30, "30 分鐘前"], [60, "1 小時前"], [120, "2 小時前"], [1440, "1 天前"], [2880, "2 天前"]];
+  const dayLabel = (d) => `${d.getMonth() + 1}月${d.getDate()}日 週${WEEK_SHORT[d.getDay()]}`;
+  const timeLabel = (m) => { const h = Math.floor(m / 60), mm = m % 60; return `${h < 12 ? "上午" : "下午"} ${(h % 12) || 12}:${pad(mm)}`; };
+  const hhmm2 = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+  const calOf = () => cals.find((c) => c.id === st.cal) || cals[0];
+  const sameD = (a, b) => a.getTime() === b.getTime();
+
+  el.innerHTML = `
+    <div class="cs-top"><button class="cs-round" data-x title="關閉（Esc）">✕</button><b>新增行程</b><button class="cs-round ok" data-save title="新增（Enter）" disabled>✓</button></div>
+    <div class="cs-body">
+      <div class="cs-grp cs-titlecard"><i class="cs-bar"></i><input class="cp-title" placeholder="標題" maxlength="300" /></div>
+      <div class="cs-grp">
+        <div class="cs-row">開始<span class="cs-v"><button class="cs-pill" data-k="sd"></button><button class="cs-pill" data-k="st"></button></span></div>
+        <div class="cs-exp" data-for="s"></div>
+        <div class="cs-row">結束<span class="cs-v"><button class="cs-pill" data-k="ed"></button><button class="cs-pill" data-k="et"></button></span></div>
+        <div class="cs-exp" data-for="e"></div>
+        <div class="cs-row">整日<span class="cs-v"><button class="cs-switch" data-allday role="switch"></button></span></div>
+        <button class="cs-row cs-pick" data-k="repeat">重複<span class="cs-v"><span data-val="repeat"></span><i>⌃⌄</i></span></button>
+        <div class="cs-exp" data-for="repeat"></div>
+      </div>
+      <div class="cs-hd">地點</div>
+      <div class="cs-grp cp-locbox"><input class="cp-loc" placeholder="地點（打字會跳出建議）" maxlength="300" autocomplete="off" /><div class="cp-suggest" hidden></div></div>
+      <div class="cs-hd">選項</div>
+      <div class="cs-grp">
+        <button class="cs-row cs-pick" data-k="cal">行事曆<span class="cs-v"><i class="cs-dot"></i><span data-val="cal"></span><i>⌃⌄</i></span></button>
+        <div class="cs-exp" data-for="cal"></div>
+        <button class="cs-row cs-pick" data-k="remind">提示<span class="cs-v"><span data-val="remind"></span><i>⌃⌄</i></span></button>
+        <div class="cs-exp" data-for="remind"></div>
+      </div>
+      <div class="cs-grp"><textarea class="cp-notes" placeholder="附註" maxlength="4000" rows="2"></textarea></div>
+      <p class="cp-msg err"></p>
+    </div>`;
   const $q = (s) => el.querySelector(s);
-  const paint = () => {
-    $q(".cp-date span").textContent = `${st.date.getMonth() + 1}月${st.date.getDate()}日 ${WEEK[st.date.getDay()]}`;
-    $q("[data-allday]").classList.toggle("on", st.allDay);
-    $q(".cp-times").hidden = st.allDay;
-    el.querySelectorAll("[data-cal]").forEach((b) => b.classList.toggle("on", b.dataset.cal === st.cal));
-  };
-  paint();
-  el.querySelectorAll("[data-d]").forEach((b) => b.addEventListener("click", () => { st.date.setDate(st.date.getDate() + Number(b.dataset.d)); paint(); }));
-  $q("[data-allday]").addEventListener("click", () => { st.allDay = !st.allDay; paint(); });
-  el.querySelectorAll("[data-cal]").forEach((b) => b.addEventListener("click", () => { st.cal = b.dataset.cal; paint(); }));
-  $q("[data-cancel]").addEventListener("click", closeCalPanel);
-  const save = async () => {
-    const title = $q(".cp-title").value.trim();
-    if (!title) { $q(".cp-msg").textContent = "請輸入標題"; $q(".cp-title").focus(); return; }
-    const btn = $q("[data-save]");
-    btn.disabled = true; btn.textContent = "新增中…";
-    const r = await api.calAdd({ calendarId: st.cal, title, date: ymd(st.date), allDay: st.allDay, start: $q(".cp-start").value, end: $q(".cp-end").value, location: $q(".cp-loc").value });
-    if (calPanel?.el !== el) return;
-    if (r?.ok) {
-      el.innerHTML = `<div class="hm-pop-title"><b>✓ 已新增</b><small>${esc(title)}</small></div>`;
-      setTimeout(closeCalPanel, 1200);
-    } else {
-      btn.disabled = false; btn.textContent = "新增";
-      $q(".cp-msg").textContent = r?.error || "新增失敗";
+  const title = $q(".cp-title");
+
+  // 展開區：小月曆、時間清單、選項清单
+  const monthHTML = (sel) => {
+    const m = st.month, first = new Date(m.getFullYear(), m.getMonth(), 1);
+    let g = WEEK_SHORT.map((w) => `<i>${w}</i>`).join("");
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(first.getFullYear(), first.getMonth(), 1 - first.getDay() + i);
+      if (i >= 35 && d.getMonth() !== m.getMonth()) break;
+      const cls = [d.getMonth() !== m.getMonth() ? "o" : "", sameD(d, sel) ? "sel" : "", sameD(d, dayStart(new Date())) ? "today" : ""].join(" ");
+      g += `<button class="${cls}" data-day="${d.getTime()}">${d.getDate()}</button>`;
     }
+    return `<div class="cs-month"><div class="cs-mh"><b>${m.getFullYear()}年${m.getMonth() + 1}月</b><span><button data-mon="-1">‹</button><button data-mon="1">›</button></span></div><div class="cs-grid">${g}</div></div>`;
   };
-  $q("[data-save]").addEventListener("click", save);
+  const timesHTML = (sel) => `<div class="cs-times">${Array.from({ length: 96 }, (_, i) => i * 15).map((m) => `<button data-min="${m}" class="${m === sel ? "sel" : ""}">${timeLabel(m)}</button>`).join("")}</div>`;
+  const listHTML = (items, cur, dot) => `<div class="cs-list">${items.map(([v, n, c]) => `<button data-opt="${esc(String(v))}" class="${v === cur ? "sel" : ""}">${dot ? `<i class="cs-dot" style="--c:${esc(c)}"></i>` : ""}<span>${esc(n)}</span><b>✓</b></button>`).join("")}</div>`;
+
+  const paint = () => {
+    const c = calOf();
+    el.style.setProperty("--cal", c.color);
+    $q('[data-k="sd"]').textContent = dayLabel(st.start);
+    $q('[data-k="ed"]').textContent = dayLabel(st.end);
+    $q('[data-k="st"]').textContent = timeLabel(st.sMin);
+    $q('[data-k="et"]').textContent = timeLabel(st.eMin);
+    $q('[data-k="st"]').hidden = $q('[data-k="et"]').hidden = st.allDay;
+    $q("[data-allday]").classList.toggle("on", st.allDay);
+    $q('[data-val="repeat"]').textContent = REPEATS.find(([v]) => v === st.repeat)[1];
+    $q('[data-val="cal"]').textContent = c.name;
+    $q('[data-val="remind"]').textContent = REMINDS.find(([v]) => v === st.remind)[1];
+    el.querySelectorAll("[data-k]").forEach((b) => b.classList.toggle("act", b.dataset.k === st.open));
+    $q("[data-save]").disabled = !title.value.trim();
+    // 展開區
+    const exp = { s: "", e: "", repeat: "", cal: "", remind: "" };
+    if (st.open === "sd") exp.s = monthHTML(st.start);
+    if (st.open === "st") exp.s = timesHTML(st.sMin);
+    if (st.open === "ed") exp.e = monthHTML(st.end);
+    if (st.open === "et") exp.e = timesHTML(st.eMin);
+    if (st.open === "repeat") exp.repeat = listHTML(REPEATS, st.repeat);
+    if (st.open === "cal") exp.cal = listHTML(cals.map((x) => [x.id, x.name, x.color]), st.cal, true);
+    if (st.open === "remind") exp.remind = listHTML(REMINDS, st.remind);
+    for (const [k, html] of Object.entries(exp)) {
+      const box = $q(`.cs-exp[data-for="${k}"]`);
+      if (box.__html !== html) { box.innerHTML = html; box.__html = html; }
+      box.hidden = !html;
+    }
+    $q(".cs-times .sel")?.scrollIntoView({ block: "center" });
+    place();
+  };
+  // 開始改了：結束跟著移，保持一樣長
+  const dur = () => (st.end - st.start) / 6e4 + (st.eMin - st.sMin);
+  const setStart = (date, min) => {
+    const keep = dur();
+    if (date) st.start = date;
+    if (min != null) st.sMin = min;
+    const endAbs = new Date(st.start.getTime() + (st.sMin + Math.max(st.allDay ? 0 : 15, keep)) * 6e4);
+    st.end = dayStart(endAbs);
+    st.eMin = st.allDay ? st.eMin : endAbs.getHours() * 60 + endAbs.getMinutes();
+    if (st.allDay && st.end < st.start) st.end = new Date(st.start);
+  };
+  el.addEventListener("click", (e) => {
+    const t = e.target.closest("button");
+    if (!t || !el.contains(t)) return;
+    if (t.matches("[data-x]")) return closeCalPanel();
+    if (t.matches("[data-save]")) return save();
+    if (t.matches("[data-allday]")) { st.allDay = !st.allDay; if (st.open === "st" || st.open === "et") st.open = null; return paint(); }
+    if (t.dataset.k) { st.open = st.open === t.dataset.k ? null : t.dataset.k; if (st.open === "sd") st.month = new Date(st.start.getFullYear(), st.start.getMonth(), 1); if (st.open === "ed") st.month = new Date(st.end.getFullYear(), st.end.getMonth(), 1); return paint(); }
+    if (t.dataset.mon) { st.month = new Date(st.month.getFullYear(), st.month.getMonth() + Number(t.dataset.mon), 1); return paint(); }
+    if (t.dataset.day) {
+      const d = new Date(Number(t.dataset.day));
+      if (st.open === "sd") setStart(d, null);
+      else { st.end = d; if (st.end < st.start) st.end = new Date(st.start); }
+      st.open = null; return paint();
+    }
+    if (t.dataset.min != null) {
+      const m = Number(t.dataset.min);
+      if (st.open === "st") setStart(null, m);
+      else { st.eMin = m; if (sameD(st.end, st.start) && st.eMin <= st.sMin) st.end = new Date(st.start.getTime() + 864e5); }
+      st.open = null; return paint();
+    }
+    if (t.dataset.opt != null) {
+      const v = t.dataset.opt;
+      if (st.open === "repeat") st.repeat = v;
+      if (st.open === "cal") st.cal = v;
+      if (st.open === "remind") st.remind = v === "null" ? null : Number(v);
+      st.open = null; return paint();
+    }
+  });
+  title.addEventListener("input", paint);
+
   // 地點：邊打字邊跳出建議（停 0.3 秒才查；中文選字時不查）；↑↓ 選、Enter 或點一下填入
   const loc = $q(".cp-loc"), sug = $q(".cp-suggest");
   let sugItems = [], sugIdx = -1, sugTimer = null, sugSeq = 0;
@@ -1455,8 +1550,34 @@ async function openCalPanel(day, card) {
     }, 300);
   });
   loc.addEventListener("compositionend", () => loc.dispatchEvent(new Event("input")));
+  loc.addEventListener("focus", () => { if (st.open) { st.open = null; paint(); } });
   loc.addEventListener("blur", () => setTimeout(() => { sugItems = []; showSug(); }, 150));
   sug.addEventListener("pointerdown", (e) => { const b = e.target.closest("[data-i]"); if (b) { e.preventDefault(); pick(Number(b.dataset.i)); } });
+
+  const save = async () => {
+    const t = title.value.trim();
+    if (!t) { $q(".cp-msg").textContent = "請輸入標題"; title.focus(); return; }
+    const btn = $q("[data-save]");
+    btn.disabled = true; btn.textContent = "…";
+    const r = await api.calAdd({
+      calendarId: st.cal, title: t, allDay: st.allDay,
+      startDate: ymd(st.start), endDate: ymd(st.end), start: hhmm2(st.sMin), end: hhmm2(st.eMin),
+      location: loc.value, notes: $q(".cp-notes").value, repeat: st.repeat, remind: st.remind,
+    });
+    if (calPanel?.el !== el) return;
+    if (r?.ok) {
+      el.innerHTML = `<div class="cs-done"><b>✓ 已新增</b><small>${esc(t)}</small></div>`;
+      setTimeout(closeCalPanel, 1200);
+    } else {
+      btn.disabled = false; btn.textContent = "✓";
+      $q(".cp-msg").textContent = r?.error || "新增失敗";
+    }
+  };
+  calPanel.escape = () => {
+    if (sugItems.length) { sugItems = []; showSug(); return true; }
+    if (st.open) { st.open = null; paint(); return true; }
+    return false;
+  };
   calPanel.keys = (e) => {
     if (e.target === loc && sugItems.length && !e.isComposing) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); sugIdx = (sugIdx + (e.key === "ArrowDown" ? 1 : -1) + sugItems.length) % sugItems.length; showSug(); return; }
@@ -1464,13 +1585,14 @@ async function openCalPanel(day, card) {
     }
     if (e.key === "Enter" && !e.isComposing && e.target.matches("input")) { e.preventDefault(); save(); }
   };
-  setTimeout(() => $q(".cp-title")?.focus(), 50);
+  paint();
+  setTimeout(() => title.focus(), 50);
 }
 // 點面板外面、按 Esc、切到別的視窗：關掉
 document.addEventListener("pointerdown", (e) => { if (calPanel && !e.target.closest(".cal-pop")) closeCalPanel(); }, true);
 document.addEventListener("keydown", (e) => {
   if (!calPanel) return;
-  if (e.key === "Escape") { const s = calPanel.el.querySelector(".cp-suggest:not([hidden])"); if (s) { s.hidden = true; return; } closeCalPanel(); }
+  if (e.key === "Escape") { if (!calPanel.escape?.()) closeCalPanel(); } // 先收起建議或展開的清單，再按才關面板
   else calPanel.keys?.(e);
 });
 window.addEventListener("blur", () => closeCalPanel());

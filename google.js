@@ -235,28 +235,42 @@ function createGoogle({ settings, save, config }) {
   // 有沒有「新增行程」的權限（之前只允許讀取的話要重新登入一次）
   const canWrite = () => isLoggedIn() && String(G().scope || "").split(" ").includes(WRITE_SCOPE);
 
-  // 新增行程：ev = { calendarId, title, date: "2026-11-30", allDay, start: "09:00", end: "10:00", location }
+  // 新增行程：ev = { calendarId, title, allDay, startDate: "2026-11-30", endDate, start: "09:00", end: "10:00",
+  //                 location, notes, repeat: "none|daily|weekly|monthly|yearly", remind: 分鐘數（-1＝不提醒、null＝行事曆預設） }
   async function createEvent(ev) {
     const title = String(ev.title || "").trim().slice(0, 300);
     if (!title) throw new Error("請輸入標題");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(ev.date || "")) throw new Error("日期不對");
+    const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || "");
+    const isTime = (v) => /^\d{2}:\d{2}$/.test(v || "");
+    const sd = ev.startDate || ev.date, ed = ev.endDate || sd;
+    if (!isDate(sd) || !isDate(ed)) throw new Error("日期不對");
+    const iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+    const plusDay = (v) => { const [y, m, d] = v.split("-").map(Number); return iso(new Date(y, m - 1, d + 1)); };
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     let start, end;
     if (ev.allDay) {
-      const [y, m, d] = ev.date.split("-").map(Number);
-      const next = new Date(y, m - 1, d + 1);
-      const iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
-      start = { date: ev.date };
-      end = { date: iso(next) };
+      if (ed < sd) throw new Error("結束日期比開始早");
+      start = { date: sd };
+      end = { date: plusDay(ed) }; // Google 的整天行程：結束日是「最後一天的隔天」
     } else {
-      if (!/^\d{2}:\d{2}$/.test(ev.start || "") || !/^\d{2}:\d{2}$/.test(ev.end || "")) throw new Error("時間不對");
-      const endDate = ev.end <= ev.start ? (() => { const [y, m, d] = ev.date.split("-").map(Number); const x = new Date(y, m - 1, d + 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; })() : ev.date;
-      start = { dateTime: `${ev.date}T${ev.start}:00`, timeZone: tz };
+      if (!isTime(ev.start) || !isTime(ev.end)) throw new Error("時間不對");
+      // 同一天、結束時間不比開始晚＝跨到隔天（例如 23:00–00:30）
+      const endDate = ed === sd && ev.end <= ev.start ? plusDay(sd) : ed;
+      if (`${endDate}T${ev.end}` <= `${sd}T${ev.start}`) throw new Error("結束時間比開始早");
+      start = { dateTime: `${sd}T${ev.start}:00`, timeZone: tz };
       end = { dateTime: `${endDate}T${ev.end}:00`, timeZone: tz };
     }
     const body = { summary: title, start, end };
     const loc = String(ev.location || "").trim().slice(0, 300);
     if (loc) body.location = loc;
+    const notes = String(ev.notes || "").trim().slice(0, 4000);
+    if (notes) body.description = notes;
+    const FREQ = { daily: "DAILY", weekly: "WEEKLY", monthly: "MONTHLY", yearly: "YEARLY" };
+    if (FREQ[ev.repeat]) body.recurrence = [`RRULE:FREQ=${FREQ[ev.repeat]}`];
+    if (ev.remind != null) {
+      const m = Number(ev.remind);
+      body.reminders = m < 0 ? { useDefault: false, overrides: [] } : { useDefault: false, overrides: [{ method: "popup", minutes: Math.min(40320, Math.max(0, Math.round(m))) }] };
+    }
     const cal = String(ev.calendarId || "primary");
     const data = await post(`/calendars/${encodeURIComponent(cal)}/events`, body);
     return { id: data.id, link: data.htmlLink };
