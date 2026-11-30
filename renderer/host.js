@@ -859,6 +859,8 @@ const homeName = (it) => it.kind === "room" ? "燈光" : it.name;
    冷氣：可以拖的弧形刻度盤＋模式選單；燈：大圓角亮度條（燈的顏色）＋顏色圓點；電扇：風速條
    電腦上另外可以：滾輪、方向鍵 ↑↓（←→）調整，Esc 或點外面關閉 */
 let homePanel = null;
+// 「⌃⌄」選單箭頭：自己畫，上下完全對稱（用文字的話兩個符號高低、粗細不一樣，看起來歪）
+const UPDOWN = `<svg class="updown" viewBox="0 0 8 12" aria-hidden="true"><path d="M1.5 4.5 4 2l2.5 2.5M1.5 7.5 4 10l2.5-2.5"/></svg>`;
 const AC_MODES = [[0, "關閉"], [3, "冷氣"], [4, "暖氣"], [1, "自動"], [7, "送風"], [8, "除濕"]];
 const AC_VERB = { 3: "降溫到", 4: "加溫到", 1: "自動", 7: "送風", 8: "除濕" };
 // 燈的顏色圓點：色溫用 mired（153 最冷白、500 最暖黃），彩色用 hex
@@ -898,7 +900,7 @@ function openHomePanel(it, tile) {
               <linearGradient id="hmAuto" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#2fbf71"/><stop offset="1" stop-color="#7be0a8"/></linearGradient></defs>
             <path class="hm-dial-track" d=""/><path class="hm-dial-fill" d=""/><circle class="hm-dial-knob" r="17"/><circle class="hm-dial-dot" r="5"/></svg>
           <div class="hm-dial-mid"><small class="hm-verb"></small><b class="hm-big"></b><small class="hm-now"></small></div></div>
-          <div class="hm-mode-wrap"><button class="hm-mode"><span></span><i>⌃⌄</i></button>
+          <div class="hm-mode-wrap"><button class="hm-mode"><span></span>${UPDOWN}</button>
             <div class="hm-menu">${AC_MODES.map(([m, n]) => `<button data-mode="${m}"><i>✓</i>${n}</button>`).join("")}</div></div>`
       : `<div class="hm-pill"><i></i><span class="hm-pill-ico">${icon(isLight ? "bulb" : "fan")}</span></div>
          ${isLight && (it.canColor || it.canCt) ? `<div class="hm-swatches">${LIGHT_SWATCHES.filter((w) => (w.hex ? it.canColor : it.canCt)).map((w, i) => `<button data-sw="${LIGHT_SWATCHES.indexOf(w)}" style="background:${w.css}"></button>`).join("")}
@@ -1424,16 +1426,16 @@ async function openCalPanel(day, card) {
         <div class="cs-row">結束<span class="cs-v"><button class="cs-pill" data-k="ed"></button><button class="cs-pill" data-k="et"></button></span></div>
         <div class="cs-exp" data-for="e"></div>
         <div class="cs-row">整日<span class="cs-v"><button class="cs-switch" data-allday role="switch"></button></span></div>
-        <button class="cs-row cs-pick" data-k="repeat">重複<span class="cs-v"><span data-val="repeat"></span><i>⌃⌄</i></span></button>
+        <button class="cs-row cs-pick" data-k="repeat">重複<span class="cs-v"><span data-val="repeat"></span>${UPDOWN}</span></button>
         <div class="cs-exp" data-for="repeat"></div>
       </div>
       <div class="cs-hd">地點</div>
       <div class="cs-grp cp-locbox"><input class="cp-loc" placeholder="地點（打字會跳出建議）" maxlength="300" autocomplete="off" /><div class="cp-suggest" hidden></div></div>
       <div class="cs-hd">選項</div>
       <div class="cs-grp">
-        <button class="cs-row cs-pick" data-k="cal">行事曆<span class="cs-v"><i class="cs-dot"></i><span data-val="cal"></span><i>⌃⌄</i></span></button>
+        <button class="cs-row cs-pick" data-k="cal">行事曆<span class="cs-v"><i class="cs-dot"></i><span data-val="cal"></span>${UPDOWN}</span></button>
         <div class="cs-exp" data-for="cal"></div>
-        <button class="cs-row cs-pick" data-k="remind">提示<span class="cs-v"><span data-val="remind"></span><i>⌃⌄</i></span></button>
+        <button class="cs-row cs-pick" data-k="remind">提示<span class="cs-v"><span data-val="remind"></span>${UPDOWN}</span></button>
         <div class="cs-exp" data-for="remind"></div>
       </div>
       <div class="cs-grp"><textarea class="cp-notes" placeholder="附註" maxlength="4000" rows="2"></textarea></div>
@@ -1454,7 +1456,24 @@ async function openCalPanel(day, card) {
     }
     return `<div class="cs-month"><div class="cs-mh"><b>${m.getFullYear()}年${m.getMonth() + 1}月</b><span><button data-mon="-1">‹</button><button data-mon="1">›</button></span></div><div class="cs-grid">${g}</div></div>`;
   };
-  const timesHTML = (sel) => `<div class="cs-times">${Array.from({ length: 96 }, (_, i) => i * 15).map((m) => `<button data-min="${m}" class="${m === sel ? "sel" : ""}">${timeLabel(m)}</button>`).join("")}</div>`;
+  // 時間：照 iPhone 的滾輪（上午／下午、時、分 三欄，上下滾，停在中間那格的就是選到的）
+  // 內容跟目前選的值無關（才不會每次改都重畫、捲動位置跳掉），選到哪格是用捲動位置表示
+  const WHEEL = { ampm: ["上午", "下午"], hour: Array.from({ length: 12 }, (_, i) => String(i || 12)), min: Array.from({ length: 12 }, (_, i) => pad(i * 5)) };
+  const timesHTML = () => `<div class="cs-wheel"><i class="cs-band"></i>${Object.entries(WHEEL).map(([k, items]) =>
+    `<div class="cs-col" data-col="${k}">${items.map((t, i) => `<button data-wi="${i}">${t}</button>`).join("")}</div>`).join("")}</div>`;
+  const WH = 34; // 一格的高度（跟 CSS 一樣）
+  const wheelIdx = (m) => ({ ampm: m >= 720 ? 1 : 0, hour: Math.floor(m / 60) % 12, min: Math.round((m % 60) / 5) % 12 });
+  // 把滾輪捲到目前的值（剛打開時）
+  const syncWheel = (box, m, smooth) => {
+    const idx = wheelIdx(m);
+    box.querySelectorAll(".cs-col").forEach((c) => c.scrollTo({ top: idx[c.dataset.col] * WH, behavior: smooth ? "smooth" : "instant" }));
+  };
+  // 使用者滾完（停 0.12 秒）：讀三欄停在哪格，換回分鐘
+  const readWheel = (box) => {
+    const v = {};
+    box.querySelectorAll(".cs-col").forEach((c) => { v[c.dataset.col] = Math.max(0, Math.min(11, Math.round(c.scrollTop / WH))); });
+    return Math.min(1439, (v.ampm ? 720 : 0) + (v.hour % 12) * 60 + v.min * 5);
+  };
   const listHTML = (items, cur, dot) => `<div class="cs-list">${items.map(([v, n, c]) => `<button data-opt="${esc(String(v))}" class="${v === cur ? "sel" : ""}">${dot ? `<i class="cs-dot" style="--c:${esc(c)}"></i>` : ""}<span>${esc(n)}</span><b>✓</b></button>`).join("")}</div>`;
 
   const paint = () => {
@@ -1474,19 +1493,37 @@ async function openCalPanel(day, card) {
     // 展開區
     const exp = { s: "", e: "", repeat: "", cal: "", remind: "" };
     if (st.open === "sd") exp.s = monthHTML(st.start);
-    if (st.open === "st") exp.s = timesHTML(st.sMin);
+    if (st.open === "st") exp.s = timesHTML();
     if (st.open === "ed") exp.e = monthHTML(st.end);
-    if (st.open === "et") exp.e = timesHTML(st.eMin);
+    if (st.open === "et") exp.e = timesHTML();
     if (st.open === "repeat") exp.repeat = listHTML(REPEATS, st.repeat);
     if (st.open === "cal") exp.cal = listHTML(cals.map((x) => [x.id, x.name, x.color]), st.cal, true);
     if (st.open === "remind") exp.remind = listHTML(REMINDS, st.remind);
     for (const [k, html] of Object.entries(exp)) {
       const box = $q(`.cs-exp[data-for="${k}"]`);
+      const fresh = box.__html !== html || box.__open !== st.open;
       if (box.__html !== html) { box.innerHTML = html; box.__html = html; }
       box.hidden = !html;
+      // 滾輪剛打開：捲到目前的時間；之後的滾動都監聽
+      const wheel = fresh && box.querySelector(".cs-wheel");
+      if (wheel) {
+        const which = st.open;
+        syncWheel(wheel, which === "st" ? st.sMin : st.eMin, false);
+        let tm = null;
+        wheel.querySelectorAll(".cs-col").forEach((c) => c.addEventListener("scroll", () => {
+          clearTimeout(tm);
+          tm = setTimeout(() => { if (st.open === which) setTime(which, readWheel(wheel)); }, 120);
+        }, { passive: true }));
+      }
+      box.__open = st.open;
     }
-    $q(".cs-times .sel")?.scrollIntoView({ block: "center" });
     place();
+  };
+  // 滾輪選了時間：開始改了結束跟著移；結束不比開始晚就跨到隔天
+  const setTime = (which, m) => {
+    if (which === "st") { if (m === st.sMin) return; setStart(null, m); }
+    else { if (m === st.eMin) return; st.eMin = m; if (sameD(st.end, st.start) && st.eMin <= st.sMin) st.end = new Date(st.start.getTime() + 864e5); }
+    paint();
   };
   // 開始改了：結束跟著移，保持一樣長
   const dur = () => (st.end - st.start) / 6e4 + (st.eMin - st.sMin);
@@ -1513,11 +1550,11 @@ async function openCalPanel(day, card) {
       else { st.end = d; if (st.end < st.start) st.end = new Date(st.start); }
       st.open = null; return paint();
     }
-    if (t.dataset.min != null) {
-      const m = Number(t.dataset.min);
-      if (st.open === "st") setStart(null, m);
-      else { st.eMin = m; if (sameD(st.end, st.start) && st.eMin <= st.sMin) st.end = new Date(st.start.getTime() + 864e5); }
-      st.open = null; return paint();
+    // 滾輪上點某一格：捲到那格（捲完會自己讀值）
+    if (t.dataset.wi != null) {
+      const col = t.closest(".cs-col");
+      col.scrollTo({ top: Number(t.dataset.wi) * WH, behavior: "smooth" });
+      return;
     }
     if (t.dataset.opt != null) {
       const v = t.dataset.opt;
