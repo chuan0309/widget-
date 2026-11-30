@@ -569,8 +569,62 @@ const mediaState = () => {
   if (!media || media.none || !media.title) return { none: true };
   return { ...media, art: mediaArt && mediaArt.key === media.key ? mediaArt.art : null };
 };
-function handleMedia(d) { media = d; broadcast("media", mediaState()); }
-function handleMediaArt(d) { mediaArt = d; if (media && media.key === d.key) broadcast("media", mediaState()); }
+function handleMedia(d) {
+  const changed = !media || media.key !== d.key;
+  media = d;
+  broadcast("media", mediaState());
+  // Windows 沒給封面（或給得很慢）→ 2.5 秒後改用歌名＋歌手去 Apple 的公開音樂搜尋找
+  if (changed && d.key && d.title) {
+    clearTimeout(artLookupTimer);
+    artLookupTimer = setTimeout(() => { if (media?.key === d.key && mediaArt?.key !== d.key) lookupArt(d); }, 2500);
+  }
+}
+function handleMediaArt(d) {
+  if (!d.art) return;
+  log("media art from windows", d.key, Math.round(d.art.length / 1024) + "KB");
+  mediaArt = d;
+  if (media && media.key === d.key) broadcast("media", mediaState());
+}
+
+// 用 iTunes 搜尋找封面：歌手要對、歌名（或專輯）要對才用，找不到就算了，不放錯的
+let artLookupTimer = null;
+const artCache = new Map(); // key → data: 網址（null = 找過了沒有）
+const norm = (x) => String(x || "").toLowerCase().normalize("NFKC").replace(/\(.*?\)|\[.*?\]|- .*$|feat\..*$/g, "").replace(/[^\p{L}\p{N}]+/gu, "");
+async function itunes(term, entity, country) {
+  const u = `https://itunes.apple.com/search?media=music&entity=${entity}&limit=50&country=${country}&term=${encodeURIComponent(term)}`;
+  const r = await fetch(u, { signal: AbortSignal.timeout(8000) });
+  return r.ok ? (await r.json()).results || [] : [];
+}
+async function lookupArt(m) {
+  if (artCache.has(m.key)) { const art = artCache.get(m.key); if (art) handleMediaArt({ key: m.key, art }); return; }
+  let found = null;
+  try {
+    const artist = norm(m.artist), title = norm(m.title), album = norm(m.album);
+    const artistOk = (r) => artist && (norm(r.artistName).includes(artist) || artist.includes(norm(r.artistName)));
+    const albumOk = (r) => album && artistOk(r) && norm(r.collectionName) === album;
+    // 先找台灣區（中文歌）再找美國區；同一首歌對不到就用同一張專輯的封面
+    for (const c of ["TW", "US"]) {
+      const songs = await itunes(`${m.artist} ${m.title}`, "song", c);
+      found = songs.find((r) => artistOk(r) && norm(r.trackName) === title) || songs.find(albumOk);
+      if (!found && album) found = (await itunes(`${m.artist} ${m.album}`, "song", c)).find(albumOk);
+      if (found) break;
+    }
+    if (found?.artworkUrl100) {
+      const r = await fetch(found.artworkUrl100.replace(/\/\d+x\d+bb\./, "/300x300bb."), { signal: AbortSignal.timeout(8000) });
+      if (r.ok) {
+        const buf = Buffer.from(await r.arrayBuffer());
+        const art = `data:${r.headers.get("content-type") || "image/jpeg"};base64,${buf.toString("base64")}`;
+        artCache.set(m.key, art);
+        if (artCache.size > 60) artCache.delete(artCache.keys().next().value);
+        log("media art from itunes", m.key);
+        if (mediaArt?.key !== m.key) handleMediaArt({ key: m.key, art });
+        return;
+      }
+    }
+    artCache.set(m.key, null);
+    log("media art not found", m.key, "album:", m.album || "-");
+  } catch (e) { log("media art lookup failed", String(e)); }
+}
 ipcMain.handle("media:get", () => mediaState());
 ipcMain.handle("media:cmd", (_e, cmd) => {
   if (["toggle", "play", "pause", "next", "prev"].includes(cmd)) helperSend(`media ${cmd}`);

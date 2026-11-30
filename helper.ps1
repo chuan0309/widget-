@@ -565,6 +565,7 @@ try {
 } catch { $mediaReady = $false }
 $mediaWanted = $false
 $mediaKey = ''
+$mediaArtTries = 0
 $mediaDue = [datetime]::MinValue
 
 # Prefer Spotify; otherwise whatever Windows thinks is the current player
@@ -576,22 +577,43 @@ function Get-MediaSession {
   } catch { return $null }
 }
 
+# Album art -> data: URL. Spotify often hands the picture over a moment after the song
+# changes, so Update-Media keeps asking (a few times) until one arrives.
 function Read-Thumb($ref) {
   if (-not $ref) { return $null }
+  $st = $null
   try {
     $st = Await ($ref.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
-    if (-not $st) { return $null }
-    $size = [uint32]$st.Size
-    if ($size -le 0 -or $size -gt 2MB) { $st.Dispose(); return $null }
-    $r = New-Object Windows.Storage.Streams.DataReader ($st.GetInputStreamAt(0))
-    $null = Await ($r.LoadAsync($size)) ([uint32])
-    $bytes = New-Object byte[] $size
-    $r.ReadBytes($bytes)
-    $ct = $st.ContentType
-    $r.Dispose(); $st.Dispose()
-    if (-not $ct) { $ct = 'image/jpeg' }
+    if (-not $st) { [Console]::Error.WriteLine("media art: open timed out"); return $null }
+    $ct = [string]$st.ContentType
+    if (-not $ct -or $ct -notmatch '^image/') { $ct = 'image/jpeg' }
+    $bytes = $null
+    # 1) .NET stream wrapper (does not need the stream to know its size up front)
+    try {
+      $ns = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($st)
+      $ms = New-Object System.IO.MemoryStream
+      $ns.CopyTo($ms)
+      $bytes = $ms.ToArray()
+      $ms.Dispose()
+    } catch { [Console]::Error.WriteLine("media art: stream copy failed: " + $_.Exception.Message) }
+    # 2) fall back to DataReader
+    if (-not $bytes -or $bytes.Length -eq 0) {
+      $size = [uint32]$st.Size
+      if ($size -gt 0) {
+        $r = New-Object Windows.Storage.Streams.DataReader ($st.GetInputStreamAt(0))
+        $null = Await ($r.LoadAsync($size)) ([uint32])
+        $bytes = New-Object byte[] $size
+        $r.ReadBytes($bytes)
+        $r.Dispose()
+      }
+    }
+    if (-not $bytes -or $bytes.Length -eq 0) { [Console]::Error.WriteLine("media art: empty"); return $null }
+    if ($bytes.Length -gt 3MB) { return $null }
     return "data:$ct;base64," + [Convert]::ToBase64String($bytes)
-  } catch { return $null }
+  } catch {
+    [Console]::Error.WriteLine("media art failed: " + $_.Exception.Message)
+    return $null
+  } finally { if ($st) { try { $st.Dispose() } catch {} } }
 }
 
 function Update-Media {
@@ -603,12 +625,12 @@ function Update-Media {
   $pb = $s.GetPlaybackInfo()
   $tl = $s.GetTimelineProperties()
   $key = "$($s.SourceAppUserModelId)|$($p.Title)|$($p.Artist)"
-  if ($key -ne $script:mediaKey) {
-    $script:mediaKey = $key
-    # album art only when the song changes (it is big); it arrives a moment after the title, so retry once
+  if ($key -ne $script:mediaKey) { $script:mediaKey = $key; $script:mediaArtTries = 0 }
+  # album art only until we have it for this song (it is big); retry for ~8 s because it often comes late
+  if ($script:mediaArtTries -ge 0 -and $script:mediaArtTries -lt 8) {
+    $script:mediaArtTries++
     $art = Read-Thumb $p.Thumbnail
-    if (-not $art) { Start-Sleep -Milliseconds 400; $p2 = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]); if ($p2) { $art = Read-Thumb $p2.Thumbnail } }
-    Emit 'mart' (ConvertTo-Json -InputObject ([ordered]@{ key = $key; art = $art }) -Compress)
+    if ($art) { $script:mediaArtTries = -1; Emit 'mart' (ConvertTo-Json -InputObject ([ordered]@{ key = $key; art = $art }) -Compress) }
   }
   $out = [ordered]@{
     key = $key
