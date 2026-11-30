@@ -95,15 +95,26 @@
       <path d="M30.6 31.5 h2.8" stroke="#8d92a3" stroke-width="1" stroke-linecap="round"/>
       ${[[0, -3], [3, 0], [0, 3], [-3, 0]].map(([x, y]) => `<rect x="${13.5 + x}" y="${24.6 + y}" width="3" height="2.6" rx=".8" fill="#e9eaf2" stroke="#a4a9b8" stroke-width=".5"/>`).join("")}
       ${[[0, -3], [3, 0], [0, 3], [-3, 0]].map(([x, y]) => `<circle cx="${49 + x}" cy="${26 + y}" r="1.45" fill="#edeef5" stroke="#a4a9b8" stroke-width=".5"/>`).join("")}</g>`,
-    // 羅技 MX Master：石墨灰、人體工學、左邊大拇指托、銀色滾輪
+    // 羅技 MX Master 3S（淺灰色）：外形照使用者的照片描出來的輪廓；
+    // 左下大拇指托是一片往外鼓的白色邊，跟機身之間有一條淡淡的凹槽；下半部稍微暗一點
     mxmaster: `<g filter="url(#da-sh)">
-      <defs><linearGradient id="da-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a5e66"/><stop offset="1" stop-color="#25272c"/></linearGradient></defs>
-      <path d="M27 5 c9 -1.5 17 3.5 18.5 13 l2.5 21 c1.2 11 -5.5 19 -15.5 19 c-9.5 0 -16 -5.5 -17 -13.5 l-1 -7 c-4 -1 -6.5 -4 -5.5 -8 c1 -3.5 4 -5 6.5 -5.5 l1.5 -9 C18 9.5 21.5 6 27 5z" fill="url(#da-g)"/>
-      <path d="M8 31 c1 -3.5 4 -5 6.5 -5.5 l1.5 12 c-4 -0.5 -8.5 -2.5 -8 -6.5z" fill="#34373d" stroke="#1b1d21" stroke-width=".6"/>
-      <path d="M32 6 V22" stroke="#1b1d21" stroke-width="1"/>
-      <rect x="29.6" y="9" width="4.8" height="10" rx="2.4" fill="#c7cbd1"/>
-      <rect x="10.5" y="28.5" width="5" height="2.4" rx="1.2" fill="#8a8f97"/>
-      <circle cx="35" cy="26" r="1.1" fill="#8a8f97"/></g>`,
+      <defs>
+        <linearGradient id="da-mx" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#f1f2f4"/><stop offset="1" stop-color="#cfd3d8"/></linearGradient>
+        <linearGradient id="da-mxt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fafbfc"/><stop offset=".7" stop-color="#e7e9ec"/><stop offset="1" stop-color="#d3d7dc"/></linearGradient>
+        <linearGradient id="da-mxw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8d939b"/><stop offset=".5" stop-color="#f4f5f7"/><stop offset="1" stop-color="#8d939b"/></linearGradient>
+      </defs>
+      <path d="M29 4 C34 3.2 42 4.6 46.5 7.6 C49.5 10 50.2 14 50.2 20 L50.3 40 C50.4 48 47.5 54.5 42.5 58 C40 59.6 36 60 32.5 59.6 C27 59 21 55 17 51 C14.6 48.6 13.6 46 13.6 43 C13.6 38 14.2 33 15.6 29.6 C16.8 26.8 19.5 25 22.6 23.4 C24 22.5 24.6 21.2 24.7 19.6 L25 9.5 C25.1 6.6 26.4 4.6 29 4 Z" fill="url(#da-mx)"/>
+      <clipPath id="da-mxc"><path d="M22.6 23.4 C19.5 25 16.8 26.8 15.6 29.6 C14.2 33 13.6 38 13.6 43 C13.6 46 14.6 48.6 17 51 C21 55 27 59 32.5 59.6 C29 56 25.6 51.5 23.6 46.5 C22 42.5 21.6 37 21.8 32 C21.9 28.6 22.2 25.6 22.6 23.4 Z"/></clipPath>
+      <path d="M22.6 23.4 C19.5 25 16.8 26.8 15.6 29.6 C14.2 33 13.6 38 13.6 43 C13.6 46 14.6 48.6 17 51 C21 55 27 59 32.5 59.6 C29 56 25.6 51.5 23.6 46.5 C22 42.5 21.6 37 21.8 32 C21.9 28.6 22.2 25.6 22.6 23.4 Z" fill="url(#da-mxt)"/>
+      <path d="M22.6 23.4 C22.2 25.6 21.9 28.6 21.8 32 C21.6 37 22 42.5 23.6 46.5 C25.6 51.5 29 56 32.5 59.6" fill="none" stroke="#c0c5cb" stroke-width=".8" stroke-linecap="round"/>
+      <g clip-path="url(#da-mxc)">${[0, 1, 2, 3, 4].map((i) => `<path d="M${10 + i * 1.2} ${38 + i * 4} C${16 + i * 1.2} ${42 + i * 4} ${21 + i * 1.5} ${46 + i * 4} ${26 + i * 1.6} ${52 + i * 4}" fill="none" stroke="#d6d9de" stroke-width=".55"/>`).join("")}</g>
+      <path d="M33.4 4.4 V21.4 M40.6 4.4 V21.4" stroke="#cdd1d6" stroke-width=".55"/>
+      <path d="M24.8 24.2 C28.6 23.8 31.4 23 33.4 21.4 M40.6 21.4 C43 23.3 46.4 24.4 50.2 24.4" fill="none" stroke="#cdd1d6" stroke-width=".55"/>
+      <rect x="34" y="8.5" width="6" height="10" rx="1.4" fill="#5d636b"/>
+      <rect x="34.7" y="9.1" width="4.6" height="8.8" rx="1" fill="url(#da-mxw)"/>
+      ${Array.from({ length: 8 }, (_, i) => `<path d="M34.8 ${10 + i * 1.05} H39.2" stroke="#7b818a" stroke-width=".35"/>`).join("")}
+      <rect x="35.4" y="22.4" width="3.2" height="3" rx=".8" fill="#eceef0" stroke="#b5bac1" stroke-width=".5"/>
+      <text x="26.2" y="20" font-family="Inter, sans-serif" font-size="3.2" font-weight="600" fill="#9aa0a8" transform="rotate(-8 26.2 20)">logi</text></g>`,
     // NuPhy Air60（照使用者的影片）：淺灰鋁框、白鍵帽、灰色功能鍵、
     // 黃色空白鍵、紅橘色 Enter、湖水綠 Esc
     nuphy: `<g filter="url(#da-sh)">
