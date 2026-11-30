@@ -817,6 +817,136 @@ WIDGETS.audio = {
   },
 };
 
+/* ───────── 音樂（正在播放）：像 iPhone 的 Spotify 小工具，背景是專輯封面的顏色 ───────── */
+// 資料來自 Windows 的媒體工作階段（helper.ps1），Spotify 優先，不用登入
+store.media = null;
+const SPOTIFY_BADGE = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1ed760"/>
+  <path d="M6.2 8.9c3.9-1.1 8.4-.8 11.6 1.1M6.7 12.3c3.3-.9 6.9-.6 9.6 1M7.3 15.4c2.6-.7 5.2-.5 7.4.8" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round"/></svg>`;
+const MU_ICON = {
+  play: `<svg viewBox="0 0 24 24"><path d="M8 5.6v12.8c0 .8.9 1.3 1.6.9l10-6.4c.6-.4.6-1.3 0-1.7l-10-6.4C8.9 4.3 8 4.8 8 5.6z"/></svg>`,
+  pause: `<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>`,
+  next: `<svg viewBox="0 0 24 24"><path d="M4 6.3v11.4c0 .8.9 1.2 1.5.8l8.3-5.7c.5-.4.5-1.2 0-1.6L5.5 5.5C4.9 5.1 4 5.5 4 6.3z"/><rect x="16" y="5.5" width="3" height="13" rx="1.2"/></svg>`,
+  prev: `<svg viewBox="0 0 24 24"><path d="M20 6.3v11.4c0 .8-.9 1.2-1.5.8l-8.3-5.7c-.5-.4-.5-1.2 0-1.6l8.3-5.7c.6-.4 1.5 0 1.5.8z"/><rect x="5" y="5.5" width="3" height="13" rx="1.2"/></svg>`,
+};
+const isSpotify = (m) => /spotify/i.test(m?.app || "");
+const muTime = (s) => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
+// 現在播到第幾秒：helper 給的是「上次更新時的位置」，播放中就自己往前推
+function muPos(m) {
+  if (!m || !(m.dur > 0)) return 0;
+  const ago = (Date.now() - (m.upd || 0)) / 1000;
+  // 有些播放器回報的更新時間怪怪的（太久以前或在未來），那就只用它給的位置
+  const p = m.playing && ago >= 0 && ago < m.dur + 30 ? m.pos + ago : m.pos;
+  return Math.max(0, Math.min(m.dur, p));
+}
+
+// 專輯封面的主色 → 調暗一點當背景（白字才看得清楚），每張封面只算一次
+const artColor = new Map();
+function muColor(m) {
+  if (!m.art) return null;
+  if (artColor.has(m.art)) return artColor.get(m.art);
+  artColor.set(m.art, null);
+  if (artColor.size > 20) artColor.delete(artColor.keys().next().value);
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 24;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0, 24, 24);
+    const d = g.getImageData(0, 0, 24, 24).data;
+    // 越鮮豔的像素權重越大，不然灰白的部分會把顏色洗掉
+    let r = 0, gr = 0, b = 0, w = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+      const k = 0.15 + (mx - mn) / 255;
+      r += d[i] * k; gr += d[i + 1] * k; b += d[i + 2] * k; w += k;
+    }
+    const [h, s, l] = rgbToHsl(r / w, gr / w, b / w);
+    artColor.set(m.art, { h, s: Math.min(s, 0.55), l: Math.min(Math.max(l, 0.2), 0.34) });
+    refresh("music");
+  };
+  img.src = m.art;
+  return null;
+}
+function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+  if (mx === mn) return [0, 0, l];
+  const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+
+WIDGETS.music = {
+  mount(pane) {
+    pane.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-mu]");
+      if (!b) return;
+      const act = b.dataset.mu;
+      if (act === "open") return api.mediaOpen?.();
+      api.mediaCmd?.(act);
+      // 先把按鈕換過來，不用等 helper 回報（感覺比較跟手）
+      if (act === "toggle" && store.media && !store.media.none) {
+        const m = store.media;
+        if (m.playing) m.pos = muPos(m);
+        m.playing = !m.playing;
+        m.upd = Date.now();
+        refresh("music");
+      }
+    });
+  },
+  render(pane, inst) {
+    const m = store.media;
+    if (!m || m.none) {
+      pane.style.removeProperty("--mu-bg");
+      pane.classList.add("mu-empty");
+      setHTML(pane, `<div class="mu mu-idle"><span class="mu-note">${icon("music")}</span>
+        <b>沒有在播放音樂</b>${inst.size === "s" ? "" : `<small>在 Spotify 播一首歌，這裡就會顯示</small>`}
+        <button class="mu-open" data-mu="open">打開 Spotify</button></div>`);
+      return;
+    }
+    pane.classList.remove("mu-empty");
+    const col = muColor(m);
+    if (col) pane.style.setProperty("--mu-bg", `hsl(${col.h.toFixed(0)} ${(col.s * 100).toFixed(0)}% ${(col.l * 100).toFixed(0)}%)`);
+    else pane.style.removeProperty("--mu-bg");
+    const art = m.art ? `<img class="mu-art" src="${m.art}" alt="" data-mu="open">` : `<span class="mu-art mu-noart" data-mu="open">${icon("music")}</span>`;
+    const badge = isSpotify(m) ? `<span class="mu-badge" data-mu="open" title="打開 Spotify">${SPOTIFY_BADGE}</span>` : "";
+    const text = `<div class="mu-text"><b>${esc(m.title)}</b><small>${esc(m.artist || m.album || "")}</small></div>`;
+    const play = (cls = "") => `<button class="mu-play ${cls}" data-mu="toggle" title="${m.playing ? "暫停" : "播放"}">${m.playing ? MU_ICON.pause : MU_ICON.play}</button>`;
+    const bar = m.dur > 0 ? `<div class="mu-prog"><div class="mu-bar"><i></i></div><div class="mu-time"><span class="mu-t0"></span><span class="mu-t1"></span></div></div>` : "";
+    const ctl = `<div class="mu-ctl">
+      <button class="mu-skip" data-mu="prev" title="上一首" ${m.canPrev === false ? "disabled" : ""}>${MU_ICON.prev}</button>
+      ${play()}
+      <button class="mu-skip" data-mu="next" title="下一首" ${m.canNext === false ? "disabled" : ""}>${MU_ICON.next}</button></div>`;
+    let html;
+    if (inst.size === "s") html = `<div class="mu mu-s">${art}${badge}<div class="mu-foot">${text}${play("sm")}</div></div>`;
+    else if (inst.size === "m") html = `<div class="mu mu-m">${art}<div class="mu-side">${text}${bar}${ctl}</div>${badge}</div>`;
+    else html = `<div class="mu mu-l">${badge}${art}<div class="mu-side">${text}${bar}${ctl}</div></div>`;
+    setHTML(pane, html);
+    muProgress(pane, m);
+  },
+};
+// 只更新進度條和時間（每秒一次，不重畫整個小組件）
+function muProgress(pane, m) {
+  const bar = pane.querySelector(".mu-bar i");
+  if (!bar) return;
+  const p = muPos(m);
+  bar.style.width = `${(p / m.dur * 100).toFixed(2)}%`;
+  const t0 = muTime(p), t1 = "-" + muTime(Math.max(0, m.dur - p));
+  const a = pane.querySelector(".mu-t0"), b = pane.querySelector(".mu-t1");
+  if (a.textContent !== t0) a.textContent = t0;
+  if (b.textContent !== t1) b.textContent = t1;
+}
+setInterval(() => {
+  const m = store.media;
+  if (paused || !m || m.none || !m.playing) return;
+  for (const inst of instances.values()) { const pane = inst.panes.get("music"); if (pane) muProgress(pane, m); }
+}, 1000);
+async function loadMedia() {
+  if (![...instances.values()].some((i) => i.panes.has("music"))) return;
+  try { store.media = await api.mediaGet?.(); } catch {}
+  refresh("music");
+}
+
 /* ───────── 家庭（Philips Hue）：像 iPhone「家庭」小工具，一格一個房間或燈，點一下開關 ───────── */
 store.home = null;
 let homeAt = 0;
@@ -1737,6 +1867,7 @@ api.onPinsChanged?.(loadPins);
 api.onDevices((list) => { store.devices = list; refresh("battery"); });
 api.onBatteryPrefs?.((p) => { store.batteryPrefs = p; refresh("battery"); });
 api.onAudio?.((list) => { store.audio = list; refresh("audio"); });
+api.onMedia?.((m) => { store.media = m; refresh("music"); });
 api.onCalUpdate?.((d) => { store.cal = d; refresh("calendar"); });
 // 筆電才顯示自己的電池；桌機（沒有電池時 Chromium 回報 100%、充電中、0 秒充飽）不顯示
 navigator.getBattery?.().then((b) => {
@@ -1750,6 +1881,6 @@ navigator.getBattery?.().then((b) => {
   b.addEventListener("chargingchange", read);
 });
 // 新加了天氣或 Pinterest 小組件時，馬上去抓資料
-api.onHostLayout?.(() => setTimeout(() => { loadWeather(); loadAqi(); if (!store.pins) loadPins(); }, 50));
+api.onHostLayout?.(() => setTimeout(() => { loadWeather(); loadAqi(); if (!store.pins) loadPins(); if (!store.media) loadMedia(); }, 50));
 // 第一次把小組件畫出來之後（等兩個畫面更新，確定真的畫到螢幕上了）告訴主程式可以把視窗顯示出來
 api.onHostLayout?.(() => requestAnimationFrame(() => requestAnimationFrame(() => api.hostPainted?.())));

@@ -549,6 +549,98 @@ function Update-Pods {
   }
 }
 
+# ----- Now playing (Spotify or any app that shows in the Windows media flyout) -----
+# Reads the same "Global System Media Transport Controls" the volume flyout uses:
+# title, artist, album art, play state, position. No login needed.
+$mediaReady = $false
+$mediaMgr = $null
+try {
+  if ($asTaskGeneric) {
+    $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+    $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
+    $null = [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Storage.Streams, ContentType = WindowsRuntime]
+    $mediaMgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+    if ($mediaMgr) { $mediaReady = $true }
+  }
+} catch { $mediaReady = $false }
+$mediaWanted = $false
+$mediaKey = ''
+$mediaDue = [datetime]::MinValue
+
+# Prefer Spotify; otherwise whatever Windows thinks is the current player
+function Get-MediaSession {
+  if (-not $mediaReady) { return $null }
+  try {
+    foreach ($x in $mediaMgr.GetSessions()) { if ($x.SourceAppUserModelId -match 'spotify') { return $x } }
+    return $mediaMgr.GetCurrentSession()
+  } catch { return $null }
+}
+
+function Read-Thumb($ref) {
+  if (-not $ref) { return $null }
+  try {
+    $st = Await ($ref.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType])
+    if (-not $st) { return $null }
+    $size = [uint32]$st.Size
+    if ($size -le 0 -or $size -gt 2MB) { $st.Dispose(); return $null }
+    $r = New-Object Windows.Storage.Streams.DataReader ($st.GetInputStreamAt(0))
+    $null = Await ($r.LoadAsync($size)) ([uint32])
+    $bytes = New-Object byte[] $size
+    $r.ReadBytes($bytes)
+    $ct = $st.ContentType
+    $r.Dispose(); $st.Dispose()
+    if (-not $ct) { $ct = 'image/jpeg' }
+    return "data:$ct;base64," + [Convert]::ToBase64String($bytes)
+  } catch { return $null }
+}
+
+function Update-Media {
+  if (-not $mediaWanted -or -not $mediaReady) { return }
+  $s = Get-MediaSession
+  if (-not $s) { Emit 'media' '{"none":true}'; $script:mediaKey = ''; return }
+  $p = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+  if (-not $p) { return }
+  $pb = $s.GetPlaybackInfo()
+  $tl = $s.GetTimelineProperties()
+  $key = "$($s.SourceAppUserModelId)|$($p.Title)|$($p.Artist)"
+  if ($key -ne $script:mediaKey) {
+    $script:mediaKey = $key
+    # album art only when the song changes (it is big); it arrives a moment after the title, so retry once
+    $art = Read-Thumb $p.Thumbnail
+    if (-not $art) { Start-Sleep -Milliseconds 400; $p2 = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]); if ($p2) { $art = Read-Thumb $p2.Thumbnail } }
+    Emit 'mart' (ConvertTo-Json -InputObject ([ordered]@{ key = $key; art = $art }) -Compress)
+  }
+  $out = [ordered]@{
+    key = $key
+    app = [string]$s.SourceAppUserModelId
+    title = [string]$p.Title
+    artist = [string]$p.Artist
+    album = [string]$p.AlbumTitle
+    playing = ([string]$pb.PlaybackStatus -eq 'Playing')
+    pos = [math]::Round($tl.Position.TotalSeconds, 1)
+    dur = [math]::Round(($tl.EndTime - $tl.StartTime).TotalSeconds, 1)
+    upd = $tl.LastUpdatedTime.ToUnixTimeMilliseconds()
+    canPrev = [bool]$pb.Controls.IsPreviousEnabled
+    canNext = [bool]$pb.Controls.IsNextEnabled
+  }
+  Emit 'media' (ConvertTo-Json -InputObject $out -Compress)
+}
+
+function Invoke-Media([string]$cmd) {
+  $s = Get-MediaSession
+  if (-not $s) { return }
+  try {
+    switch ($cmd) {
+      'toggle' { $null = Await ($s.TryTogglePlayPauseAsync()) ([bool]) }
+      'play'   { $null = Await ($s.TryPlayAsync()) ([bool]) }
+      'pause'  { $null = Await ($s.TryPauseAsync()) ([bool]) }
+      'next'   { $null = Await ($s.TrySkipNextAsync()) ([bool]) }
+      'prev'   { $null = Await ($s.TrySkipPreviousAsync()) ([bool]) }
+    }
+  } catch {}
+  $script:mediaDue = [datetime]::MinValue   # report the new state right away
+}
+
 while ($true) {
   # Commands from main.js (checked often so pinning feels instant)
   if ([StdinPump]::Closed) { exit }   # main.js went away
@@ -557,6 +649,10 @@ while ($true) {
       try { [DesktopPin]::Pin([long]$Matches[1]) } catch {}
     } elseif ($line -match '^pods (on|off)$') {
       Set-Pods ($Matches[1] -eq 'on')
+    } elseif ($line -match '^media (on|off)$') {
+      $mediaWanted = ($Matches[1] -eq 'on'); $mediaKey = ''; $mediaDue = [datetime]::MinValue
+    } elseif ($line -match '^media (toggle|play|pause|next|prev)$') {
+      Invoke-Media $Matches[1]
     } elseif ($line -match '^audio-set (.+)$') {
       try { $null = [GlassWidgets.Audio]::SetDefault($Matches[1].Trim()) } catch {}
       $due.audio = [datetime]::MinValue   # report the new default right away
@@ -573,5 +669,6 @@ while ($true) {
     $due.bt = (Get-Date).AddSeconds($POLL_SECONDS)
   }
   try { Update-Pods } catch {}
+  if ($mediaWanted -and $now -ge $mediaDue) { try { Update-Media } catch {}; $mediaDue = (Get-Date).AddSeconds(1) }
   Start-Sleep -Milliseconds 150
 }
