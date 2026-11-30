@@ -95,27 +95,26 @@
       <path d="M30.6 31.5 h2.8" stroke="#8d92a3" stroke-width="1" stroke-linecap="round"/>
       ${[[0, -3], [3, 0], [0, 3], [-3, 0]].map(([x, y]) => `<rect x="${13.5 + x}" y="${24.6 + y}" width="3" height="2.6" rx=".8" fill="#e9eaf2" stroke="#a4a9b8" stroke-width=".5"/>`).join("")}
       ${[[0, -3], [3, 0], [0, 3], [-3, 0]].map(([x, y]) => `<circle cx="${49 + x}" cy="${26 + y}" r="1.45" fill="#edeef5" stroke="#a4a9b8" stroke-width=".5"/>`).join("")}</g>`,
-    // 羅技 MX Master 3S（淺灰色，照使用者的照片）：從上面看，前面兩顆按鍵、金屬滾輪和後面的小方鍵、
-    // 左下大拇指托有波浪紋、左邊有銀色拇指滾輪和兩顆側鍵、左上角小小的 logi
+    // 羅技 MX Master 3S（淺灰色）：外形照使用者的照片描出來的輪廓；
+    // 左下大拇指托是一片往外鼓的白色邊，跟機身之間有一條淡淡的凹槽；下半部稍微暗一點
     mxmaster: `<g filter="url(#da-sh)">
       <defs>
-        <linearGradient id="da-mx" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#eceef1"/><stop offset="1" stop-color="#cdd1d6"/></linearGradient>
-        <linearGradient id="da-mxt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9ebee"/><stop offset="1" stop-color="#c4c8ce"/></linearGradient>
+        <linearGradient id="da-mx" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#f1f2f4"/><stop offset="1" stop-color="#cfd3d8"/></linearGradient>
+        <linearGradient id="da-mxt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fafbfc"/><stop offset=".7" stop-color="#e7e9ec"/><stop offset="1" stop-color="#d3d7dc"/></linearGradient>
         <linearGradient id="da-mxw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8d939b"/><stop offset=".5" stop-color="#f4f5f7"/><stop offset="1" stop-color="#8d939b"/></linearGradient>
       </defs>
-      <path d="M24.5 4.5 C30.5 2.2 40.5 2.8 45 6.8 C48 9.6 48.6 15 48.6 21 L48.2 40 C48 50.5 42.5 59 33 60 C25 60.6 15.5 59.2 11.6 55 C10.2 53.4 9.6 51.5 9.4 49 L9 43.6 C8.9 42.6 9.2 41.9 9.9 41.3 L18.4 32.6 C18.9 32 19 31.3 19 30.3 L19 13.5 C19 8.8 20.8 6 24.5 4.5 Z" fill="url(#da-mx)"/>
-      <path d="M9.4 49 L9 43.6 C8.9 42.6 9.2 41.9 9.9 41.3 L18.4 32.6 C18.9 32 19.1 31.3 19.2 30.4 L21.4 31.2 L25.4 45 L30.5 60.3 C24 60.6 15.5 59.2 11.6 55 C10.2 53.4 9.6 51.5 9.4 49 Z" fill="url(#da-mxt)"/>
-      ${[0, 1, 2, 3, 4].map((i) => `<path d="M${10.2 + i * 0.25} ${44.5 + i * 2.6} L${23.2 + i * 1.2} ${41 + i * 3.2}" fill="none" stroke="#b9bec5" stroke-width=".55" stroke-linecap="round" opacity=".9"/>`).join("")}
-      <path d="M33 3.2 V8" stroke="#c2c7ce" stroke-width=".7"/>
-      <path d="M19.6 24.5 C27 27 38 27 48.4 24.2" fill="none" stroke="#c2c7ce" stroke-width=".7"/>
-      <rect x="30" y="8" width="6" height="11.5" rx="1.4" fill="#5d636b"/>
-      <rect x="30.7" y="8.6" width="4.6" height="10.3" rx="1" fill="url(#da-mxw)"/>
-      ${Array.from({ length: 9 }, (_, i) => `<path d="M30.8 ${9.6 + i * 1.05} H35.2" stroke="#7b818a" stroke-width=".35"/>`).join("")}
-      <rect x="31.3" y="21.2" width="3.6" height="3.2" rx=".8" fill="#e7e9ec" stroke="#b5bac1" stroke-width=".5"/>
-      <rect x="17.9" y="15" width="1.8" height="6.2" rx=".9" fill="url(#da-mxw)" stroke="#9aa0a8" stroke-width=".3"/>
-      <rect x="18.1" y="22.6" width="1.5" height="3" rx=".7" fill="#d8dbdf" stroke="#aeb3ba" stroke-width=".3"/>
-      <rect x="18.1" y="26.6" width="1.5" height="3" rx=".7" fill="#d8dbdf" stroke="#aeb3ba" stroke-width=".3"/>
-      <text x="21.3" y="21" font-family="Inter, sans-serif" font-size="3.4" font-weight="600" fill="#8f959d" transform="rotate(-6 21.3 21)">logi</text></g>`,
+      <path d="M29 4 C34 3.2 42 4.6 46.5 7.6 C49.5 10 50.2 14 50.2 20 L50.3 40 C50.4 48 47.5 54.5 42.5 58 C40 59.6 36 60 32.5 59.6 C27 59 21 55 17 51 C14.6 48.6 13.6 46 13.6 43 C13.6 38 14.2 33 15.6 29.6 C16.8 26.8 19.5 25 22.6 23.4 C24 22.5 24.6 21.2 24.7 19.6 L25 9.5 C25.1 6.6 26.4 4.6 29 4 Z" fill="url(#da-mx)"/>
+      <clipPath id="da-mxc"><path d="M22.6 23.4 C19.5 25 16.8 26.8 15.6 29.6 C14.2 33 13.6 38 13.6 43 C13.6 46 14.6 48.6 17 51 C21 55 27 59 32.5 59.6 C29 56 25.6 51.5 23.6 46.5 C22 42.5 21.6 37 21.8 32 C21.9 28.6 22.2 25.6 22.6 23.4 Z"/></clipPath>
+      <path d="M22.6 23.4 C19.5 25 16.8 26.8 15.6 29.6 C14.2 33 13.6 38 13.6 43 C13.6 46 14.6 48.6 17 51 C21 55 27 59 32.5 59.6 C29 56 25.6 51.5 23.6 46.5 C22 42.5 21.6 37 21.8 32 C21.9 28.6 22.2 25.6 22.6 23.4 Z" fill="url(#da-mxt)"/>
+      <path d="M22.6 23.4 C22.2 25.6 21.9 28.6 21.8 32 C21.6 37 22 42.5 23.6 46.5 C25.6 51.5 29 56 32.5 59.6" fill="none" stroke="#c0c5cb" stroke-width=".8" stroke-linecap="round"/>
+      <g clip-path="url(#da-mxc)">${[0, 1, 2, 3, 4].map((i) => `<path d="M${10 + i * 1.2} ${38 + i * 4} C${16 + i * 1.2} ${42 + i * 4} ${21 + i * 1.5} ${46 + i * 4} ${26 + i * 1.6} ${52 + i * 4}" fill="none" stroke="#d6d9de" stroke-width=".55"/>`).join("")}</g>
+      <path d="M33.4 4.4 V21.4 M40.6 4.4 V21.4" stroke="#cdd1d6" stroke-width=".55"/>
+      <path d="M24.8 24.2 C28.6 23.8 31.4 23 33.4 21.4 M40.6 21.4 C43 23.3 46.4 24.4 50.2 24.4" fill="none" stroke="#cdd1d6" stroke-width=".55"/>
+      <rect x="34" y="8.5" width="6" height="10" rx="1.4" fill="#5d636b"/>
+      <rect x="34.7" y="9.1" width="4.6" height="8.8" rx="1" fill="url(#da-mxw)"/>
+      ${Array.from({ length: 8 }, (_, i) => `<path d="M34.8 ${10 + i * 1.05} H39.2" stroke="#7b818a" stroke-width=".35"/>`).join("")}
+      <rect x="35.4" y="22.4" width="3.2" height="3" rx=".8" fill="#eceef0" stroke="#b5bac1" stroke-width=".5"/>
+      <text x="26.2" y="20" font-family="Inter, sans-serif" font-size="3.2" font-weight="600" fill="#9aa0a8" transform="rotate(-8 26.2 20)">logi</text></g>`,
     // NuPhy Air60（照使用者的影片）：淺灰鋁框、白鍵帽、灰色功能鍵、
     // 黃色空白鍵、紅橘色 Enter、湖水綠 Esc
     nuphy: `<g filter="url(#da-sh)">
