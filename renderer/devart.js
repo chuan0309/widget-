@@ -103,9 +103,9 @@
         <linearGradient id="da-mxt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9ebee"/><stop offset="1" stop-color="#c4c8ce"/></linearGradient>
         <linearGradient id="da-mxw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8d939b"/><stop offset=".5" stop-color="#f4f5f7"/><stop offset="1" stop-color="#8d939b"/></linearGradient>
       </defs>
-      <path d="M24.5 4.5 C30.5 2.2 40.5 2.8 45 6.8 C48 9.6 48.6 15 48.6 21 L48.2 40 C48 50.5 42.5 59 33 60 C24 61 14.5 58 11 50.5 C9 45.5 10 40.5 14 37.5 C17 35.3 19 32.2 19 28 L19 13.5 C19 8.8 20.8 6 24.5 4.5 Z" fill="url(#da-mx)"/>
-      <path d="M11 50.5 C9 45.5 10 40.5 14 37.5 C17 35.3 19 32.2 19.4 29.5 C21 31 21.8 33 22.5 36 C24 44 27.5 53 33 60 C24 61 14.5 58 11 50.5 Z" fill="url(#da-mxt)"/>
-      ${[0, 1, 2, 3, 4].map((i) => `<path d="M${12 + i * 1.6} ${42 + i * 3.4} C${16 + i * 2} ${44 + i * 3} ${21 + i * 2.2} ${45 + i * 2.6} ${24 + i * 2} ${44 + i * 2.8}" fill="none" stroke="#b9bec5" stroke-width=".55" opacity=".9"/>`).join("")}
+      <path d="M24.5 4.5 C30.5 2.2 40.5 2.8 45 6.8 C48 9.6 48.6 15 48.6 21 L48.2 40 C48 50.5 42.5 59 33 60 C25 60.6 15.5 59.2 11.6 55 C10.2 53.4 9.6 51.5 9.4 49 L9 43.6 C8.9 42.6 9.2 41.9 9.9 41.3 L18.4 32.6 C18.9 32 19 31.3 19 30.3 L19 13.5 C19 8.8 20.8 6 24.5 4.5 Z" fill="url(#da-mx)"/>
+      <path d="M9.4 49 L9 43.6 C8.9 42.6 9.2 41.9 9.9 41.3 L18.4 32.6 C18.9 32 19.1 31.3 19.2 30.4 L21.4 31.2 L25.4 45 L30.5 60.3 C24 60.6 15.5 59.2 11.6 55 C10.2 53.4 9.6 51.5 9.4 49 Z" fill="url(#da-mxt)"/>
+      ${[0, 1, 2, 3, 4].map((i) => `<path d="M${10.2 + i * 0.25} ${44.5 + i * 2.6} L${23.2 + i * 1.2} ${41 + i * 3.2}" fill="none" stroke="#b9bec5" stroke-width=".55" stroke-linecap="round" opacity=".9"/>`).join("")}
       <path d="M33 3.2 V8" stroke="#c2c7ce" stroke-width=".7"/>
       <path d="M19.6 24.5 C27 27 38 27 48.4 24.2" fill="none" stroke="#c2c7ce" stroke-width=".7"/>
       <rect x="30" y="8" width="6" height="11.5" rx="1.4" fill="#5d636b"/>
