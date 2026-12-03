@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
   <title>藍牙通知</title>
   <link rel="stylesheet" href="fonts/noto-tc.css" />
   <link rel="stylesheet" href="popup.css" />
@@ -10,7 +10,7 @@
 <body>
   <!-- MacBook 瀏海：平常是一小條黑色，有通知時往下長大 -->
   <div class="notch" id="notch">
-    <div class="notch-bg"></div>
+    <div class="notch-bg"><div class="glass-clip"><div class="glass-img" id="glass"></div></div></div>
     <div class="content">
       <span class="dev" id="dev"></span>
       <span class="text">
