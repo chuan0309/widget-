@@ -438,8 +438,28 @@ function placePopup() {
   if (cx !== x || cy !== y) popup.setPosition(x, y); // 位置沒變就不要動視窗（動視窗會讓動畫頓一下）
 }
 
-// 彈窗跟著小組件背景：淺色＝白底，其他＝黑底
-const popupPayload = (d) => ({ ...d, theme: settings.background === "light" ? "light" : "dark" });
+// 通知樣式：設定裡選的「透明／黑／白」；沒選過就跟著小組件背景（淺色＝白，其他＝黑）
+const popupTheme = () => ["glass", "dark", "light"].includes(settings.popupStyle) ? settings.popupStyle
+  : settings.background === "light" ? "light" : "dark";
+// 透明（玻璃）：跟小組件一樣，把桌布在通知後面的那一塊拿來模糊。算出桌布在通知視窗裡的位置和大小
+function popupGlass() {
+  if (!wallInfo) return null;
+  if (wallInfo.mode === "color") return { color: wallInfo.color };
+  const d = screen.getPrimaryDisplay(), area = d.bounds;
+  const iw = wallInfo.width / d.scaleFactor, ih = wallInfo.height / d.scaleFactor;
+  let w = area.width, h = area.height;
+  if (wallInfo.mode === "fit") { const k = Math.min(area.width / iw, area.height / ih); w = iw * k; h = ih * k; }
+  else if (wallInfo.mode === "center" || wallInfo.mode === "tile") { w = iw; h = ih; }
+  else if (wallInfo.mode !== "stretch") { const k = Math.max(area.width / iw, area.height / ih); w = iw * k; h = ih * k; }
+  const tile = wallInfo.mode === "tile";
+  const wx = tile ? area.x : area.x + (area.width - w) / 2, wy = tile ? area.y : area.y + (area.height - h) / 2;
+  const px = area.x + (area.width - NOTCH_W) / 2, py = area.y; // 通知視窗的位置
+  return { url: wallInfo.url, w, h, x: wx - px, y: wy - py, tile };
+}
+const popupPayload = (d) => {
+  const theme = popupTheme();
+  return { ...d, theme, glass: theme === "glass" ? popupGlass() : null };
+};
 function showPopup(device) {
   log("popup", device?.name, { exists: !!(popup && !popup.isDestroyed()), ready: popupReady });
   popupDevice = device;
@@ -884,6 +904,7 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
     settings.fontWeight = fontWeightOf(patch.fontWeight);
     sendToKind(null, "glass:font", settings.fontWeight); // 只換字體，不用整個重來（拖滑桿時才順）
   }
+  if (["glass", "dark", "light"].includes(patch.popupStyle)) settings.popupStyle = patch.popupStyle;
   if (["glass", "dark", "light"].includes(patch.background)) {
     settings.background = patch.background;
     sendToKind(null, "glass:background", settings.background);

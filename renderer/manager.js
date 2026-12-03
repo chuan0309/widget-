@@ -178,6 +178,8 @@ function renderBluetooth() {
   $("btLow").checked = bt.notifyLow;
   $("btThreshold").value = bt.lowThreshold;
   $("btThresholdOut").textContent = `${bt.lowThreshold}%`;
+  const ps = state.settings.popupStyle || (state.settings.background === "light" ? "light" : "dark");
+  document.querySelectorAll("#popupStyle [data-ps]").forEach((b) => b.classList.toggle("on", b.dataset.ps === ps));
   renderDevices();
 }
 
@@ -291,6 +293,11 @@ $("btLow").addEventListener("change", (e) => save({ bluetooth: { notifyLow: e.ta
 $("btThreshold").addEventListener("input", (e) => ($("btThresholdOut").textContent = `${e.target.value}%`));
 $("btThreshold").addEventListener("change", (e) => save({ bluetooth: { lowThreshold: Number(e.target.value) } }, "已儲存"));
 $("btTest").addEventListener("click", () => window.api.mgrTestPopup());
+// 換樣式：存起來，順便跳一次測試通知讓你直接看到
+document.querySelectorAll("#popupStyle [data-ps]").forEach((b) => b.addEventListener("click", async () => {
+  await save({ popupStyle: b.dataset.ps }, `通知改成「${b.textContent}」`);
+  window.api.mgrTestPopup();
+}));
 window.api.onDevices((list) => { if (state) { state.devices = list; renderDevices(); } });
 
 /* ───────── Pinterest ───────── */
