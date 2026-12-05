@@ -23,12 +23,23 @@ function setHTML(el, html) {
 const setTint = (v) => document.body.style.setProperty("--t", String(Math.min(100, Math.max(0, Number(v))) / 100));
 setTint(30);
 api.onTint?.(setTint);
-// 背景：透明玻璃／深色／淺色
+// 背景：自動（跟著 Windows 深淺色）／透明玻璃／深色／淺色／不同色調
+// 不同色調＝玻璃＋桌布主色；透明和不同色調在 Windows 淺色模式時變成白霧＋黑字
+let bgStyle = "glass";
 const setBackground = (b) => {
-  document.body.classList.remove("bg-glass", "bg-dark", "bg-light");
-  document.body.classList.add(`bg-${["dark", "light"].includes(b) ? b : "glass"}`);
+  const style = typeof b === "string" ? b : b?.style || "glass";
+  const light = typeof b === "object" && !!b?.light;
+  bgStyle = style;
+  const cls = style === "auto" ? (light ? "light" : "dark") : ["dark", "light"].includes(style) ? style : "glass";
+  const bc = document.body.classList;
+  bc.remove("bg-glass", "bg-dark", "bg-light");
+  bc.add(`bg-${cls}`);
+  bc.toggle("tinted", style === "tinted");
+  bc.toggle("sys-light", light);
+  if (typeof instances !== "undefined") for (const inst of instances.values()) updateInk(inst);
 };
-setBackground("glass");
+document.body.classList.add("bg-glass");
+const lightUI = () => document.body.classList.contains("bg-light") || document.body.classList.contains("bg-glass") && document.body.classList.contains("sys-light");
 api.onBackground?.(setBackground);
 const setFont = (w) => document.body.style.setProperty("--fw", String(w));
 api.onFont?.(setFont);
@@ -136,16 +147,38 @@ function cardLum(inst, x, y) {
   const { data, W, H } = wallLum;
   const u0 = Math.floor(((x - wallRect.x) / wallRect.w) * W), u1 = Math.ceil(((x + w - wallRect.x) / wallRect.w) * W);
   const v0 = Math.floor(((y - wallRect.y) / wallRect.h) * H), v1 = Math.ceil(((y + h - wallRect.y) / wallRect.h) * H);
-  let sum = 0, n = 0;
+  let sum = 0, n = 0, R = 0, G = 0, B = 0, sw = 0;
   for (let v = Math.max(0, v0); v < Math.min(H, v1); v++) for (let u = Math.max(0, u0); u < Math.min(W, u1); u++) {
-    const i = (v * W + u) * 4;
-    sum += luma(data[i], data[i + 1], data[i + 2]); n++;
+    const i = (v * W + u) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+    sum += luma(r, g, b); n++;
+    // 主色：越鮮豔的像素佔越多份量（不然灰灰的大樓會把藍天蓋掉）
+    const wgt = 0.15 + (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+    R += r * wgt; G += g * wgt; B += b * wgt; sw += wgt;
   }
-  return n ? sum / n : null;
+  if (!n) return null;
+  cardLum.rgb = [R / sw, G / sw, B / sw];
+  return sum / n;
+}
+// 不同色調：把桌布主色調成深色模式的深色／淺色模式的淡色
+function tintOf([r, g, b], light) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = Math.round(h * 60 + 360) % 360;
+  const l0 = (mx + mn) / 2, s0 = d ? d / (1 - Math.abs(2 * l0 - 1)) : 0;
+  const s = Math.round(Math.min(0.6, Math.max(0.18, s0)) * 100);
+  return light ? `hsl(${h} ${s}% 88% / 0.82)` : `hsl(${h} ${s}% 24% / 0.8)`;
 }
 // ★ 亮度門檻：超過 0.62 換黑字、低於 0.55 換回白字（中間不動，拖來拖去不會一直閃）
 function updateInk(inst, x = inst.x, y = inst.y) {
+  cardLum.rgb = null;
   const l = cardLum(inst, x, y);
+  const bc = document.body.classList;
+  if (bc.contains("tinted")) inst.el.style.setProperty("--tint-bg", tintOf(cardLum.rgb || (wallLum?.flat != null ? String(wall.color).match(/\d+/g).map(Number) : [60, 70, 90]), bc.contains("sys-light")));
+  // Windows 淺色模式：透明／不同色調一律白霧黑字；不同色調在深色模式一律白字
+  if (bc.contains("sys-light") && bc.contains("bg-glass")) { inst.el.classList.add("on-light"); return; }
+  if (bc.contains("tinted")) { inst.el.classList.remove("on-light"); return; }
   if (l == null) return;
   const on = inst.el.classList.contains("on-light");
   if (!on && l > 0.62) inst.el.classList.add("on-light");
@@ -1087,7 +1120,7 @@ function openHomePanel(it, tile) {
   const acMode = (x) => (x.on ? (x.mode || 3) : 0);
   let value = spec.get(it), on = !!it.on, mode = acMode(it), color = it.color || "#ffe2c0";
   const el = document.createElement("div");
-  el.className = "hm-pop-box" + (document.body.classList.contains("bg-light") ? " light" : "");
+  el.className = "hm-pop-box" + (lightUI() ? " light" : "");
   el.innerHTML = `<button class="hm-pop-x" title="關閉（Esc）">✕</button>
       <div class="hm-pop-title"><b>${esc(homeName(it) === "燈光" ? `${it.name} 燈光` : homeName(it))}</b><small class="hm-pop-sub"></small></div>
       ${isAc ? `<div class="hm-dial"><svg viewBox="0 0 300 300">
@@ -1558,7 +1591,7 @@ async function openCalPanel(day, card) {
   closeCalPanel();
   closeHomePanel?.();
   const el = document.createElement("div");
-  el.className = "hm-pop-box cal-pop" + (document.body.classList.contains("bg-light") ? " light" : "");
+  el.className = "hm-pop-box cal-pop" + (lightUI() ? " light" : "");
   document.body.append(el);
   calPanel = { el };
   setInteractive(true);

@@ -115,6 +115,11 @@ body.bg-glass .card.on-light {
 }
 body.bg-glass .card.on-light::after { background: var(--card-bg); }
 
+/* 不同色調：模糊桌布上再蓋一層桌布的主色（程式算好放在 --tint-bg；深色模式深、淺色模式淡） */
+body.bg-glass.tinted .card::after { background: var(--tint-bg, rgb(40 46 60 / 0.8)); }
+body.bg-glass.tinted .card { --card-border: rgb(255 255 255 / 0.14); }
+body.bg-glass.tinted .card.on-light { --card-border: rgb(255 255 255 / 0.4); }
+
 /* 小組件內容 */
 .pane { position: absolute; inset: 0; z-index: 1; }
 
