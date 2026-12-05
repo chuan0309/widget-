@@ -674,15 +674,16 @@ const AQI_DOTS = `<svg class="aq-dots" viewBox="0 0 16 16" aria-hidden="true">${
   .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.1"/>`).join("")}</svg>`;
 
 /* ───────── 電量 ───────── */
-// 藍牙只會回報電量，不會說有沒有在充電；電量往上升就當作在充電（下降或 15 分鐘沒再升就取消）
-const battTrend = new Map(); // id -> { level, chargingUntil }
+// 藍牙只會回報電量，不會說有沒有在充電；電量從最低點往上升 2% 以上才當作在充電
+// （藍牙回報常在 91↔92 之間跳，升 1% 不算；下降或 15 分鐘沒再升就取消）
+const battTrend = new Map(); // id -> { level, low, chargingUntil }
 function chargingGuess(id, level) {
   if (level == null) return false;
   const now = Date.now();
   const t = battTrend.get(id);
-  if (!t) { battTrend.set(id, { level, chargingUntil: 0 }); return false; }
-  if (level > t.level) t.chargingUntil = now + 15 * 60 * 1000;
-  else if (level < t.level) t.chargingUntil = 0;
+  if (!t) { battTrend.set(id, { level, low: level, chargingUntil: 0 }); return false; }
+  if (level < t.level) { t.chargingUntil = 0; t.low = level; }
+  else if (level > t.level && level - t.low >= 2) t.chargingUntil = now + 15 * 60 * 1000;
   t.level = level;
   return now < t.chargingUntil || level === 100 && t.chargingUntil > 0;
 }
@@ -702,17 +703,32 @@ function batteryList() {
 }
 // 電量圓環（照 Mac「電池」小工具）：SVG 畫，圓頭；open＝下面開一個缺口、百分比放在缺口裡
 const BOLT_PATH = "M7.2 0 0 10.2h4.6L3.6 18 12 7.2H7.1z";
+let battMaskId = 0;
 function battRing(it, { size = 58, sw = 5.5, open = false, pct = false, ic = 0.42 } = {}) {
   const r = (size - sw) / 2, C = 2 * Math.PI * r, c = size / 2;
-  const span = open ? 0.75 : 1;              // 開口圓弧：270°，缺口 90° 在正下方
-  const rot = open ? 135 : -90;               // 從左下（開口）或正上方開始順時針
+  const bw = size * 0.2, bh = size * 0.28;    // 閃電大小
+  let rot = open ? 135 : -90;                 // 從左下（開口）或正上方開始順時針
+  let L = open ? C * 0.75 : C;                // 開口圓弧：270°，缺口 90° 在正下方
+  let mask = "";
+  if (it.charging && !open) {
+    // 跟 iPhone 一樣：圓環在正上方留一個缺口，閃電放在缺口裡
+    const gap = bw + sw + 3;
+    rot += (gap / C) * 180;
+    L = C - gap;
+  } else if (it.charging) {
+    // 開口圓弧的正上方在弧線中間，用遮罩挖一塊給閃電
+    const id = `bm${++battMaskId}`;
+    mask = `<defs><mask id="${id}"><rect width="${size}" height="${size}" fill="#fff"/><rect x="${(c - bw / 2 - 2.5).toFixed(1)}" y="-4" width="${(bw + 5).toFixed(1)}" height="${(sw + 8).toFixed(1)}" rx="2" fill="#000"/></mask></defs>`;
+    mask = { defs: mask, attr: ` mask="url(#${id})"` };
+  }
   const p = it.battery ?? 0;
   const color = it.battery == null ? "var(--batt-unknown)" : it.battery <= 20 && !it.charging ? "var(--red)" : "var(--green)";
-  const arc = (len, stroke, cls = "") => `<circle class="${cls}" cx="${c}" cy="${c}" r="${r.toFixed(2)}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" transform="rotate(${rot} ${c} ${c})"/>`;
-  const fill = it.battery == null ? "" : arc(Math.max(0.01, (C * span * p) / 100), color, "fill");
+  const arc = (len, stroke, cls = "") => `<circle class="${cls}" cx="${c}" cy="${c}" r="${r.toFixed(2)}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" transform="rotate(${rot.toFixed(2)} ${c} ${c})"/>`;
+  const fill = it.battery == null ? "" : arc(Math.max(0.01, (L * p) / 100), color, "fill");
   const label = pct ? `<span class="bpct" style="font-size:${size > 100 ? 20 : 11.5}px">${it.battery != null ? it.battery + "%" : "—"}</span>` : "";
-  const bolt = it.charging ? `<svg class="bbolt" viewBox="-1 -1 14 20" style="width:${size * 0.2}px;height:${size * 0.28}px"><path d="${BOLT_PATH}"/></svg>` : "";
-  return `<div class="bring${open ? " open" : ""}" style="--s:${size}px;--ic:${(size * ic).toFixed(1)}px"><svg class="bsvg" width="${size}" height="${size}">${arc(C * span, "var(--batt-track)")}${fill}</svg>${deviceIcon(it.type)}${bolt}${label}</div>`;
+  const bolt = it.charging ? `<svg class="bbolt" viewBox="-1 -1 14 20" style="width:${bw.toFixed(1)}px;height:${bh.toFixed(1)}px;top:${(sw / 2).toFixed(1)}px"><path d="${BOLT_PATH}"/></svg>` : "";
+  const g = mask ? `${mask.defs}<g${mask.attr}>` : "<g>";
+  return `<div class="bring${open ? " open" : ""}" style="--s:${size}px;--ic:${(size * ic).toFixed(1)}px"><svg class="bsvg" width="${size}" height="${size}">${g}${arc(L, "var(--batt-track)")}${fill}</g></svg>${deviceIcon(it.type)}${bolt}${label}</div>`;
 }
 // 橫的小電池（大尺寸清單用）
 const battGlyph = (it) => it.battery == null ? "" :
