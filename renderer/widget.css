@@ -151,7 +151,7 @@
 /* ───────── 電量（照 Mac「電池」小工具）───────── */
 .pane.battery { --batt-track: rgb(120 120 128 / 0.36); --batt-unknown: rgb(var(--fg) / 0.4); --batt-glyph: rgb(var(--fg) / 0.62); }
 body.bg-light .pane.battery { --batt-track: rgb(120 120 128 / 0.2); }
-body.bg-glass .pane.battery { --batt-track: rgb(var(--fg) / 0.22); }
+body.bg-glass .pane.battery, .card.glass-force .pane.battery { --batt-track: rgb(var(--fg) / 0.22); }
 .batt { height: 100%; }
 .card.enter .batt-cell, .card.enter .batt-row, .card.enter .batt-one { animation: pop 0.5s var(--ease-spring) both; }
 /* 圓環：SVG 圓弧＋中間裝置圖示；充電時閃電卡在圓環正上方 */
@@ -400,8 +400,8 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
    小 1 張、中 3 張（橫排）、大 6 張（3×2） */
 .pane.pinterest { cursor: pointer; --pn-bg: #0d0d0f; background: var(--pn-bg); }
 body.bg-light .pane.pinterest { --pn-bg: #fff; }
-/* 透明玻璃／不同色調：跟其他小組件一樣透出模糊桌布（以前永遠是黑底） */
-body.bg-glass .pane.pinterest { --pn-bg: transparent; }
+/* 跟 iPhone 的相片小組件一樣：卡片永遠是實心（深色模式深灰、淺色模式白），相片之間的縫就是卡片的顏色 */
+.card.solid-dark .pane.pinterest, .card.solid-light .pane.pinterest { --pn-bg: transparent; }
 .pn-grid { position: absolute; inset: var(--gap); display: grid; gap: var(--gap); }
 .pn-grid.n3 { grid-template-columns: repeat(3, 1fr); }
 .pn-grid.n6 { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); }
@@ -484,8 +484,8 @@ button.setup-msg { border: 0; background: none; color: inherit; font: inherit; c
 .hm-tile.on .hm-text small { color: rgba(60, 60, 67, 0.6); }
 .hm-tile.on .hm-ico svg { fill: #ffcc00; }
 .hm-tile.on.scene .hm-ico svg { fill: #ff9f0a; }
-body.bg-light .hm-tile, body.bg-glass .card.on-light .hm-tile { background: rgba(0, 0, 0, 0.06); }
-body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14); }
+body.bg-light .hm-tile, body.bg-glass .card.on-light .hm-tile, .card.glass-force.on-light .hm-tile { background: rgba(0, 0, 0, 0.06); }
+body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on, .card.glass-force.on-light .hm-tile.on { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14); }
 .hm-tile.dead { opacity: 0.5; }
 /* 長按調亮度：白色從左邊填到目前亮度 */
 .hm-tile.adjust { background: linear-gradient(90deg, rgba(255, 255, 255, 0.96) var(--bri, 50%), rgb(var(--fg) / 0.18) var(--bri, 50%)); color: #000; transform: scale(1.04); }
