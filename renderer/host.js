@@ -176,10 +176,10 @@ function updateInk(inst, x = inst.x, y = inst.y) {
   const l = cardLum(inst, x, y);
   const bc = document.body.classList;
   // 跟 iPhone 一樣，有些小組件有自己的樣子：
-  // 日曆永遠是實心（深色模式黑、淺色模式白）；電量和家庭永遠是玻璃；其他照設定
+  // 日曆、Pinterest 相片永遠是實心（深色模式黑、淺色模式白）；電量和家庭永遠是玻璃；其他照設定
   const light = bc.contains("bg-light") || bc.contains("sys-light") && !bc.contains("bg-dark");
   const kind = inst.kinds[0];
-  const solid = kind === "calendar", forceGlass = (kind === "battery" || kind === "home") && !bc.contains("bg-glass");
+  const solid = kind === "calendar" || kind === "pinterest", forceGlass = (kind === "battery" || kind === "home") && !bc.contains("bg-glass");
   inst.el.classList.toggle("solid-dark", solid && !light);
   inst.el.classList.toggle("solid-light", solid && light);
   inst.el.classList.toggle("glass-force", forceGlass);

@@ -400,8 +400,8 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
    小 1 張、中 3 張（橫排）、大 6 張（3×2） */
 .pane.pinterest { cursor: pointer; --pn-bg: #0d0d0f; background: var(--pn-bg); }
 body.bg-light .pane.pinterest { --pn-bg: #fff; }
-/* 透明玻璃／不同色調：跟其他小組件一樣透出模糊桌布（以前永遠是黑底） */
-body.bg-glass .pane.pinterest { --pn-bg: transparent; }
+/* 跟 iPhone 的相片小組件一樣：卡片永遠是實心（深色模式深灰、淺色模式白），相片之間的縫就是卡片的顏色 */
+.card.solid-dark .pane.pinterest, .card.solid-light .pane.pinterest { --pn-bg: transparent; }
 .pn-grid { position: absolute; inset: var(--gap); display: grid; gap: var(--gap); }
 .pn-grid.n3 { grid-template-columns: repeat(3, 1fr); }
 .pn-grid.n6 { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); }
