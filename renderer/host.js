@@ -726,7 +726,7 @@ function battRing(it, { size = 58, sw = 5.5, open = false, pct = false, ic = 0.4
   const arc = (len, stroke, cls = "") => `<circle class="${cls}" cx="${c}" cy="${c}" r="${r.toFixed(2)}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" transform="rotate(${rot.toFixed(2)} ${c} ${c})"/>`;
   const fill = it.battery == null ? "" : arc(Math.max(0.01, (L * p) / 100), color, "fill");
   const label = pct ? `<span class="bpct" style="font-size:${size > 100 ? 20 : 11.5}px">${it.battery != null ? it.battery + "%" : "—"}</span>` : "";
-  const bolt = it.charging ? `<svg class="bbolt" viewBox="-1 -1 14 20" style="width:${bw.toFixed(1)}px;height:${bh.toFixed(1)}px;top:${(sw / 2).toFixed(1)}px"><path d="${BOLT_PATH}"/></svg>` : "";
+  const bolt = it.charging ? `<svg class="bbolt${p >= 100 ? " full" : ""}" viewBox="-1 -1 14 20" style="width:${bw.toFixed(1)}px;height:${bh.toFixed(1)}px;top:${(sw / 2).toFixed(1)}px"><path d="${BOLT_PATH}"/></svg>` : "";
   const g = mask ? `${mask.defs}<g${mask.attr}>` : "<g>";
   return `<div class="bring${open ? " open" : ""}" style="--s:${size}px;--ic:${(size * ic).toFixed(1)}px"><svg class="bsvg" width="${size}" height="${size}">${g}${arc(L, "var(--batt-track)")}${fill}</g></svg>${deviceIcon(it.type)}${bolt}${label}</div>`;
 }
