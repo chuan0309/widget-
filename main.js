@@ -83,7 +83,7 @@ const DEFAULTS = {
   ],
   pinInterval: 30, // Pinterest 小組件換圖間隔（分鐘，10～120）
   fontWeight: 600, // 小組件字體粗細：300（細）～ 800（粗），管理程式用滑桿調
-  background: "glass", // 小組件背景：glass 透明玻璃／dark 深色／light 淺色
+  background: "glass", // 小組件背景：auto 跟著 Windows 深淺色／glass 透明玻璃／dark 深色／light 淺色／tinted 不同色調
   desktopLayer: true, // 小組件固定在桌面那一層（其他視窗永遠蓋在上面）
   stacks: [], // 疊放：[{ id, items: ["clock", "weather"], size: "s", rotate: false, rotateSec: 60 }]
 };
@@ -213,7 +213,7 @@ function wallpaperArea() {
 }
 function sendHostInit() {
   if (!hostWin || hostWin.isDestroyed()) return;
-  hostWin.webContents.send("host:init", { host: hostArea, wall: wallInfo, ...wallpaperArea(), tint: settings.tint, background: settings.background, fontWeight: fontWeightOf(settings.fontWeight), pinInterval: settings.pinInterval, worldClocks: settings.worldClocks });
+  hostWin.webContents.send("host:init", { host: hostArea, wall: wallInfo, ...wallpaperArea(), tint: settings.tint, background: bgPayload(), fontWeight: fontWeightOf(settings.fontWeight), pinInterval: settings.pinInterval, worldClocks: settings.worldClocks });
   sendLayout();
 }
 
@@ -438,9 +438,29 @@ function placePopup() {
   if (cx !== x || cy !== y) popup.setPosition(x, y); // 位置沒變就不要動視窗（動視窗會讓動畫頓一下）
 }
 
+// ───── 小組件背景＋Windows 深淺色 ─────
+// 「自動／透明／不同色調」會跟著 Windows 的深色、淺色模式換（像 iPhone 的主畫面）。
+// app 自己把 nativeTheme 固定成深色（毛玻璃才會是深的），所以直接讀登錄檔的 AppsUseLightTheme
+const BG_STYLES = ["auto", "glass", "dark", "light", "tinted"];
+let sysLight = false;
+function readSysLight() {
+  if (process.platform !== "win32") return;
+  require("child_process").execFile("reg", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "/v", "AppsUseLightTheme"], { windowsHide: true }, (err, out) => {
+    if (err) return;
+    const light = /AppsUseLightTheme\s+REG_DWORD\s+0x0*1\b/i.test(String(out));
+    if (light === sysLight) return;
+    sysLight = light;
+    log("system theme", light ? "light" : "dark");
+    sendToKind(null, "glass:background", bgPayload());
+  });
+}
+const bgPayload = () => ({ style: BG_STYLES.includes(settings.background) ? settings.background : "glass", light: sysLight });
+// 小組件現在是不是淺色的（通知沒選樣式時跟著它）
+const bgLight = () => settings.background === "light" || (sysLight && ["auto", "glass", "tinted"].includes(settings.background));
+
 // 通知樣式：設定裡選的「透明／黑／白」；沒選過就跟著小組件背景（淺色＝白，其他＝黑）
 const popupTheme = () => ["glass", "dark", "light"].includes(settings.popupStyle) ? settings.popupStyle
-  : settings.background === "light" ? "light" : "dark";
+  : bgLight() ? "light" : "dark";
 // 透明（玻璃）：跟小組件一樣，把桌布在通知後面的那一塊拿來模糊。算出桌布在通知視窗裡的位置和大小
 function popupGlass() {
   if (!wallInfo) return null;
@@ -905,9 +925,9 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
     sendToKind(null, "glass:font", settings.fontWeight); // 只換字體，不用整個重來（拖滑桿時才順）
   }
   if (["glass", "dark", "light"].includes(patch.popupStyle)) settings.popupStyle = patch.popupStyle;
-  if (["glass", "dark", "light"].includes(patch.background)) {
+  if (BG_STYLES.includes(patch.background)) {
     settings.background = patch.background;
-    sendToKind(null, "glass:background", settings.background);
+    sendToKind(null, "glass:background", bgPayload());
   }
   if ("autostart" in patch) app.setLoginItemSettings({ openAtLogin: !!patch.autostart });
   if ("desktopLayer" in patch) {
@@ -1346,6 +1366,9 @@ if (!app.requestSingleInstanceLock()) {
     setTimeout(memLog, 30000);
     setInterval(memLog, 30 * 60000);
     nativeTheme.themeSource = "dark"; // 讓毛玻璃是深色，白字才看得清楚
+    readSysLight();
+    nativeTheme.on("updated", readSysLight); // Windows 換深淺色時通常會觸發
+    setInterval(readSysLight, 60000);        // 保險：沒觸發的話一分鐘內也會跟上
     app.setAppUserModelId("local.glasswidgets.app");
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "assets", "tray.png")));
     tray.setToolTip("Glass Widgets");

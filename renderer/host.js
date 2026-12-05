@@ -23,12 +23,23 @@ function setHTML(el, html) {
 const setTint = (v) => document.body.style.setProperty("--t", String(Math.min(100, Math.max(0, Number(v))) / 100));
 setTint(30);
 api.onTint?.(setTint);
-// 背景：透明玻璃／深色／淺色
+// 背景：自動（跟著 Windows 深淺色）／透明玻璃／深色／淺色／不同色調
+// 不同色調＝玻璃＋桌布主色；透明和不同色調在 Windows 淺色模式時變成白霧＋黑字
+let bgStyle = "glass";
 const setBackground = (b) => {
-  document.body.classList.remove("bg-glass", "bg-dark", "bg-light");
-  document.body.classList.add(`bg-${["dark", "light"].includes(b) ? b : "glass"}`);
+  const style = typeof b === "string" ? b : b?.style || "glass";
+  const light = typeof b === "object" && !!b?.light;
+  bgStyle = style;
+  const cls = style === "auto" ? (light ? "light" : "dark") : ["dark", "light"].includes(style) ? style : "glass";
+  const bc = document.body.classList;
+  bc.remove("bg-glass", "bg-dark", "bg-light");
+  bc.add(`bg-${cls}`);
+  bc.toggle("tinted", style === "tinted");
+  bc.toggle("sys-light", light);
+  if (typeof instances !== "undefined") for (const inst of instances.values()) updateInk(inst);
 };
-setBackground("glass");
+document.body.classList.add("bg-glass");
+const lightUI = () => document.body.classList.contains("bg-light") || document.body.classList.contains("bg-glass") && document.body.classList.contains("sys-light");
 api.onBackground?.(setBackground);
 const setFont = (w) => document.body.style.setProperty("--fw", String(w));
 api.onFont?.(setFont);
@@ -136,16 +147,38 @@ function cardLum(inst, x, y) {
   const { data, W, H } = wallLum;
   const u0 = Math.floor(((x - wallRect.x) / wallRect.w) * W), u1 = Math.ceil(((x + w - wallRect.x) / wallRect.w) * W);
   const v0 = Math.floor(((y - wallRect.y) / wallRect.h) * H), v1 = Math.ceil(((y + h - wallRect.y) / wallRect.h) * H);
-  let sum = 0, n = 0;
+  let sum = 0, n = 0, R = 0, G = 0, B = 0, sw = 0;
   for (let v = Math.max(0, v0); v < Math.min(H, v1); v++) for (let u = Math.max(0, u0); u < Math.min(W, u1); u++) {
-    const i = (v * W + u) * 4;
-    sum += luma(data[i], data[i + 1], data[i + 2]); n++;
+    const i = (v * W + u) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+    sum += luma(r, g, b); n++;
+    // 主色：越鮮豔的像素佔越多份量（不然灰灰的大樓會把藍天蓋掉）
+    const wgt = 0.15 + (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+    R += r * wgt; G += g * wgt; B += b * wgt; sw += wgt;
   }
-  return n ? sum / n : null;
+  if (!n) return null;
+  cardLum.rgb = [R / sw, G / sw, B / sw];
+  return sum / n;
+}
+// 不同色調：把桌布主色調成深色模式的深色／淺色模式的淡色
+function tintOf([r, g, b], light) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = Math.round(h * 60 + 360) % 360;
+  const l0 = (mx + mn) / 2, s0 = d ? d / (1 - Math.abs(2 * l0 - 1)) : 0;
+  const s = Math.round(Math.min(0.6, Math.max(0.18, s0)) * 100);
+  return light ? `hsl(${h} ${s}% 88% / 0.82)` : `hsl(${h} ${s}% 24% / 0.8)`;
 }
 // ★ 亮度門檻：超過 0.62 換黑字、低於 0.55 換回白字（中間不動，拖來拖去不會一直閃）
 function updateInk(inst, x = inst.x, y = inst.y) {
+  cardLum.rgb = null;
   const l = cardLum(inst, x, y);
+  const bc = document.body.classList;
+  if (bc.contains("tinted")) inst.el.style.setProperty("--tint-bg", tintOf(cardLum.rgb || (wallLum?.flat != null ? String(wall.color).match(/\d+/g).map(Number) : [60, 70, 90]), bc.contains("sys-light")));
+  // Windows 淺色模式：透明／不同色調一律白霧黑字；不同色調在深色模式一律白字
+  if (bc.contains("sys-light") && bc.contains("bg-glass")) { inst.el.classList.add("on-light"); return; }
+  if (bc.contains("tinted")) { inst.el.classList.remove("on-light"); return; }
   if (l == null) return;
   const on = inst.el.classList.contains("on-light");
   if (!on && l > 0.62) inst.el.classList.add("on-light");
@@ -674,15 +707,16 @@ const AQI_DOTS = `<svg class="aq-dots" viewBox="0 0 16 16" aria-hidden="true">${
   .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.1"/>`).join("")}</svg>`;
 
 /* ───────── 電量 ───────── */
-// 藍牙只會回報電量，不會說有沒有在充電；電量往上升就當作在充電（下降或 15 分鐘沒再升就取消）
-const battTrend = new Map(); // id -> { level, chargingUntil }
+// 藍牙只會回報電量，不會說有沒有在充電；電量從最低點往上升 2% 以上才當作在充電
+// （藍牙回報常在 91↔92 之間跳，升 1% 不算；下降或 15 分鐘沒再升就取消）
+const battTrend = new Map(); // id -> { level, low, chargingUntil }
 function chargingGuess(id, level) {
   if (level == null) return false;
   const now = Date.now();
   const t = battTrend.get(id);
-  if (!t) { battTrend.set(id, { level, chargingUntil: 0 }); return false; }
-  if (level > t.level) t.chargingUntil = now + 15 * 60 * 1000;
-  else if (level < t.level) t.chargingUntil = 0;
+  if (!t) { battTrend.set(id, { level, low: level, chargingUntil: 0 }); return false; }
+  if (level < t.level) { t.chargingUntil = 0; t.low = level; }
+  else if (level > t.level && level - t.low >= 2) t.chargingUntil = now + 15 * 60 * 1000;
   t.level = level;
   return now < t.chargingUntil || level === 100 && t.chargingUntil > 0;
 }
@@ -702,17 +736,32 @@ function batteryList() {
 }
 // 電量圓環（照 Mac「電池」小工具）：SVG 畫，圓頭；open＝下面開一個缺口、百分比放在缺口裡
 const BOLT_PATH = "M7.2 0 0 10.2h4.6L3.6 18 12 7.2H7.1z";
+let battMaskId = 0;
 function battRing(it, { size = 58, sw = 5.5, open = false, pct = false, ic = 0.42 } = {}) {
   const r = (size - sw) / 2, C = 2 * Math.PI * r, c = size / 2;
-  const span = open ? 0.75 : 1;              // 開口圓弧：270°，缺口 90° 在正下方
-  const rot = open ? 135 : -90;               // 從左下（開口）或正上方開始順時針
+  const bw = size * 0.2, bh = size * 0.28;    // 閃電大小
+  let rot = open ? 135 : -90;                 // 從左下（開口）或正上方開始順時針
+  let L = open ? C * 0.75 : C;                // 開口圓弧：270°，缺口 90° 在正下方
+  let mask = "";
+  if (it.charging && !open) {
+    // 跟 iPhone 一樣：圓環在正上方留一個缺口，閃電放在缺口裡
+    const gap = bw + sw + 3;
+    rot += (gap / C) * 180;
+    L = C - gap;
+  } else if (it.charging) {
+    // 開口圓弧的正上方在弧線中間，用遮罩挖一塊給閃電
+    const id = `bm${++battMaskId}`;
+    mask = `<defs><mask id="${id}"><rect width="${size}" height="${size}" fill="#fff"/><rect x="${(c - bw / 2 - 2.5).toFixed(1)}" y="-4" width="${(bw + 5).toFixed(1)}" height="${(sw + 8).toFixed(1)}" rx="2" fill="#000"/></mask></defs>`;
+    mask = { defs: mask, attr: ` mask="url(#${id})"` };
+  }
   const p = it.battery ?? 0;
   const color = it.battery == null ? "var(--batt-unknown)" : it.battery <= 20 && !it.charging ? "var(--red)" : "var(--green)";
-  const arc = (len, stroke, cls = "") => `<circle class="${cls}" cx="${c}" cy="${c}" r="${r.toFixed(2)}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" transform="rotate(${rot} ${c} ${c})"/>`;
-  const fill = it.battery == null ? "" : arc(Math.max(0.01, (C * span * p) / 100), color, "fill");
+  const arc = (len, stroke, cls = "") => `<circle class="${cls}" cx="${c}" cy="${c}" r="${r.toFixed(2)}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" transform="rotate(${rot.toFixed(2)} ${c} ${c})"/>`;
+  const fill = it.battery == null ? "" : arc(Math.max(0.01, (L * p) / 100), color, "fill");
   const label = pct ? `<span class="bpct" style="font-size:${size > 100 ? 20 : 11.5}px">${it.battery != null ? it.battery + "%" : "—"}</span>` : "";
-  const bolt = it.charging ? `<svg class="bbolt" viewBox="-1 -1 14 20" style="width:${size * 0.2}px;height:${size * 0.28}px"><path d="${BOLT_PATH}"/></svg>` : "";
-  return `<div class="bring${open ? " open" : ""}" style="--s:${size}px;--ic:${(size * ic).toFixed(1)}px"><svg class="bsvg" width="${size}" height="${size}">${arc(C * span, "var(--batt-track)")}${fill}</svg>${deviceIcon(it.type)}${bolt}${label}</div>`;
+  const bolt = it.charging ? `<svg class="bbolt${p >= 100 ? " full" : ""}" viewBox="-1 -1 14 20" style="width:${bw.toFixed(1)}px;height:${bh.toFixed(1)}px;top:${(sw / 2).toFixed(1)}px"><path d="${BOLT_PATH}"/></svg>` : "";
+  const g = mask ? `${mask.defs}<g${mask.attr}>` : "<g>";
+  return `<div class="bring${open ? " open" : ""}" style="--s:${size}px;--ic:${(size * ic).toFixed(1)}px"><svg class="bsvg" width="${size}" height="${size}">${g}${arc(L, "var(--batt-track)")}${fill}</g></svg>${deviceIcon(it.type)}${bolt}${label}</div>`;
 }
 // 橫的小電池（大尺寸清單用）
 const battGlyph = (it) => it.battery == null ? "" :
@@ -1071,7 +1120,7 @@ function openHomePanel(it, tile) {
   const acMode = (x) => (x.on ? (x.mode || 3) : 0);
   let value = spec.get(it), on = !!it.on, mode = acMode(it), color = it.color || "#ffe2c0";
   const el = document.createElement("div");
-  el.className = "hm-pop-box" + (document.body.classList.contains("bg-light") ? " light" : "");
+  el.className = "hm-pop-box" + (lightUI() ? " light" : "");
   el.innerHTML = `<button class="hm-pop-x" title="關閉（Esc）">✕</button>
       <div class="hm-pop-title"><b>${esc(homeName(it) === "燈光" ? `${it.name} 燈光` : homeName(it))}</b><small class="hm-pop-sub"></small></div>
       ${isAc ? `<div class="hm-dial"><svg viewBox="0 0 300 300">
@@ -1542,7 +1591,7 @@ async function openCalPanel(day, card) {
   closeCalPanel();
   closeHomePanel?.();
   const el = document.createElement("div");
-  el.className = "hm-pop-box cal-pop" + (document.body.classList.contains("bg-light") ? " light" : "");
+  el.className = "hm-pop-box cal-pop" + (lightUI() ? " light" : "");
   document.body.append(el);
   calPanel = { el };
   setInteractive(true);

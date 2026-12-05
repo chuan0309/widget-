@@ -160,9 +160,9 @@ body.bg-glass .pane.battery { --batt-track: rgb(var(--fg) / 0.22); }
 .bring .bsvg .fill { transition: stroke-dasharray 0.8s ease; }
 .bring > svg.ms { position: relative; width: var(--ic); height: var(--ic); fill: var(--batt-glyph); }
 .bring.open > svg.ms { margin-top: calc(var(--s) * -0.08); }
-.bbolt { position: absolute; left: 50%; top: 0; translate: -50% -50%; fill: var(--green); stroke: var(--bolt-cut, #1c1c1e); stroke-width: 2.6px; paint-order: stroke; overflow: visible; }
-body.bg-light .bbolt { --bolt-cut: #fff; }
-body.bg-glass .bbolt { stroke: none; filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.35)); }
+.bbolt { position: absolute; left: 50%; top: 0; translate: -50% -50%; fill: var(--ink); overflow: visible; }
+/* 跟 iPhone 一樣：充滿了還插著電，閃電才變綠色 */
+.bbolt.full { fill: var(--green); }
 .bpct { position: absolute; left: 0; right: 0; bottom: -0.1em; text-align: center; line-height: 1; font-family: "Inter", "Noto Sans TC", sans-serif; font-variant-numeric: tabular-nums; }
 .batt-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 0; }
 .bbig { font-family: "Inter", "Noto Sans TC", sans-serif; font-size: 19px; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
