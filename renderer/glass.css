@@ -141,3 +141,26 @@ svg.dev .scr { opacity: 0.38; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ───────── 每種小組件自己的樣子（跟 iPhone 一樣）─────────
+   日曆：永遠實心，深色模式黑、淺色模式白（不管背景選什麼）
+   電量、家庭：永遠是玻璃；背景選深色／淺色時也一樣透明 */
+body .card.solid-dark {
+  --fg: 255 255 255; --ink: #fff; --ink-soft: rgb(235 235 245 / 0.6);
+  --card-bg: rgb(28 28 30 / 0.96); --card-border: rgb(255 255 255 / 0.12);
+}
+body .card.solid-light {
+  --fg: 0 0 0; --ink: #000; --ink-soft: rgb(60 60 67 / 0.62);
+  --card-bg: rgb(255 255 255 / 0.95); --card-border: rgb(0 0 0 / 0.06);
+}
+body .card.solid-dark::after, body .card.solid-light::after { background: var(--card-bg); }
+body .card.glass-force {
+  --fg: 255 255 255; --ink: #fff; --ink-soft: rgb(255 255 255 / 0.62);
+  --card-bg: rgb(255 255 255 / 0.1); --card-border: rgb(255 255 255 / 0.26);
+}
+body .card.glass-force::after { background: linear-gradient(var(--card-bg), var(--card-bg)), rgb(14 16 22 / calc(var(--t) * 0.5)); }
+body .card.glass-force.on-light {
+  --fg: 0 0 0; --ink: #000; --ink-soft: rgb(0 0 0 / 0.56);
+  --card-bg: rgb(255 255 255 / calc(0.3 + var(--t) * 0.4)); --card-border: rgb(255 255 255 / 0.5);
+}
+body .card.glass-force.on-light::after { background: var(--card-bg); }

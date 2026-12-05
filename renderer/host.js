@@ -175,6 +175,16 @@ function updateInk(inst, x = inst.x, y = inst.y) {
   cardLum.rgb = null;
   const l = cardLum(inst, x, y);
   const bc = document.body.classList;
+  // 跟 iPhone 一樣，有些小組件有自己的樣子：
+  // 日曆永遠是實心（深色模式黑、淺色模式白）；電量和家庭永遠是玻璃；其他照設定
+  const light = bc.contains("bg-light") || bc.contains("sys-light") && !bc.contains("bg-dark");
+  const kind = inst.kinds[0];
+  const solid = kind === "calendar", forceGlass = (kind === "battery" || kind === "home") && !bc.contains("bg-glass");
+  inst.el.classList.toggle("solid-dark", solid && !light);
+  inst.el.classList.toggle("solid-light", solid && light);
+  inst.el.classList.toggle("glass-force", forceGlass);
+  if (solid) { inst.el.classList.remove("on-light"); return; }
+  if (forceGlass && light) { inst.el.classList.add("on-light"); return; }
   if (bc.contains("tinted")) inst.el.style.setProperty("--tint-bg", tintOf(cardLum.rgb || (wallLum?.flat != null ? String(wall.color).match(/\d+/g).map(Number) : [60, 70, 90]), bc.contains("sys-light")));
   // Windows 淺色模式：透明／不同色調一律白霧黑字；不同色調在深色模式一律白字
   if (bc.contains("sys-light") && bc.contains("bg-glass")) { inst.el.classList.add("on-light"); return; }
