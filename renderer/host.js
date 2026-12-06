@@ -114,6 +114,29 @@ function layoutBackdrop(inst, x = inst.x, y = inst.y) {
   updateInk(inst, x, y);
 }
 
+// 彈出視窗（家庭控制、新增行程）也是液態玻璃：後面放一塊模糊的桌布，跟小組件一樣
+function fitPopGlass(el, x, y) {
+  let clip = el.querySelector(":scope > .pop-glass");
+  if (!clip) {
+    clip = document.createElement("div");
+    clip.className = "pop-glass";
+    clip.innerHTML = `<div class="backdrop"></div>`;
+    el.prepend(clip);
+  }
+  const st = clip.firstChild.style;
+  if (!wall) { st.display = "none"; return; }
+  st.display = "";
+  if (wall.mode === "color") { st.background = wall.color; return; }
+  if (!wallRect) return;
+  st.backgroundImage = `url("${wall.url}")`;
+  st.backgroundRepeat = wall.mode === "tile" ? "repeat" : "no-repeat";
+  st.backgroundSize = `${wallRect.w}px ${wallRect.h}px`;
+  st.backgroundPosition = `${wallRect.x - x + BLEED}px ${wallRect.y - y + BLEED}px`;
+  // 後面的桌布太亮：換成亮玻璃＋黑字（不然白字看不到）
+  const l = cardLum({ size: null, w: el.offsetWidth, h: el.offsetHeight }, x, y);
+  if (l != null && !document.body.classList.contains("bg-dark")) el.classList.toggle("light", l > 0.58 || lightUI());
+}
+
 /* ───────── 玻璃模式：桌布亮的地方換黑字 ─────────
    把桌布縮成很小一張，量每張卡片後面那一塊的平均亮度；亮就加 .on-light（黑字、霧多一點） */
 let wallLum = null;
@@ -143,7 +166,7 @@ function cardLum(inst, x, y) {
   if (!wallLum) return null;
   if (wallLum.flat != null) return wallLum.flat;
   if (!wallRect) return null;
-  const [w, h] = SIZES[inst.size];
+  const [w, h] = inst.size ? SIZES[inst.size] : [inst.w, inst.h];
   const { data, W, H } = wallLum;
   const u0 = Math.floor(((x - wallRect.x) / wallRect.w) * W), u1 = Math.ceil(((x + w - wallRect.x) / wallRect.w) * W);
   const v0 = Math.floor(((y - wallRect.y) / wallRect.h) * H), v1 = Math.ceil(((y + h - wallRect.y) / wallRect.h) * H);
@@ -1084,7 +1107,7 @@ HOME_ADJUST.room = HOME_ADJUST.light;
 setInterval(() => loadHome(), 10 * 1000); // 在 Hue App 或牆上開關改了，10 秒內跟著變
 api.onHomeChanged?.(() => loadHome(true));
 
-const HOME_TILES = { s: 4, m: 8, l: 16 }; // 跟 iPhone「家庭」一樣：小 2×2、中 4×2、大 4×4
+const HOME_TILES = { s: 4, m: 8, l: 7 }; // 跟 iPhone「家庭」一樣：小 2×2、中 4×2、大＝一排一個的清單（7 個）
 function homeItems(d) {
   const p = d.prefs || {};
   const order = p.order || [];
@@ -1097,6 +1120,15 @@ function homeItems(d) {
 const homeIcon = (it) => homeIconHTML(homeIconName(it, store.home?.prefs?.icons));
 const homeTop = (it) => it.reachable === false ? "沒有回應" : it.kind === "room" ? it.name : it.kind === "ac" && !it.on ? "關閉" : it.kind === "fan" && it.on && it.pct ? `風速 ${it.pct}%` : it.room || "";
 const homeName = (it) => it.kind === "room" ? "燈光" : it.name;
+// 大尺寸清單的第三行：亮度／冷氣目標溫度／開關（跟 iPhone 一樣）
+const homeState = (it) => {
+  if (it.reachable === false) return "沒有回應";
+  if (it.kind === "scene") return "";
+  if (!it.on) return "關閉";
+  if (it.kind === "ac") return it.setpoint != null ? `${AC_VERB[it.mode] || ""}${Number(it.setpoint).toFixed(1)}°` : "開啟";
+  if (it.kind === "fan") return it.pct ? `${it.pct}%` : "開啟";
+  return it.bri != null ? `${Math.round(it.bri)}%` : "開啟";
+};
 
 /* ───────── 家庭：長按跳出的控制面板（照 iPhone「家庭」） ─────────
    冷氣：可以拖的弧形刻度盤＋模式選單；燈：大圓角亮度條（燈的顏色）＋顏色圓點；電扇：風速條
@@ -1181,6 +1213,7 @@ function openHomePanel(it, tile) {
     }
     el.style.left = best.x + "px";
     el.style.top = best.y + "px";
+    fitPopGlass(el, best.x, best.y);
   };
 
   // 冷氣刻度盤：270° 的弧，16°～30°
@@ -1501,6 +1534,12 @@ WIDGETS.home = {
     }
     const list = homeItems(d).slice(0, HOME_TILES[inst.size] || 4);
     if (!list.length) { setHTML(pane, `<button class="setup-msg" data-setup><small>沒有要顯示的燈，點這裡選</small></button>`); return; }
+    if (inst.size === "l") {
+      setHTML(pane, `<div class="hm hm-list">${list.map((it) => `<button class="hm-tile hm-row ${it.kind} ${it.on ? "on" : ""} ${it.reachable === false ? "dead" : ""}" data-hid="${esc(it.id)}" data-on="${it.on ? 1 : 0}" title="${esc(homeName(it))}">
+        <span class="hm-ico">${it.kind === "ac" && it.setpoint != null ? `<span class="hm-temp">${Number(it.setpoint).toFixed(1)}°</span>` : homeIcon(it)}</span>
+        <span class="hm-text">${it.kind === "scene" ? "" : `<small>${esc(it.kind === "room" ? it.name : it.room || "")}</small>`}<b>${esc(homeName(it))}</b>${homeState(it) ? `<small class="st">${esc(homeState(it))}</small>` : ""}</span></button>`).join("")}</div>`);
+      return;
+    }
     setHTML(pane, `<div class="hm hm-${inst.size}">${list.map((it) => `<button class="hm-tile ${it.kind} ${it.on ? "on" : ""} ${it.reachable === false ? "dead" : ""}" data-hid="${esc(it.id)}" data-on="${it.on ? 1 : 0}" title="${esc(homeTop(it) ? homeTop(it) + " " : "")}${esc(homeName(it))}">
       <span class="hm-ico">${it.kind === "ac" && it.setpoint != null ? `<span class="hm-temp">${Number(it.setpoint).toFixed(1)}°</span>` : homeIcon(it)}</span>
       <span class="hm-text"><small>${esc(homeTop(it))}</small><b>${esc(homeName(it))}</b></span></button>`).join("")}</div>`);
@@ -1616,6 +1655,7 @@ async function openCalPanel(day, card) {
     const x = r.left - w - gap >= M ? r.left - w - gap : Math.min(innerWidth - w - M, r.right + gap);
     el.style.left = x + "px";
     el.style.top = Math.max(M, Math.min(innerHeight - h - M, r.top)) + "px";
+    fitPopGlass(el, x, Math.max(M, Math.min(innerHeight - h - M, r.top)));
   };
   // 只有說明文字的畫面（還沒登入、要重新登入…）
   const note = (body) => {

@@ -27,10 +27,10 @@
 
   /* ── 三種卡片（body 上的 bg-glass／bg-dark／bg-light 切換）── */
   /* 透明玻璃：模糊的桌布＋一層薄霧；字的顏色看桌布亮暗自動換（.card.on-light） */
-  --glass-blur: 32px;    /* ★ 模糊程度（Apple 約 28～36px） */
-  --glass-sat: 1.6;      /* ★ 飽和度（160%） */
-  --card-bg: rgb(255 255 255 / 0.1);
-  --card-border: rgb(255 255 255 / 0.26);
+  --glass-blur: 9px;     /* ★ 模糊程度：液態玻璃只糊一點點，看得到後面的桌布 */
+  --glass-sat: 1.7;      /* ★ 飽和度（170%） */
+  --card-bg: rgb(255 255 255 / 0.05);
+  --card-border: rgb(255 255 255 / 0.22);
   --card-shadow: 0 1px 1px rgb(0 0 0 / 0.08), 0 12px 32px rgb(0 0 0 / 0.18);
 }
 /* ★ 淺色：微霧白卡（底下透一點點模糊的桌布，像 macOS） */
@@ -97,7 +97,7 @@ body { --t: 0.3; }
 .card::after {
   content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
   border-radius: inherit; corner-shape: inherit;
-  background: linear-gradient(var(--card-bg), var(--card-bg)), rgb(14 16 22 / calc(var(--t) * 0.5));
+  background: linear-gradient(var(--card-bg), var(--card-bg)), rgb(14 16 22 / calc(var(--t) * 0.42));
 }
 body.bg-light .card::after, body.bg-dark .card::after { background: var(--card-bg); }
 /* 1px 細邊：乾淨的一條線（不是漸層光邊） */
@@ -106,11 +106,21 @@ body.bg-light .card::after, body.bg-dark .card::after { background: var(--card-b
   border-radius: inherit; corner-shape: inherit;
   box-shadow: inset 0 0 0 1px var(--card-border);
 }
+/* 液態玻璃的邊：左上亮一條、右下淡淡反光，裡面一點點光暈（像 iOS 26 的透明小工具） */
+body.bg-glass .card::before, .card.glass-force::before {
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.16),
+    inset 1.5px 1.5px 0.5px -0.5px rgb(255 255 255 / 0.55),
+    inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.28),
+    inset 0 0 18px rgb(255 255 255 / 0.07);
+}
+/* 玻璃上的白字加一點點陰影，桌布花的時候也看得清楚 */
+body.bg-glass .card:not(.on-light) .pane, .card.glass-force:not(.on-light) .pane { text-shadow: 0 0.5px 1.5px rgb(0 0 0 / 0.18); }
 
 /* 玻璃放在亮的桌布上：字自動換成黑色、霧多一點（程式會量每張卡片後面桌布的亮度） */
 body.bg-glass .card.on-light {
   --fg: 0 0 0; --ink: #000; --ink-soft: rgb(0 0 0 / 0.56);
-  --card-bg: rgb(255 255 255 / calc(0.3 + var(--t) * 0.4));
+  --card-bg: rgb(255 255 255 / calc(0.16 + var(--t) * 0.34));
   --card-border: rgb(255 255 255 / 0.5);
 }
 body.bg-glass .card.on-light::after { background: var(--card-bg); }
@@ -156,15 +166,15 @@ body .card.solid-light {
 body .card.solid-dark::after, body .card.solid-light::after { background: var(--card-bg); }
 body .card.glass-force {
   --fg: 255 255 255; --ink: #fff; --ink-soft: rgb(255 255 255 / 0.62);
-  --card-bg: rgb(255 255 255 / 0.1); --card-border: rgb(255 255 255 / 0.26);
+  --card-bg: rgb(255 255 255 / 0.05); --card-border: rgb(255 255 255 / 0.22);
 }
-body .card.glass-force::after { background: linear-gradient(var(--card-bg), var(--card-bg)), rgb(14 16 22 / calc(var(--t) * 0.5)); }
+body .card.glass-force::after { background: linear-gradient(var(--card-bg), var(--card-bg)), rgb(14 16 22 / calc(var(--t) * 0.42)); }
 body .card.glass-force.on-light {
   --fg: 0 0 0; --ink: #000; --ink-soft: rgb(0 0 0 / 0.56);
-  --card-bg: rgb(255 255 255 / calc(0.3 + var(--t) * 0.4)); --card-border: rgb(255 255 255 / 0.5);
+  --card-bg: rgb(255 255 255 / calc(0.16 + var(--t) * 0.34)); --card-border: rgb(255 255 255 / 0.5);
 }
 body .card.glass-force.on-light::after { background: var(--card-bg); }
 /* 電量在淺色模式：玻璃淡一點、偏亮，但字和圖示還是白的（跟 iPhone 一樣） */
-body .card.batt-light { --card-bg: rgb(255 255 255 / 0.2); --card-border: rgb(255 255 255 / 0.4); }
+body .card.batt-light { --card-bg: rgb(255 255 255 / 0.12); --card-border: rgb(255 255 255 / 0.4); }
 body .card.batt-light::after { background: linear-gradient(var(--card-bg), var(--card-bg)), rgb(40 50 80 / calc(var(--t) * 0.35)); }
 body .card.batt-light .pane.battery { --batt-track: rgb(255 255 255 / 0.28); }
