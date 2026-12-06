@@ -94,17 +94,19 @@ body.light .ring .track { stroke: rgba(0, 0, 0, 0.1); }
 
 /* 透明：模糊的桌布＋一層薄霧（跟小組件的玻璃一樣） */
 .glass-clip { display: none; position: absolute; inset: 0; overflow: hidden; border-radius: inherit; corner-shape: inherit; }
-.glass-img { position: absolute; inset: -40px; filter: blur(22px) saturate(1.6); }
+.glass-img { position: absolute; inset: -40px; filter: blur(10px) saturate(1.7); } /* 液態玻璃：只糊一點點 */
 body.glass .glass-clip { display: block; }
-body.glass .notch-bg { background: rgba(28, 30, 38, 0.55); }
+body.glass .notch-bg { background: rgba(28, 30, 38, 0.2); }
 body.glass .notch-bg::before {
   content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; corner-shape: inherit;
-  background: rgba(14, 16, 22, 0.32);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  background: rgba(14, 16, 22, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), inset 1.5px 1.5px 0.5px -0.5px rgba(255, 255, 255, 0.55),
+    inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.25), inset 0 0 18px rgba(255, 255, 255, 0.07);
 }
+body.glass:not(.glass-light) .text { text-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.25); }
 body.glass .notch-bg::after { box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28); }
 /* 桌布那一塊很亮：白霧＋黑字 */
 body.glass.glass-light { color: #000; }
-body.glass.glass-light .notch-bg::before { background: rgba(255, 255, 255, 0.45); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55); }
+body.glass.glass-light .notch-bg::before { background: rgba(255, 255, 255, 0.3); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55); }
 body.glass.glass-light .text small { color: rgba(0, 0, 0, 0.55); }
 body.glass.glass-light .ring .track { stroke: rgba(0, 0, 0, 0.12); }

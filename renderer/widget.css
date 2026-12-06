@@ -471,6 +471,7 @@ button.setup-msg { border: 0; background: none; color: inherit; font: inherit; c
   min-width: 0; min-height: 0; border: 0; border-radius: var(--r-inner); corner-shape: superellipse(1.5); padding: 9px 10px;
   display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left;
   font: inherit; color: var(--ink); background: rgb(var(--fg) / 0.14); cursor: pointer;
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.12), inset 1px 1px 0 -0.5px rgb(255 255 255 / 0.3);
   touch-action: none; user-select: none; transition: background 0.25s, color 0.25s, transform 0.15s;
 }
 .hm-tile:active { transform: scale(0.95); }
@@ -484,9 +485,24 @@ button.setup-msg { border: 0; background: none; color: inherit; font: inherit; c
 .hm-tile.on .hm-text small { color: rgba(60, 60, 67, 0.6); }
 .hm-tile.on .hm-ico svg { fill: #ffcc00; }
 .hm-tile.on.scene .hm-ico svg { fill: #ff9f0a; }
+/* 玻璃上的關著的方塊：跟 iPhone 一樣是一塊更亮一點的半透明玻璃、白字 */
+body.bg-glass .card:not(.tinted-x) .hm-tile:not(.on), .card.glass-force .hm-tile:not(.on) { background: rgb(255 255 255 / 0.16); }
 body.bg-light .hm-tile, body.bg-glass .card.on-light .hm-tile, .card.glass-force.on-light .hm-tile { background: rgba(0, 0, 0, 0.06); }
+body.bg-glass .card.on-light .hm-tile:not(.on), .card.glass-force.on-light .hm-tile:not(.on) { background: rgb(255 255 255 / 0.3); }
 body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on, .card.glass-force.on-light .hm-tile.on { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14); }
 .hm-tile.dead { opacity: 0.5; }
+.hm-tile.on { text-shadow: none; }
+/* 大尺寸：一排一個的清單（跟 iPhone「家庭」大尺寸一樣：左邊圖示，右邊 房間／名稱／狀態） */
+.hm-list { grid-template-columns: 1fr; grid-template-rows: repeat(7, 1fr); gap: 6px; }
+.hm-row { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; padding: 0 14px; border-radius: 18px; }
+.hm-row .hm-ico { flex: 0 0 34px; display: grid; place-items: center; }
+.hm-row .hm-ico svg { width: 24px; height: 24px; }
+.hm-row .hm-temp { font-size: 13px; }
+.hm-row .hm-text { line-height: 1.08; }
+.hm-row .hm-text small, .hm-row .hm-text b { font-size: 11px; min-height: 0; }
+.hm-row .hm-text b { font-size: 12.5px; }
+.hm-row .hm-text small.st { color: inherit; opacity: 0.9; }
+.hm-row.on .hm-text small.st { color: #000; }
 /* 長按調亮度：白色從左邊填到目前亮度 */
 .hm-tile.adjust { background: linear-gradient(90deg, rgba(255, 255, 255, 0.96) var(--bri, 50%), rgb(var(--fg) / 0.18) var(--bri, 50%)); color: #000; transform: scale(1.04); }
 .hm-tile.adjust .hm-ico svg { fill: #ffcc00; }
@@ -499,13 +515,19 @@ body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on, .card.glass
 .hm-pop-box {
   position: fixed; z-index: 100000; width: 270px; padding: 18px 16px 16px; box-sizing: border-box; border-radius: 30px;
   display: flex; flex-direction: column; align-items: center; gap: 14px; color: #fff; user-select: none;
-  background: rgba(36, 36, 40, 0.82); backdrop-filter: blur(40px) saturate(1.6);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38), inset 0 0 0 0.5px rgba(255, 255, 255, 0.16);
+  /* 液態玻璃：後面是模糊的桌布（.pop-glass），上面一層薄薄的深色＋亮邊 */
+  background: rgba(24, 26, 34, 0.48);
+  text-shadow: 0 0.5px 2px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.32), inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 1.5px 1.5px 0.5px -0.5px rgba(255, 255, 255, 0.55), inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.25);
   font-family: "Inter", "Noto Sans TC", "Segoe UI", sans-serif;
   transform: scale(0.88); opacity: 0; transition: transform 0.26s var(--ease-spring, ease), opacity 0.18s;
 }
 .hm-pop-box.show { transform: none; opacity: 1; }
-.hm-pop-box.light { background: rgba(250, 250, 252, 0.9); color: #000; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22), inset 0 0 0 0.5px rgba(0, 0, 0, 0.08); }
+.hm-pop-box.light { background: rgba(255, 255, 255, 0.55); color: #000; text-shadow: none; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.5), inset 1.5px 1.5px 0.5px -0.5px #fff; }
+.pop-glass { position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.pop-glass .backdrop { position: absolute; inset: -48px; background-repeat: no-repeat; filter: blur(24px) saturate(1.7); }
+.hm-pop-box { isolation: isolate; }
 .hm-pop-x { position: absolute; top: 12px; right: 12px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(127, 127, 127, 0.28); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
 .hm-pop-title { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .hm-pop-title b { font-size: 19px; font-weight: 700; }
@@ -571,9 +593,9 @@ body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on, .card.glass
 }
 
 /* ───────── 日曆：新增行程面板（照 iPhone「行事曆」的新增行程） ───────── */
-.cal-pop { --cs-grp: rgba(58, 58, 60, 0.72); --cs-sep: rgba(84, 84, 88, 0.65); --cs-dim: rgba(235, 235, 245, 0.6); --cs-ph: rgba(235, 235, 245, 0.35); --cs-fill: rgba(120, 120, 128, 0.24);
-  width: 340px; max-height: calc(100vh - 16px); padding: 14px 14px 16px; gap: 0; align-items: stretch; background: rgba(28, 28, 30, 0.94); }
-.cal-pop.light { --cs-grp: #fff; --cs-sep: rgba(60, 60, 67, 0.18); --cs-dim: rgba(60, 60, 67, 0.6); --cs-ph: rgba(60, 60, 67, 0.3); --cs-fill: rgba(120, 120, 128, 0.14); background: rgba(242, 242, 247, 0.97); }
+.cal-pop { --cs-grp: rgba(255, 255, 255, 0.1); --cs-sep: rgba(84, 84, 88, 0.65); --cs-dim: rgba(235, 235, 245, 0.6); --cs-ph: rgba(235, 235, 245, 0.35); --cs-fill: rgba(120, 120, 128, 0.24);
+  width: 340px; max-height: calc(100vh - 16px); padding: 14px 14px 16px; gap: 0; align-items: stretch; background: rgba(24, 26, 34, 0.5); }
+.cal-pop.light { --cs-grp: rgba(255, 255, 255, 0.6); --cs-sep: rgba(60, 60, 67, 0.18); --cs-dim: rgba(60, 60, 67, 0.6); --cs-ph: rgba(60, 60, 67, 0.3); --cs-fill: rgba(120, 120, 128, 0.14); background: rgba(255, 255, 255, 0.55); }
 .cs-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .cs-top b { flex: 1; text-align: center; font-size: 16px; font-weight: 700; }
 .cs-round { width: 40px; height: 40px; border-radius: 50%; border: 0; display: grid; place-items: center; flex-shrink: 0; font: inherit; font-size: 17px; font-weight: 700; color: inherit; background: rgba(120, 120, 128, 0.32); cursor: pointer; }
