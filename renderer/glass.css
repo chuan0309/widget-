@@ -164,3 +164,7 @@ body .card.glass-force.on-light {
   --card-bg: rgb(255 255 255 / calc(0.3 + var(--t) * 0.4)); --card-border: rgb(255 255 255 / 0.5);
 }
 body .card.glass-force.on-light::after { background: var(--card-bg); }
+/* 電量在淺色模式：玻璃淡一點、偏亮，但字和圖示還是白的（跟 iPhone 一樣） */
+body .card.batt-light { --card-bg: rgb(255 255 255 / 0.2); --card-border: rgb(255 255 255 / 0.4); }
+body .card.batt-light::after { background: linear-gradient(var(--card-bg), var(--card-bg)), rgb(40 50 80 / calc(var(--t) * 0.35)); }
+body .card.batt-light .pane.battery { --batt-track: rgb(255 255 255 / 0.28); }

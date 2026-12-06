@@ -182,8 +182,12 @@ function updateInk(inst, x = inst.x, y = inst.y) {
   const solid = kind === "calendar" || kind === "pinterest", forceGlass = (kind === "battery" || kind === "home") && !bc.contains("bg-glass");
   inst.el.classList.toggle("solid-dark", solid && !light);
   inst.el.classList.toggle("solid-light", solid && light);
-  inst.el.classList.toggle("glass-force", forceGlass);
+  // 電量跟 iPhone 一樣：淺色模式也是白字，只是玻璃淡一點
+  const battLight = kind === "battery" && light;
+  inst.el.classList.toggle("glass-force", forceGlass || battLight);
+  inst.el.classList.toggle("batt-light", battLight);
   if (solid) { inst.el.classList.remove("on-light"); return; }
+  if (battLight) { inst.el.classList.remove("on-light"); return; }
   if (forceGlass && light) { inst.el.classList.add("on-light"); return; }
   if (bc.contains("tinted")) inst.el.style.setProperty("--tint-bg", tintOf(cardLum.rgb || (wallLum?.flat != null ? String(wall.color).match(/\d+/g).map(Number) : [60, 70, 90]), bc.contains("sys-light")));
   // Windows 淺色模式：透明／不同色調一律白霧黑字；不同色調在深色模式一律白字

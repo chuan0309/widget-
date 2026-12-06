@@ -160,7 +160,7 @@ body.bg-glass .pane.battery, .card.glass-force .pane.battery { --batt-track: rgb
 .bring .bsvg .fill { transition: stroke-dasharray 0.8s ease; }
 .bring > svg.ms { position: relative; width: var(--ic); height: var(--ic); fill: var(--batt-glyph); }
 .bring.open > svg.ms { margin-top: calc(var(--s) * -0.08); }
-.bbolt { position: absolute; left: 50%; top: 0; translate: -50% -50%; fill: var(--ink); overflow: visible; }
+.bbolt { position: absolute; left: 50%; top: 0; translate: -50% -50%; fill: #fff; overflow: visible; } /* 跟 iPhone 一樣：深色淺色都是白色閃電 */
 /* 跟 iPhone 一樣：充滿了還插著電，閃電才變綠色 */
 .bbolt.full { fill: var(--green); }
 .bpct { position: absolute; left: 0; right: 0; bottom: -0.1em; text-align: center; line-height: 1; font-family: "Inter", "Noto Sans TC", sans-serif; font-variant-numeric: tabular-nums; }
