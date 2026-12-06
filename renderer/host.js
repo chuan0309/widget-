@@ -1617,7 +1617,7 @@ WIDGETS.calendar = {
     for (let i = 0; i < 42; i++) {
       const d = new Date(startGrid); d.setDate(startGrid.getDate() + i);
       if (i >= 35 && d.getMonth() !== now.getMonth()) break;
-      const cls = [d.getMonth() !== now.getMonth() ? "other" : "", sameDay(d, now) ? "today" : "", hasEvent.has(d.getTime()) ? "has" : ""].join(" ");
+      const cls = [d.getMonth() !== now.getMonth() ? "other" : "", sameDay(d, now) ? "today" : "", hasEvent.has(d.getTime()) ? "has" : "", i % 7 === 0 || i % 7 === 6 ? "we" : ""].join(" ");
       grid += `<span class="${cls}" data-day="${d.getTime()}">${d.getDate()}</span>`;
     }
     setHTML(pane, `<div class="cal">
