@@ -378,9 +378,13 @@ body.bg-light .bglyph svg { --bolt-cut: #fff; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px 0; text-align: center; font-size: 11px; font-weight: 600; }
 .cal-grid .wd { color: var(--ink-soft); font-size: 10px; padding-bottom: 2px; }
 .cal-grid span { position: relative; height: 19px; display: grid; place-items: center; }
-.cal-grid .other { opacity: 0.3; }
+/* 跟 iPhone 一樣：別的月份的日子留空、週末灰色、今天紅圈白字、有行程的日子下面一條紅線 */
+.cal-grid .other { visibility: hidden; }
+.cal-grid .we { color: var(--ink-soft); }
+.cal-grid .today { color: #fff; }
 .cal-grid .today::before { content: ""; position: absolute; width: 21px; height: 21px; border-radius: 50%; background: #ff453a; z-index: -1; }
-.cal-grid .has::after { content: ""; position: absolute; bottom: 0; width: 3px; height: 3px; border-radius: 50%; background: var(--ink-soft); }
+.cal-grid .has::after { content: ""; position: absolute; bottom: -1px; width: 14px; height: 1.5px; border-radius: 1px; background: #ff453a; }
+.cal-grid .today.has::after { display: none; }
 .size-l .cal-list { gap: 4px; }
 .setup-msg { margin: auto; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; }
 .setup-msg p { font-size: 14px; font-weight: 700; }
