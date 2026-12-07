@@ -187,6 +187,8 @@ function layoutItems() {
   return widgetKeys().map((key) => {
     const size = sizeOf(key);
     const { width, height } = SIZES[size];
+    // 格子（間距、中大尺寸的寬高）以畫面那邊為準：畫面依螢幕大小把間距撐開，載入時對齊格子再存回來。
+    // 這裡的 SIZES 是最小尺寸，只用來「不要跑出螢幕」；畫面的尺寸只會比它大，所以對齊好的位置不會被這裡夾到
     const p = settings.positions[key] || defaultPosition(key);
     const x = Math.min(Math.max(p.x - a.x, 0), a.width - width);
     const y = Math.min(Math.max(p.y - a.y, 0), a.height - height);

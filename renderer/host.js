@@ -350,10 +350,14 @@ api.onHostLayout?.((items) => {
 // 有小組件疊在一起時（例如改了大小、舊版存的位置），把後面的推到最近的空格並記住
 function untangle() {
   if (!hostRect.width) return;
+  // 每個小組件先找「自己最近的格子」（不管別人）。離自己的格子越近的越先放，
+  // 兩個搶同一格時、離得遠的才往外找空格：本來就排好的不會被擠走
+  const all = [...instances.values()].map((inst) => ({ inst, own: snapToGrid(inst, []) }));
+  const dist = (e) => Math.hypot(e.own.x - e.inst.x, e.own.y - e.inst.y);
+  all.sort((a, b) => dist(a) - dist(b));
   const placed = [];
-  for (const inst of instances.values()) {
-    // 不在格子上（舊版位置、換了螢幕）或跟別的疊在一起，就放到最近的空格
-    const spot = snapToGrid(inst, placed);
+  for (const { inst, own } of all) {
+    const spot = snapToGrid({ size: inst.size, x: own.x, y: own.y }, placed);
     if (spot.x !== inst.x || spot.y !== inst.y) {
       inst.x = spot.x; inst.y = spot.y;
       placeInstance(inst);
@@ -1681,10 +1685,18 @@ function placeCalPop(el, card) {
 /* ───────── 日曆：點行程看細節（像 iPhone 的行程詳細資料） ───────── */
 // 文字裡的網址變成可以點的連結（其他照原樣、換行保留）
 function linkify(text) {
-  const re = /\bhttps?:\/\/[^\s<>"'）)】」]+/g;
+  const re = /\bhttps?:\/\/[^\s<>"'）】」]+/g;
+  // 網址最後的標點不算；右括號只有在網址裡沒有對應的左括號時才不算（像「(看這裡 https://…)」）
+  const trim = (u) => {
+    for (;;) {
+      const t = u.replace(/[.,;:!?。，、]+$/, "");
+      if (t.endsWith(")") && (t.match(/\(/g) || []).length < (t.match(/\)/g) || []).length) u = t.slice(0, -1);
+      else return t;
+    }
+  };
   let out = "", i = 0;
   for (const m of String(text).matchAll(re)) {
-    const url = m[0].replace(/[.,;:!?。，、]+$/, "");
+    const url = trim(m[0]);
     out += esc(text.slice(i, m.index)) + `<a class="ev-link" data-url="${esc(url)}">${esc(url.replace(/^https?:\/\//, "").slice(0, 60))}${url.length > 68 ? "…" : ""}</a>`;
     i = m.index + url.length;
   }
