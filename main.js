@@ -284,8 +284,11 @@ ipcMain.on("host:interactive", (_e, on) => hostWin?.setIgnoreMouseEvents(!on, { 
 ipcMain.on("host:move", (_e, key, x, y) => {
   if (!hostArea || !widgetKeys().includes(key)) return;
   settings.positions[key] = { x: Math.round(hostArea.x + Number(x)), y: Math.round(hostArea.y + Number(y)) };
-  saveSettings();
+  // 換螢幕、更新後重新對齊時會一次搬好幾個小組件：合併成一次存檔
+  clearTimeout(moveSaveTimer);
+  moveSaveTimer = setTimeout(saveSettings, 300);
 });
+let moveSaveTimer = null;
 
 // 傳資料給小組件（全部都在同一個視窗）
 function sendToKind(_kind, channel, data) {
@@ -405,7 +408,7 @@ function ensurePopup() {
   popupReady = false;
   popup = new BrowserWindow({
     width: NOTCH_W, height: NOTCH_H,
-    x: Math.round(bounds.x + (bounds.width - NOTCH_W) / 2), y: bounds.y,
+    x: popupLeft(bounds), y: bounds.y,
     transparent: true, frame: false, backgroundColor: "#00000000",
     resizable: false, movable: false, maximizable: false, minimizable: false, fullscreenable: false,
     skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false,
@@ -421,7 +424,7 @@ function ensurePopup() {
     setTimeout(() => {
       if (!popup || popup.isDestroyed()) return;
       popupReady = true;
-      if (popupDevice && !popupCapturing) { placePopup(); popup.webContents.send("popup:device", popupPayload(popupDevice)); }
+      sendPopup();
     }, 150);
   });
   popup.webContents.on("did-fail-load", (_e, code, desc) => log("popup load failed", code, desc));
@@ -433,7 +436,7 @@ function ensurePopup() {
 function placePopup() {
   if (!popup || popup.isDestroyed()) return;
   const { bounds } = screen.getPrimaryDisplay(); // 換過螢幕也對齊主螢幕正上方
-  const x = Math.round(bounds.x + (bounds.width - NOTCH_W) / 2), y = bounds.y;
+  const x = popupLeft(bounds), y = bounds.y;
   const [cx, cy] = popup.getPosition();
   if (cx !== x || cy !== y) popup.setPosition(x, y); // 位置沒變就不要動視窗（動視窗會讓動畫頓一下）
 }
@@ -473,46 +476,57 @@ function popupGlass() {
   else if (wallInfo.mode !== "stretch") { const k = Math.max(area.width / iw, area.height / ih); w = iw * k; h = ih * k; }
   const tile = wallInfo.mode === "tile";
   const wx = tile ? area.x : area.x + (area.width - w) / 2, wy = tile ? area.y : area.y + (area.height - h) / 2;
-  const px = area.x + (area.width - NOTCH_W) / 2, py = area.y; // 通知視窗的位置
+  const px = popupLeft(area), py = area.y; // 通知視窗的位置
   return { url: wallInfo.url, w, h, x: wx - px, y: wy - py, tile };
 }
 // 通知後面真正的畫面：通知後面常常是瀏覽器之類的視窗，不是桌布，拿桌布來模糊顏色會對不上。
-// 所以通知跳出來之前，先截一小塊通知後面的螢幕（縮小一半就夠，反正要模糊）
-let behindShot = null, popupCapturing = null;
+// 所以通知跳出來之前，先截一小塊通知後面的螢幕（反正要模糊，縮成 1/4 就夠）
+const popupLeft = (b) => Math.round(b.x + (b.width - NOTCH_W) / 2);
+let behindShot = null, popupCapturing = null, shotSeq = 0;
 async function captureBehind() {
-  const d = screen.getPrimaryDisplay(), b = d.bounds, M = 40;
-  const px = Math.round(b.x + (b.width - NOTCH_W) / 2);
-  const k = 0.5;
+  const d = screen.getPrimaryDisplay(), b = d.bounds, M = 40, k = 0.25;
   const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: Math.round(b.width * k), height: Math.round(b.height * k) } });
   const src = sources.find((s) => String(s.display_id) === String(d.id)) || sources[0];
   const img = src?.thumbnail;
   if (!img || img.isEmpty()) return null;
   const sz = img.getSize(), kx = sz.width / b.width, ky = sz.height / b.height;
-  const rx = px - b.x - M, rw = NOTCH_W + 2 * M, rh = NOTCH_H + M;
+  const rx = popupLeft(b) - b.x - M, rw = NOTCH_W + 2 * M, rh = NOTCH_H + M;
   const crop = img.crop({ x: Math.max(0, Math.round(rx * kx)), y: 0, width: Math.round(rw * kx), height: Math.round(rh * ky) });
-  return { url: crop.toDataURL(), w: rw, h: rh, x: -M, y: 0 };
+  return { id: ++shotSeq, url: crop.toDataURL(), w: rw, h: rh, x: -M, y: 0 };
 }
+// 截圖最多等 0.5 秒，太慢（或失敗）就用桌布，通知不會因為截不到而出不來
+const captureOrNothing = () => Promise.race([
+  captureBehind().catch((err) => { log("popup capture failed", String(err)); return null; }),
+  new Promise((r) => setTimeout(() => r(null), 500)),
+]);
 const popupPayload = (d) => {
   const theme = popupTheme();
   return { ...d, theme, glass: theme === "glass" ? behindShot || popupGlass() : null };
 };
+// 把目前的通知送給畫面（通知視窗準備好、截圖也好了才送；兩邊誰後完成誰送）
+function sendPopup() {
+  if (!popupDevice || !popupReady || popupCapturing || !popup || popup.isDestroyed()) return;
+  placePopup();
+  popup.setAlwaysOnTop(true, "screen-saver"); // 全螢幕程式之後也要在最上面
+  popup.webContents.send("popup:device", popupPayload(popupDevice));
+}
 function showPopup(device) {
   log("popup", device?.name, { exists: !!(popup && !popup.isDestroyed()), ready: popupReady });
+  // 上一個通知還開著：後面那塊會截到通知自己，沿用上一張截圖
+  const stillOpen = !!popupDevice && !!behindShot;
   popupDevice = device;
   clearTimeout(popupTimer);
   clearTimeout(popupKill);
-  const win = ensurePopup();
-  const send = () => {
-    if (!popupReady || popupDevice?.id !== device.id || win.isDestroyed()) return;
-    placePopup();
-    win.setAlwaysOnTop(true, "screen-saver"); // 全螢幕程式之後也要在最上面
-    win.webContents.send("popup:device", popupPayload(popupDevice));
-  };
-  if (popupTheme() === "glass") {
+  ensurePopup();
+  if (popupTheme() === "glass" && !stillOpen) {
     behindShot = null;
-    const cap = popupCapturing = captureBehind().then((g) => { behindShot = g; }, (err) => log("popup capture failed", String(err)))
-      .finally(() => { if (popupCapturing === cap) popupCapturing = null; send(); });
-  } else send();
+    const cap = popupCapturing = captureOrNothing().then((g) => {
+      if (popupCapturing !== cap) return;
+      behindShot = g;
+      popupCapturing = null;
+      sendPopup();
+    });
+  } else sendPopup();
   popupTimer = setTimeout(hidePopup, 15000); // 保險：畫面自己收不起來時
 }
 
