@@ -29,7 +29,7 @@ function render(device) {
 let glassKey = "";
 function setGlass(g) {
   const el = $("glass");
-  const key = g ? JSON.stringify({ ...g, url: (g.url || "").length }) : "";
+  const key = g ? JSON.stringify({ ...g, url: (g.url || "").length + (g.url || "").slice(-48) }) : "";
   if (key === glassKey) return;
   glassKey = key;
   el.style.cssText = "";
