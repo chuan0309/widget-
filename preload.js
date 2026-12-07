@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld("api", {
   popupMouse: (inside) => ipcRenderer.send("popup:mouse", inside),
   calGet: () => ipcRenderer.invoke("cal:get"),
   calWritable: () => ipcRenderer.invoke("cal:writable"),
+  calOpenLink: (url) => ipcRenderer.send("cal:open-link", url),
   calAdd: (ev) => ipcRenderer.invoke("cal:add", ev),
   calRelogin: () => ipcRenderer.invoke("cal:relogin"),
   placeSearch: (q) => ipcRenderer.invoke("place:search", q),

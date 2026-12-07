@@ -204,6 +204,19 @@ function createGoogle({ settings, save, config }) {
     return NaN;
   };
 
+  // Google 行程說明可能是 HTML（<a>、<br>…），轉成純文字；連結留網址
+  function plainText(html) {
+    if (!html) return "";
+    const dec = (t) => t.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+    return dec(String(html)
+      .replace(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href, text) => {
+        const t = text.replace(/<[^>]+>/g, "").trim(), h = dec(href).replace(/^https:\/\/www\.google\.com\/url\?q=([^&]+).*$/, (_x, q) => { try { return decodeURIComponent(q); } catch { return q; } });
+        return !t || dec(t) === h ? h : `${t} ${h}`;
+      })
+      .replace(/<br\s*\/?>|<\/(p|div|li|h\d)>/gi, "\n").replace(/<li[^>]*>/gi, "・").replace(/<[^>]+>/g, ""))
+      .replace(/\n{3,}/g, "\n\n").trim();
+  }
+
   async function fetchEvents(from, to) {
     if (!isLoggedIn()) return { events: [], sources: [] };
     const cals = (await listCalendars()).filter((c) => c.on);
@@ -223,6 +236,12 @@ function createGoogle({ settings, save, config }) {
             allDay: !!e.start?.date,
             location: e.location || "",
             color: c.color,
+            // 點開行程看細節用：說明（可能有連結）、視訊會議、在 Google 日曆打開
+            id: `${c.id}|${e.id}|${e.start?.dateTime || e.start?.date || ""}`,
+            notes: plainText(e.description).slice(0, 4000),
+            meet: e.hangoutLink || e.conferenceData?.entryPoints?.find((p) => p.entryPointType === "video")?.uri || "",
+            link: e.htmlLink || "",
+            calName: c.name,
           })).filter((e) => !Number.isNaN(e.start)),
         };
       } catch (err) {

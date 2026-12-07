@@ -7,8 +7,23 @@
 // window.api 由 preload 提供（不能再用 const api 宣告一次，會整個檔案出錯）
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const SIZES = { s: [170, 170], m: [356, 170], l: [356, 356] };
-const CELL = 186;   // 170 + 16 間距
-const MARGIN = 24;  // 離螢幕邊緣
+const CELL = 186;   // 170 + 16 間距（最小）
+const MARGIN = 24;  // 離螢幕邊緣（上下左右都一樣）
+// 格子：跟 iPhone 主畫面一樣把整個螢幕排滿，上下左右都剛好離邊 24px。
+// 做法是把小組件「中間的間距」稍微撐開（16px 起跳），中、大尺寸跟著多佔一個間距
+const grid = { ox: MARGIN, oy: MARGIN, px: CELL, py: CELL };
+function computeGrid() {
+  const fit = (len) => {
+    const n = Math.max(1, Math.floor((len - 2 * MARGIN + 16) / CELL));
+    const gap = n > 1 ? Math.min(40, (len - 2 * MARGIN - 170 * n) / (n - 1)) : 16;
+    const used = 170 * n + gap * (n - 1);
+    return { o: Math.round((len - used) / 2), p: 170 + gap };
+  };
+  const x = fit(hostRect.width), y = fit(hostRect.height);
+  Object.assign(grid, { ox: x.o, oy: y.o, px: x.p, py: y.p });
+  SIZES.m[0] = SIZES.l[0] = Math.round(170 + x.p);
+  SIZES.l[1] = Math.round(170 + y.p);
+}
 const BLEED = 48;   // 模糊的桌布多留的邊（不然邊緣會變淡）
 
 // 只有內容真的變了才換（不重播動畫、不閃）
@@ -224,6 +239,14 @@ function updateInk(inst, x = inst.x, y = inst.y) {
 
 api.onHostInit?.((d) => {
   hostRect = d.host;
+  computeGrid();
+  // 換了螢幕：已經在桌面上的小組件跟著新的格子改大小、重新對齊
+  for (const inst of instances.values()) {
+    const [w, h] = SIZES[inst.size];
+    if (inst.el.style.width === `${w}px` && inst.el.style.height === `${h}px`) continue;
+    inst.el.style.width = `${w}px`; inst.el.style.height = `${h}px`;
+    for (const [kind, pane] of inst.panes) { pane.__html = null; try { WIDGETS[kind].render(pane, inst); } catch (err) { console.error(kind, err); } }
+  }
   wall = d.wall;
   wallRect = computeWallRect(d.area, d.scale);
   if (wall?.url !== loadWallLum.url || wall?.mode === "color") { loadWallLum.url = wall?.url; loadWallLum(); }
@@ -233,6 +256,7 @@ api.onHostInit?.((d) => {
   if (d.pinInterval) store.pinInterval = d.pinInterval;
   if (Array.isArray(d.worldClocks)) { store.worldClocks = d.worldClocks; refresh("clock"); }
   for (const inst of instances.values()) layoutBackdrop(inst);
+  if (instances.size) untangle();
 });
 
 /* ───────── 小組件實例 ───────── */
@@ -324,13 +348,9 @@ function untangle() {
   if (!hostRect.width) return;
   const placed = [];
   for (const inst of instances.values()) {
-    const [w, h] = SIZES[inst.size];
-    const hit = placed.some((o) => {
-      const [ow, oh] = SIZES[o.size];
-      return inst.x < o.x + ow && o.x < inst.x + w && inst.y < o.y + oh && o.y < inst.y + h;
-    });
-    if (hit) {
-      const spot = snapToGrid(inst, placed);
+    // 不在格子上（舊版位置、換了螢幕）或跟別的疊在一起，就放到最近的空格
+    const spot = snapToGrid(inst, placed);
+    if (spot.x !== inst.x || spot.y !== inst.y) {
       inst.x = spot.x; inst.y = spot.y;
       placeInstance(inst);
       api.hostMove(inst.key, spot.x, spot.y);
@@ -397,20 +417,18 @@ document.addEventListener("pointerup", (e) => {
   setInteractive(!!document.elementFromPoint(e.clientX, e.clientY)?.closest(".card"));
 });
 
-// 格子：右上角對齊（跟預設排列一樣），每格 186px
-function gridOrigin() {
-  return {
-    x: (((hostRect.width - MARGIN - SIZES.s[0]) % CELL) + CELL) % CELL,
-    y: MARGIN,
-  };
-}
 function snapToGrid(inst, others = [...instances.values()]) {
   const [w, h] = SIZES[inst.size];
-  const o = gridOrigin();
-  const maxCol = Math.floor((hostRect.width - w - o.x) / CELL);
-  const maxRow = Math.floor((hostRect.height - h - o.y) / CELL);
-  const col0 = Math.round((inst.x - o.x) / CELL), row0 = Math.round((inst.y - o.y) / CELL);
-  const rect = (c, r) => ({ x: o.x + c * CELL, y: o.y + r * CELL, w, h });
+  const { ox, oy, px, py } = grid;
+  const maxCol = Math.max(0, Math.floor((hostRect.width - w - ox + 2) / px));
+  const maxRow = Math.max(0, Math.floor((hostRect.height - h - oy + 2) / py));
+  // 靠近螢幕邊緣的就貼齊邊緣（舊版的格子是從右邊算的，左邊會差一截）
+  let col0 = Math.round((inst.x - ox) / px), row0 = Math.round((inst.y - oy) / py);
+  if (inst.x - ox < px * 0.6) col0 = 0;
+  else if (hostRect.width - ox - (inst.x + w) < px * 0.6) col0 = maxCol;
+  if (inst.y - oy < py * 0.6) row0 = 0;
+  else if (hostRect.height - oy - (inst.y + h) < py * 0.6) row0 = maxRow;
+  const rect = (c, r) => ({ x: Math.round(ox + c * px), y: Math.round(oy + r * py), w, h });
   const overlaps = (a) => others.some((other) => {
     if (other === inst) return false;
     const [ow, oh] = SIZES[other.size];
@@ -1552,7 +1570,7 @@ function evTime(ev) {
   const s = new Date(ev.start), e = new Date(ev.end);
   return sameDay(s, e) ? `${hhmm(s)}–${hhmm(e)}` : hhmm(s);
 }
-const evHTML = (ev) => `<div class="cal-ev" style="--c:${esc(ev.color)}"><b>${esc(ev.title)}</b><small>${evTime(ev)}</small></div>`;
+const evHTML = (ev) => `<div class="cal-ev" data-ev="${esc(ev.id || "")}" style="--c:${esc(ev.color)}"><b>${esc(ev.title)}</b><small>${evTime(ev)}</small></div>`;
 const upcoming = (events, now) => events.filter((e) => (e.allDay ? e.end - 1 : e.end) >= (e.allDay ? dayStart(now).getTime() : now.getTime()));
 function groupedList(events, max, now) {
   let html = "", last = "", lastDay = null;
@@ -1571,10 +1589,16 @@ function groupedList(events, max, now) {
 }
 
 WIDGETS.calendar = {
-  // 點空白的地方（或月曆上的某一天）：跳出新增行程的面板；點行程本身不動作
+  // 點空白的地方（或月曆上的某一天）：跳出新增行程的面板；點行程：看行程細節（地點、說明、連結）
   tap(pane, inst, target) {
     if (target.closest("[data-setup]")) return api.mgrOpen("calendar");
-    if (target.closest(".cal-ev, .cal-more")) return;
+    const evEl = target.closest(".cal-ev");
+    if (evEl) {
+      const ev = store.cal?.events?.find((e) => e.id && e.id === evEl.dataset.ev);
+      if (ev) openEvPanel(ev, pane.closest(".card"));
+      return;
+    }
+    if (target.closest(".cal-more")) return;
     const day = target.closest("[data-day]")?.dataset.day;
     openCalPanel(day ? new Date(Number(day)) : new Date(), pane.closest(".card"));
   },
@@ -1640,6 +1664,69 @@ function closeCalPanel() {
   setTimeout(() => p.el.remove(), 200);
   setInteractive(false);
 }
+// 彈出視窗放在小組件旁邊：左邊放得下就放左邊，不然放右邊；上下盡量對齊小組件、不超出螢幕
+function placeCalPop(el, card) {
+  const r = card.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, gap = 12, M = 8;
+  const x = r.left - w - gap >= M ? r.left - w - gap : Math.min(innerWidth - w - M, r.right + gap);
+  const y = Math.max(M, Math.min(innerHeight - h - M, r.top));
+  el.style.left = x + "px";
+  el.style.top = y + "px";
+  fitPopGlass(el, x, y);
+}
+
+/* ───────── 日曆：點行程看細節（像 iPhone 的行程詳細資料） ───────── */
+// 文字裡的網址變成可以點的連結（其他照原樣、換行保留）
+function linkify(text) {
+  const re = /\bhttps?:\/\/[^\s<>"'）)】」]+/g;
+  let out = "", i = 0;
+  for (const m of String(text).matchAll(re)) {
+    const url = m[0].replace(/[.,;:!?。，、]+$/, "");
+    out += esc(text.slice(i, m.index)) + `<a class="ev-link" data-url="${esc(url)}">${esc(url.replace(/^https?:\/\//, "").slice(0, 60))}${url.length > 68 ? "…" : ""}</a>`;
+    i = m.index + url.length;
+  }
+  return (out + esc(text.slice(i))).replace(/\n/g, "<br>");
+}
+function openEvPanel(ev, card) {
+  closeCalPanel();
+  closeHomePanel?.();
+  const el = document.createElement("div");
+  el.className = "hm-pop-box cal-pop ev-pop" + (lightUI() ? " light" : "");
+  document.body.append(el);
+  calPanel = { el };
+  setInteractive(true);
+  const s = new Date(ev.start), e = new Date(ev.end);
+  const dLabel = (d) => `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${WEEK[d.getDay()]}`;
+  const tLabel = (d) => `${d.getHours() < 12 ? "上午" : "下午"}${(d.getHours() % 12) || 12}:${pad(d.getMinutes())}`;
+  let when;
+  if (ev.allDay) {
+    const last = new Date(ev.end - 1);
+    when = sameDay(s, last) ? `${dLabel(s)}<br>整天` : `${dLabel(s)} 到<br>${dLabel(last)}`;
+  } else {
+    when = sameDay(s, e) ? `${dLabel(s)}<br>${tLabel(s)} – ${tLabel(e)}` : `${dLabel(s)} ${tLabel(s)} 到<br>${dLabel(e)} ${tLabel(e)}`;
+  }
+  const mapUrl = ev.location ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.location)}` : "";
+  el.innerHTML = `
+    <div class="cs-top"><button class="cs-round" data-x title="關閉（Esc）">✕</button><b>行程詳細資料</b><span class="cs-round ghost"></span></div>
+    <div class="cs-body">
+      <div class="ev-head" style="--c:${esc(ev.color)}"><i></i><div><h3>${esc(ev.title)}</h3>
+        ${ev.location ? `<a class="ev-loc" data-url="${esc(mapUrl)}">${esc(ev.location)}</a>` : ""}
+        <p class="ev-when">${when}</p></div></div>
+      ${ev.meet ? `<button class="cp-btn primary ev-meet" data-url="${esc(ev.meet)}">加入視訊會議</button>` : ""}
+      ${ev.calName ? `<div class="cs-grp"><div class="cs-row">行事曆<span class="cs-v ev-cal"><i style="background:${esc(ev.color)}"></i>${esc(ev.calName)}</span></div></div>` : ""}
+      ${ev.notes ? `<div class="cs-grp ev-notes"><small>備註</small><p>${linkify(ev.notes)}</p></div>` : ""}
+      ${ev.link ? `<button class="cp-btn ev-open" data-url="${esc(ev.link)}">在 Google 日曆打開</button>` : ""}
+    </div>`;
+  el.querySelector("[data-x]").addEventListener("click", closeCalPanel);
+  el.addEventListener("click", (x) => {
+    const u = x.target.closest("[data-url]")?.dataset.url;
+    if (!u) return;
+    x.preventDefault();
+    api.calOpenLink?.(u);
+  });
+  placeCalPop(el, card);
+  requestAnimationFrame(() => el.classList.add("show"));
+}
+
 async function openCalPanel(day, card) {
   closeCalPanel();
   closeHomePanel?.();
@@ -1649,14 +1736,7 @@ async function openCalPanel(day, card) {
   calPanel = { el };
   setInteractive(true);
   api.hostFocus?.(); // 要打字：讓小組件視窗拿到鍵盤
-  // 放在小組件旁邊：左邊放得下就放左邊，不然放右邊；上下盡量對齊小組件、不超出螢幕
-  const place = () => {
-    const r = card.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, gap = 12, M = 8;
-    const x = r.left - w - gap >= M ? r.left - w - gap : Math.min(innerWidth - w - M, r.right + gap);
-    el.style.left = x + "px";
-    el.style.top = Math.max(M, Math.min(innerHeight - h - M, r.top)) + "px";
-    fitPopGlass(el, x, Math.max(M, Math.min(innerHeight - h - M, r.top)));
-  };
+  const place = () => placeCalPop(el, card);
   // 只有說明文字的畫面（還沒登入、要重新登入…）
   const note = (body) => {
     el.innerHTML = `<div class="cs-top"><button class="cs-round" data-x title="關閉（Esc）">✕</button><b>新增行程</b><span class="cs-round ghost"></span></div>${body}`;
