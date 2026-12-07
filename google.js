@@ -208,7 +208,7 @@ function createGoogle({ settings, save, config }) {
   function plainText(html) {
     if (!html) return "";
     const dec = (t) => t.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
-    return dec(String(html)
+    return dec(String(html).slice(0, 8000) // 只留 4000 字，先切短再轉，不用整篇跑一遍
       .replace(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href, text) => {
         const t = text.replace(/<[^>]+>/g, "").trim(), h = dec(href).replace(/^https:\/\/www\.google\.com\/url\?q=([^&]+).*$/, (_x, q) => { try { return decodeURIComponent(q); } catch { return q; } });
         return !t || dec(t) === h ? h : `${t} ${h}`;
