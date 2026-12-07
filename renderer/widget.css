@@ -531,6 +531,9 @@ body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on, .card.glass
 .hm-pop-box.light { background: rgba(255, 255, 255, 0.55); color: #000; text-shadow: none; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.5), inset 1.5px 1.5px 0.5px -0.5px #fff; }
 .pop-glass { position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; pointer-events: none; }
 .pop-glass .backdrop { position: absolute; inset: -48px; background-repeat: no-repeat; filter: blur(24px) saturate(1.7); }
+/* 模糊桌布會蓋住視窗本身的底色，所以深色／白色那層要疊在模糊桌布上面 */
+.pop-glass::after { content: ""; position: absolute; inset: 0; background: rgba(24, 26, 34, 0.42); }
+.hm-pop-box.light > .pop-glass::after { background: rgba(255, 255, 255, 0.62); }
 .hm-pop-box { isolation: isolate; }
 .hm-pop-x { position: absolute; top: 12px; right: 12px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(127, 127, 127, 0.28); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
 .hm-pop-title { display: flex; flex-direction: column; align-items: center; gap: 2px; }
@@ -683,3 +686,19 @@ body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on, .card.glass
 .cal-pop .cp-suggest::before { display: none; }
 /* 上下箭頭（重複、行事曆、提示、冷氣模式）：粗細一樣、上下對稱 */
 svg.updown { width: 8px; height: 12px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ───────── 日曆：行程詳細資料（點行程跳出來） ───────── */
+.ev-pop .cs-body { gap: 10px; }
+.ev-head { display: flex; gap: 10px; padding: 2px 4px 4px; }
+.ev-head > i { width: 4px; border-radius: 2px; background: var(--c, var(--blue)); flex-shrink: 0; }
+.ev-head h3 { margin: 0 0 4px; font-size: 20px; font-weight: 700; line-height: 1.25; word-break: break-word; }
+.ev-loc { display: block; font-size: 14px; color: var(--blue); cursor: pointer; margin-bottom: 6px; word-break: break-word; }
+.ev-when { margin: 0; font-size: 14px; line-height: 1.45; color: var(--cs-dim); }
+.ev-cal i { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.ev-notes { padding: 10px 14px 12px; }
+.ev-notes small { display: block; font-size: 12px; font-weight: 600; color: var(--cs-dim); margin-bottom: 4px; }
+.ev-notes p { margin: 0; font-size: 14px; line-height: 1.5; word-break: break-word; user-select: text; }
+.ev-link { color: var(--blue); cursor: pointer; word-break: break-all; }
+.ev-link:hover, .ev-loc:hover { text-decoration: underline; }
+.ev-meet, .ev-open { align-self: stretch; margin-top: 0; }
+.ev-notes > *::before { display: none; }

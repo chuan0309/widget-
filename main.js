@@ -950,6 +950,10 @@ ipcMain.on("mgr:show-widgets", showAllWidgets);
 ipcMain.on("mgr:open-url", (_e, url) => {
   if (/^https:\/\/(calendar\.google\.com|opendata\.cwa\.gov\.tw|developer\.spotify\.com)\//.test(String(url))) shell.openExternal(url);
 });
+// 行程裡的連結、地址、視訊會議：只開 http(s) 網址，交給預設瀏覽器
+ipcMain.on("cal:open-link", (_e, url) => {
+  try { const u = new URL(String(url)); if (u.protocol === "https:" || u.protocol === "http:") shell.openExternal(u.href); } catch {}
+});
 ipcMain.on("mgr:open", (_e, section) => openManager(typeof section === "string" ? section : undefined));
 ipcMain.on("mgr:test-popup", () => showPopup({ id: "demo", name: "Aero Buds Pro", connected: true, battery: 85 }));
 ipcMain.on("mgr:open-folder", () => shell.openPath(app.getPath("userData")));
