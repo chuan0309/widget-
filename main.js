@@ -62,8 +62,8 @@ const ROTATE_SECS = [60, 120, 300, 600, 900, 1800, 3600];
 const DEFAULTS = {
   glass: "ios", // 大圓角＋模糊桌布（像 iPhone）
   tint: 30, // 玻璃的透明程度：0 = 最透明，100 = 顏色最深（像 iOS 的「透明 ↔ 不同色調」）
-  widgets: { clock: true, weather: true, battery: true, audio: true, calendar: true, pinterest: true, aqi: false, home: false, music: false },
-  sizes: { clock: "s", weather: "s", battery: "m", audio: "s", calendar: "m", pinterest: "l", aqi: "s", home: "m", music: "m" }, // s 小、m 中、l 大
+  widgets: { clock: true, weather: true, battery: true, calendar: true, pinterest: true, aqi: false, home: false, music: false },
+  sizes: { clock: "s", weather: "s", battery: "m", calendar: "m", pinterest: "l", aqi: "s", home: "m", music: "m" }, // s 小、m 中、l 大
   positions: {},
   city: { name: "台北市", lat: 25.033, lon: 121.565 },
   weatherAuto: true, // 天氣自動定位
@@ -72,7 +72,6 @@ const DEFAULTS = {
   bluetooth: { notifyConnect: true, notifyLow: true, lowThreshold: 20, muted: {} },
   calendar: {}, // calendar.google：Google 登入資料（google.js，加密存）
   batteryWidget: { hidden: {}, order: [] }, // 電量小組件：哪些裝置不要顯示、排列順序
-  audio: { auto: false, priority: [] }, // 音訊輸出：自動切換、優先順序（用裝置名稱）
   weatherSource: "openmeteo", // 天氣資料：openmeteo（免註冊）／cwa（中央氣象署，要授權碼）
   cwa: { key: "" },
   phonePush: { on: false, token: "" }, // iPhone 捷徑：充電器接上／拔掉時直接通知電腦
@@ -94,14 +93,14 @@ function loadSettings() {
     if (saved.glass === "transparent") saved.glass = "ios"; // 舊版設定
     return {
       ...DEFAULTS, ...saved,
-      widgets: { ...DEFAULTS.widgets, ...saved.widgets },
+      widgets: { ...DEFAULTS.widgets, ...saved.widgets, audio: undefined }, // 音訊輸出拿掉了
       sizes: { ...DEFAULTS.sizes, ...saved.sizes },
       calendar: { ...DEFAULTS.calendar, ...saved.calendar, sources: undefined }, // 舊版的 iCal 網址不再使用
       batteryWidget: { ...DEFAULTS.batteryWidget, ...saved.batteryWidget },
-      audio: { ...DEFAULTS.audio, ...saved.audio },
-      // 拿掉已經不存在的小組件（例如舊版的手機連結）
+      audio: undefined, // 音訊輸出拿掉了
+      // 拿掉已經不存在的小組件（例如舊版的手機連結、音訊輸出）
       stacks: (Array.isArray(saved.stacks) ? saved.stacks : [])
-        .map((st) => ({ ...st, items: (st.items || []).filter((k) => ["battery", "clock", "weather", "aqi", "audio", "calendar", "pinterest", "home", "music"].includes(k)) }))
+        .map((st) => ({ ...st, items: (st.items || []).filter((k) => ["battery", "clock", "weather", "aqi", "calendar", "pinterest", "home", "music"].includes(k)) }))
         .filter((st) => st.items.length > 0),
       pinterest: { ...DEFAULTS.pinterest, ...saved.pinterest },
       bluetooth: { ...DEFAULTS.bluetooth, ...saved.bluetooth, muted: { ...saved.bluetooth?.muted } },
@@ -125,14 +124,14 @@ function saveSettings() {
 /* ───────── 小組件：全部放在「一個」透明視窗裡 ───────── */
 // 以前一個小組件一個視窗（每個都是一份瀏覽器，很吃記憶體）。現在整個主螢幕只有一個
 // 透明、點得穿的視窗，所有小組件都畫在裡面：記憶體少很多，拖動也只是畫面裡的移動，很順。
-const KINDS = ["battery", "clock", "weather", "aqi", "audio", "calendar", "pinterest", "home", "music"]; // 也是預設排列的順序
+const KINDS = ["battery", "clock", "weather", "aqi", "calendar", "pinterest", "home", "music"]; // 也是預設排列的順序
 const SIZES = {
   s: { width: 170, height: 170, cols: 1, rows: 1 },
   m: { width: 356, height: 170, cols: 2, rows: 1 },
   l: { width: 356, height: 356, cols: 2, rows: 2 },
 };
 const CELL = 186; // 170 + 16 間距
-const WIDGET_NAMES = { clock: "時鐘", weather: "天氣", battery: "電量", audio: "音訊輸出", calendar: "Google 日曆", pinterest: "Pinterest", aqi: "空氣品質", home: "家庭", music: "音樂" };
+const WIDGET_NAMES = { clock: "時鐘", weather: "天氣", battery: "電量", calendar: "Google 日曆", pinterest: "Pinterest", aqi: "空氣品質", home: "家庭", music: "音樂" };
 
 // 小組件的 key：一般小組件就是種類名稱（"clock"），疊放是 "stack:<id>"
 const stackOf = (key) => String(key).startsWith("stack:") ? (settings.stacks || []).find((st) => `stack:${st.id}` === key) : null;
@@ -549,8 +548,8 @@ function schedulePopupKill() {
 
 ipcMain.on("popup:mouse", (_e, inside) => popup?.setIgnoreMouseEvents(!inside, { forward: true }));
 
-/* ───────── 背景小幫手（一個 PowerShell 負責藍牙、音訊、固定到桌面）───────── */
-// helper.ps1 會回報「bt <json>」「audio <json>」，也接受「pin <hwnd>」「audio-set <id>」
+/* ───────── 背景小幫手（一個 PowerShell 負責藍牙、正在播放、固定到桌面）───────── */
+// helper.ps1 會回報「bt <json>」「pods <json>」「media <json>」…，也接受「pin <hwnd>」…
 let helper = null;
 let devices = [];
 let firstSnapshot = true;
@@ -587,7 +586,6 @@ function startHelper() {
       if (!reported.has(kind)) { reported.add(kind); log("helper first", kind, Array.isArray(data) ? data.length : "?"); }
       helperAlive = Date.now();
       if (kind === "bt" && Array.isArray(data)) handleDevices(data);
-      else if (kind === "audio" && Array.isArray(data)) handleAudio(data);
       else if (kind === "pods" && data && typeof data === "object") handlePods(data);
       else if (kind === "media" && data && typeof data === "object") handleMedia(data);
       else if (kind === "mart" && data && typeof data === "object") handleMediaArt(data);
@@ -608,38 +606,6 @@ function helperSend(line) {
   if (helper && helper.stdin.writable) helper.stdin.write(line + "\n");
   else if (pendingHelper.length < 20) pendingHelper.push(line);
 }
-
-/* ───────── 音訊輸出：顯示目前用哪個、自動切換 ───────── */
-let audioOutputs = [];
-let audioNames = ""; // 上一次「有哪些裝置」，用來判斷有沒有裝置接上或拔掉
-
-function setAudioOutput(id) {
-  if (!audioOutputs.some((o) => o.id === id)) return false;
-  helperSend(`audio-set ${id}`);
-  return true;
-}
-
-function handleAudio(list) {
-  audioOutputs = list.map((o) => ({ id: String(o.id), name: String(o.name), default: !!o.default }));
-  // 第一次看到的裝置，加到優先順序的最後面
-  const a = settings.audio;
-  let changed = false;
-  for (const o of audioOutputs) if (!a.priority.includes(o.name)) { a.priority.push(o.name); changed = true; }
-  if (changed) saveSettings();
-  broadcast("audio", audioOutputs);
-
-  // 只有「有裝置接上或拔掉」時才自動切換；自己手動切的不會被改回去
-  const names = audioOutputs.map((o) => o.name).sort().join("\n");
-  const devicesChanged = names !== audioNames;
-  const firstTime = audioNames === "";
-  audioNames = names;
-  if (!a.auto || !devicesChanged || firstTime) return;
-  const best = a.priority.map((n) => audioOutputs.find((o) => o.name === n)).find(Boolean);
-  if (best && !best.default) setAudioOutput(best.id);
-}
-
-ipcMain.handle("audio:get", () => ({ outputs: audioOutputs, auto: settings.audio.auto, priority: settings.audio.priority }));
-ipcMain.handle("audio:set", (_e, id) => setAudioOutput(String(id)));
 
 /* ───────── 正在播放（Spotify 或任何會出現在 Windows 音量面板的播放器） ───────── */
 // helper.ps1 讀 Windows 的媒體工作階段：歌名、歌手、封面、播放狀態、進度，不用登入 Spotify
@@ -924,15 +890,6 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
       rotateSec: ROTATE_SECS.includes(Number(st.rotateSec)) ? Number(st.rotateSec) : 60,
     })).filter((st) => st.items.length > 0);
     syncStacks();
-  }
-  if (patch.audio) {
-    if ("auto" in patch.audio) settings.audio.auto = !!patch.audio.auto;
-    if (Array.isArray(patch.audio.priority)) settings.audio.priority = patch.audio.priority.map(String).slice(0, 100);
-    if (settings.audio.auto) audioNames = ""; // 剛打開自動切換：下一次回報時照優先順序切一次
-    if (settings.audio.auto && audioOutputs.length) {
-      const best = settings.audio.priority.map((n) => audioOutputs.find((o) => o.name === n)).find(Boolean);
-      if (best && !best.default) setAudioOutput(best.id);
-    }
   }
   if (patch.batteryWidget) {
     const b = patch.batteryWidget;

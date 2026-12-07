@@ -83,7 +83,7 @@ const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 /* ───────── 共用資料（從主程式來） ───────── */
 const store = {
   devices: [], batteryPrefs: { hidden: {}, order: [] }, pc: null,
-  audio: [], cal: null, pins: null, city: null, weather: null, weatherError: false,
+  cal: null, pins: null, city: null, weather: null, weatherError: false,
 };
 const instances = new Map(); // key → 實例
 let paused = false;
@@ -879,53 +879,6 @@ WIDGETS.battery = {
     }
     const dots = pages > 1 ? `<div class="dots">${Array.from({ length: pages }, (_, i) => `<i class="${i === inst.battPage ? "on" : ""}"></i>`).join("")}</div>` : "";
     setHTML(pane, `<div class="batt b-${kind}" style="--rows:${per}">${body}</div>${dots}`);
-  },
-};
-
-/* ───────── 音訊輸出 ───────── */
-const GENERIC = /^(喇叭|揚聲器|耳機|耳麥|頭戴式耳機|speakers?|headphones?|headset( earphone)?|earphones?|digital audio|數位音訊|realtek.*)$/i;
-function splitName(name) {
-  const m = String(name).match(/^(.*?)\s*\((.+)\)$/);
-  if (!m) return { title: name, sub: "" };
-  return GENERIC.test(m[1].trim()) ? { title: m[2], sub: m[1] } : { title: m[1], sub: m[2] };
-}
-function outputIcon(name) {
-  const t = deviceType(name);
-  if (t !== "other" && t !== "phone") return t;
-  if (/monitor|display|hdmi|displayport|samsung|lg |dell|benq|asus|顯示器|螢幕/i.test(name)) return "pc";
-  return "speaker";
-}
-
-WIDGETS.audio = {
-  mount(pane) {
-    pane.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-out]");
-      if (b) api.audioSet(b.dataset.out);
-    });
-  },
-  render(pane, inst) {
-    const outs = store.audio;
-    if (outs.length === 0) {
-      setHTML(pane, `<div class="setup-msg"><span class="au-ico" style="width:46px;height:46px">${icon("speaker")}</span><small>沒有找到音訊輸出裝置</small></div>`);
-      return;
-    }
-    const cur = outs.find((o) => o.default) || outs[0];
-    if (inst.size === "s") {
-      const n = splitName(cur.name);
-      const next = outs[(outs.indexOf(cur) + 1) % outs.length];
-      setHTML(pane, `<div class="au"><button class="au-now" data-out="${esc(next.id)}" title="點一下換到下一個輸出">
-        <span class="au-ico">${icon(outputIcon(cur.name))}</span>
-        <b>${esc(n.title)}</b><small>${outs.length > 1 ? "點一下切換" : esc(n.sub || "目前的輸出")}</small></button></div>`);
-      return;
-    }
-    const list = [cur, ...outs.filter((o) => o !== cur)].slice(0, inst.size === "l" ? 7 : 3);
-    setHTML(pane, `<div class="au"><div class="au-head">${icon("speaker")}音訊輸出</div>` + list.map((o) => {
-      const n = splitName(o.name);
-      return `<button class="au-row ${o === cur ? "on" : ""}" data-out="${esc(o.id)}">
-        <span class="au-ico">${icon(outputIcon(o.name))}</span>
-        <span class="au-text"><b>${esc(n.title)}</b>${n.sub ? `<small>${esc(n.sub)}</small>` : ""}</span>
-        ${o === cur ? `<span class="au-check">${icon("check_circle")}</span>` : ""}</button>`;
-    }).join("") + `</div>`);
   },
 };
 
@@ -2111,7 +2064,6 @@ api.onPinsChanged?.(loadPins);
   store.devices = st.devices || [];
   store.city = st.city;
   store.batteryPrefs = st.batteryPrefs || store.batteryPrefs;
-  store.audio = (await api.audioGet()).outputs || [];
   store.cal = await api.calGet();
   refresh(...Object.keys(WIDGETS));
   loadPins();
@@ -2119,7 +2071,6 @@ api.onPinsChanged?.(loadPins);
 })();
 api.onDevices((list) => { store.devices = list; refresh("battery"); });
 api.onBatteryPrefs?.((p) => { store.batteryPrefs = p; refresh("battery"); });
-api.onAudio?.((list) => { store.audio = list; refresh("audio"); });
 api.onMedia?.((m) => { store.media = m; refresh("music"); });
 api.onSpotifyFav?.((d) => { store.spot = d; refresh("music"); });
 api.onCalUpdate?.((d) => { store.cal = d; refresh("calendar"); });

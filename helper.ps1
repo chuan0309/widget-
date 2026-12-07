@@ -3,11 +3,9 @@
 #
 # Prints lines "<kind> <json>" whenever something changes:
 #   bt     Bluetooth devices: [{id, name, connected, battery, cod, le}]   (every 8 s)
-#   audio  playback devices: [{id, name, default}]                        (every 2 s)
 # Reads commands from stdin:
 #   pin <hwnd>         keep a window on the desktop layer
-#   audio-set <id>     make a playback device the default
-# It only reads system state, except for the two commands above.
+# It only reads system state, except for the pin command above.
 
 $ErrorActionPreference = 'SilentlyContinue'
 # Background helper: never compete with the widgets' animations for the CPU
@@ -131,121 +129,6 @@ public static class DualSense {
 
 $dsCache = @{ at = [datetime]::MinValue; level = -1 }
 $DS_EVERY_SECONDS = 60
-
-# ===== Audio outputs =====
-Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-
-namespace GlassWidgets {
-  [StructLayout(LayoutKind.Sequential)]
-  public struct PropertyKey { public Guid fmtid; public int pid; }
-
-  [StructLayout(LayoutKind.Explicit, Size = 24)]
-  public struct PropVariant {
-    [FieldOffset(0)] public short vt;
-    [FieldOffset(8)] public IntPtr pointerValue;
-  }
-
-  [Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  interface IPropertyStore {
-    int GetCount(out int count);
-    int GetAt(int index, out PropertyKey key);
-    int GetValue(ref PropertyKey key, out PropVariant value);
-    int SetValue(ref PropertyKey key, ref PropVariant value);
-    int Commit();
-  }
-
-  [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  interface IMMDevice {
-    int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
-    int OpenPropertyStore(int access, out IPropertyStore store);
-    int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
-    int GetState(out int state);
-  }
-
-  [Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  interface IMMDeviceCollection {
-    int GetCount(out int count);
-    int Item(int index, out IMMDevice device);
-  }
-
-  [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  interface IMMDeviceEnumerator {
-    int EnumAudioEndpoints(int dataFlow, int stateMask, out IMMDeviceCollection devices);
-    int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint);
-    int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);
-    int RegisterEndpointNotificationCallback(IntPtr client);
-    int UnregisterEndpointNotificationCallback(IntPtr client);
-  }
-
-  [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
-  class MMDeviceEnumerator { }
-
-  [Guid("f8679f50-850a-41cf-9c72-430f290290c8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  interface IPolicyConfig {
-    int GetMixFormat([MarshalAs(UnmanagedType.LPWStr)] string device, IntPtr format);
-    int GetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string device, bool isDefault, IntPtr format);
-    int ResetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string device);
-    int SetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string device, IntPtr endpointFormat, IntPtr mixFormat);
-    int GetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string device, bool isDefault, IntPtr defaultPeriod, IntPtr minimumPeriod);
-    int SetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string device, IntPtr period);
-    int GetShareMode([MarshalAs(UnmanagedType.LPWStr)] string device, IntPtr mode);
-    int SetShareMode([MarshalAs(UnmanagedType.LPWStr)] string device, IntPtr mode);
-    int GetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string device, bool fxStore, IntPtr key, IntPtr value);
-    int SetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string device, bool fxStore, IntPtr key, IntPtr value);
-    int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string device, int role);
-    int SetEndpointVisibility([MarshalAs(UnmanagedType.LPWStr)] string device, bool visible);
-  }
-
-  [ComImport, Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9")]
-  class PolicyConfigClient { }
-
-  public class Output { public string Id; public string Name; public bool IsDefault; }
-
-  public static class Audio {
-    [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropVariant pv);
-
-    const int eRender = 0, DEVICE_STATE_ACTIVE = 1, STGM_READ = 0, VT_LPWSTR = 31;
-
-    static string FriendlyName(IMMDevice dev) {
-      IPropertyStore store;
-      if (dev.OpenPropertyStore(STGM_READ, out store) != 0 || store == null) return null;
-      var key = new PropertyKey { fmtid = new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), pid = 14 };
-      PropVariant pv;
-      if (store.GetValue(ref key, out pv) != 0) return null;
-      string name = pv.vt == VT_LPWSTR ? Marshal.PtrToStringUni(pv.pointerValue) : null;
-      PropVariantClear(ref pv);
-      return name;
-    }
-
-    public static List<Output> List() {
-      var list = new List<Output>();
-      var en = (IMMDeviceEnumerator)new MMDeviceEnumerator();
-      string defId = null;
-      IMMDevice def;
-      if (en.GetDefaultAudioEndpoint(eRender, 0, out def) == 0 && def != null) def.GetId(out defId);
-      IMMDeviceCollection col;
-      if (en.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, out col) != 0) return list;
-      int n; col.GetCount(out n);
-      for (int i = 0; i < n; i++) {
-        IMMDevice dev; col.Item(i, out dev);
-        string id; dev.GetId(out id);
-        list.Add(new Output { Id = id, Name = FriendlyName(dev) ?? id, IsDefault = id == defId });
-      }
-      return list;
-    }
-
-    public static bool SetDefault(string id) {
-      var policy = (IPolicyConfig)new PolicyConfigClient();
-      bool ok = true;
-      for (int role = 0; role < 3; role++) ok &= policy.SetDefaultEndpoint(id, role) == 0;
-      return ok;
-    }
-  }
-}
-'@
 
 # ===== Bluetooth =====
 $KEY_CONNECTED = '{83DA6326-97A6-4088-9453-A1923F573B29} 15'
@@ -416,13 +299,6 @@ function Get-BtJson {
   return $json
 }
 
-function Get-AudioJson {
-  $list = @([GlassWidgets.Audio]::List() | ForEach-Object { [ordered]@{ id = $_.Id; name = $_.Name; default = $_.IsDefault } })
-  $json = ConvertTo-Json -InputObject $list -Compress -Depth 3
-  if (-not $json) { $json = '[]' }
-  return $json
-}
-
 # ===== Stdin reader =====
 # [Console]::In.ReadLineAsync() blocks in Windows PowerShell 5.1, so read stdin on a
 # background thread and let the main loop pick up finished lines without waiting.
@@ -454,8 +330,8 @@ public static class StdinPump {
 [StdinPump]::Start()
 
 # ===== Main loop =====
-$last = @{ bt = ''; audio = ''; pods = '' }
-$due = @{ bt = [datetime]::MinValue; audio = [datetime]::MinValue }
+$last = @{ bt = ''; pods = '' }
+$due = @{ bt = [datetime]::MinValue }
 function Emit([string]$kind, [string]$json) {
   if ($json -and $json -ne $last[$kind]) {
     [Console]::Out.WriteLine("$kind $json")
@@ -675,14 +551,10 @@ while ($true) {
       $mediaWanted = ($Matches[1] -eq 'on'); $mediaKey = ''; $mediaDue = [datetime]::MinValue
     } elseif ($line -match '^media (toggle|play|pause|next|prev)$') {
       Invoke-Media $Matches[1]
-    } elseif ($line -match '^audio-set (.+)$') {
-      try { $null = [GlassWidgets.Audio]::SetDefault($Matches[1].Trim()) } catch {}
-      $due.audio = [datetime]::MinValue   # report the new default right away
     }
   }
 
   $now = Get-Date
-  if ($now -ge $due.audio) { try { Emit 'audio' (Get-AudioJson) } catch {}; $due.audio = $now.AddSeconds(2) }
   if ($now -ge $due.bt) {
     # A failure used to be swallowed silently and the widget kept showing an old list; report it
     try { Emit 'bt' (Get-BtJson) } catch { [Console]::Error.WriteLine("bt failed: " + $_.Exception.Message) }

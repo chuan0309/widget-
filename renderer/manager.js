@@ -36,7 +36,6 @@ function go(section) {
   if (section === "pinterest") loadPinterest();
   if (section === "calendar") loadGoogle();
   if (section === "spotify") loadSpotify();
-  if (section === "audio") loadAudio();
   if (section === "home") loadHue();
 }
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
@@ -48,7 +47,6 @@ const WIDGET_INFO = [
   { kind: "weather", name: "天氣", icon: "partly_cloudy" },
   { kind: "aqi", name: "空氣品質", icon: "foggy" },
   { kind: "battery", name: "電量", icon: "buds" },
-  { kind: "audio", name: "音訊輸出", icon: "speaker" },
   { kind: "calendar", name: "Google 日曆", icon: "calendar" },
   { kind: "pinterest", name: "Pinterest", icon: "pin" },
   { kind: "home", name: "家庭（Hue）", icon: "home" },
@@ -400,77 +398,6 @@ $("pnUrlSave").addEventListener("click", async () => {
   window.api.mgrPinsChanged();
   toast("已套用");
   loadPinterest();
-});
-
-/* ───────── 音訊輸出 ───────── */
-let audio = { outputs: [], auto: false, priority: [] };
-// Windows 的名稱像「耳機 (INZONE Buds)」：外面是種類時，括號裡才是裝置名稱
-const AU_GENERIC = /^(喇叭|揚聲器|耳機|耳麥|頭戴式耳機|speakers?|headphones?|headset( earphone)?|earphones?|digital audio|數位音訊|realtek.*)$/i;
-const auSplit = (name) => {
-  const m = String(name).match(/^(.*?)\s*\((.+)\)$/);
-  if (!m) return { title: name, sub: "" };
-  return AU_GENERIC.test(m[1].trim()) ? { title: m[2], sub: m[1] } : { title: m[1], sub: m[2] };
-};
-function auIcon(name) {
-  const t = deviceType(name);
-  if (t !== "other" && t !== "phone") return t;
-  if (/monitor|display|hdmi|samsung|lg |dell|benq|asus|顯示器|螢幕/i.test(name)) return "pc";
-  return "speaker";
-}
-async function loadAudio() {
-  audio = await window.api.audioGet();
-  renderAudio();
-}
-function renderAudio() {
-  $("auAuto").checked = !!audio.auto;
-  if (audio.outputs.length === 0) {
-    $("auNow").innerHTML = `<div class="row"><span class="row-text"><b>沒有找到音訊輸出裝置</b><small>程式剛開的話等幾秒</small></span></div>`;
-  } else {
-    $("auNow").replaceChildren(...audio.outputs.map((o) => {
-      const n = auSplit(o.name);
-      const row = document.createElement("div");
-      row.className = "row clickable" + (o.default ? " on" : "");
-      row.innerHTML = `<span class="row-icon ${o.default ? "blue" : ""}">${icon(auIcon(o.name))}</span>
-        <span class="row-text"><b>${escapeHTML(n.title)}</b><small>${escapeHTML(n.sub)}</small></span>
-        ${o.default ? `<span class="check">${icon("check_circle")}</span>` : ""}`;
-      row.addEventListener("click", async () => {
-        if (await window.api.audioSet(o.id)) toast(`聲音改從「${n.title}」出來`);
-      });
-      return row;
-    }));
-  }
-  const names = audio.priority.length ? audio.priority : audio.outputs.map((o) => o.name);
-  const move = (i, dir) => {
-    const next = [...names];
-    [next[i], next[i + dir]] = [next[i + dir], next[i]];
-    audio.priority = next;
-    renderAudio();
-    window.api.mgrSet({ audio: { priority: next } });
-  };
-  $("auPriority").replaceChildren(...names.map((name, i) => {
-    const n = auSplit(name);
-    const here = audio.outputs.some((o) => o.name === name);
-    const row = document.createElement("div");
-    row.className = "row";
-    row.innerHTML = `<span class="num" style="width:26px;text-align:center;font-weight:700;color:var(--ink-soft)">${i + 1}</span>
-      <span class="row-icon">${icon(auIcon(name))}</span>
-      <span class="row-text"><b>${escapeHTML(n.title)}</b><small>${here ? "現在接著" : "現在沒接"}${n.sub ? "・" + escapeHTML(n.sub) : ""}</small></span>
-      <span class="move"><button ${i === 0 ? "disabled" : ""}>↑</button><button ${i === names.length - 1 ? "disabled" : ""}>↓</button></span>`;
-    const [up, down] = row.querySelectorAll(".move button");
-    up.addEventListener("click", () => move(i, -1));
-    down.addEventListener("click", () => move(i, 1));
-    return row;
-  }));
-}
-$("auAuto").addEventListener("change", async (e) => {
-  await window.api.mgrSet({ audio: { auto: e.target.checked } });
-  audio.auto = e.target.checked;
-  toast(e.target.checked ? "會自動切換" : "不會自動切換");
-});
-window.api.onAudio?.((list) => {
-  audio.outputs = list;
-  for (const o of list) if (!audio.priority.includes(o.name)) audio.priority.push(o.name);
-  if (document.querySelector('section[data-section="audio"].on')) renderAudio();
 });
 
 /* ───────── Google 日曆：登入帳號 ───────── */
