@@ -299,9 +299,6 @@ function Get-BtJson {
   return $json
 }
 
-  return $json
-}
-
 # ===== Stdin reader =====
 # [Console]::In.ReadLineAsync() blocks in Windows PowerShell 5.1, so read stdin on a
 # background thread and let the main loop pick up finished lines without waiting.

@@ -48,10 +48,10 @@ jobs:
             Add-Type -TypeDefinition $m.Groups[1].Value
             Write-Host "compiled C# block"
           }
-          # 跑 8 秒，至少要回報一次裝置清單（雲端電腦可能沒有音效卡，所以藍牙或音訊其中一個就好）
+          # 跑 8 秒，至少要回報一次藍牙裝置清單或心跳（雲端電腦沒有藍牙，清單可能是空的）
           $out = cmd /c "powershell -NoProfile -Command Start-Sleep 8 | powershell -NoProfile -ExecutionPolicy Bypass -File helper.ps1 2>&1"
           Write-Host ($out -join "`n")
-          if (-not ($out | Where-Object { $_ -match '^(audio|bt) ' })) { throw 'helper.ps1 did not report anything' }
+          if (-not ($out | Where-Object { $_ -match '^(bt|hb) ' })) { throw 'helper.ps1 did not report anything' }
 
       - name: Set version
         id: version
