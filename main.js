@@ -620,18 +620,17 @@ function helperSend(line) {
   else if (pendingHelper.length < 20) pendingHelper.push(line);
 }
 
-/* ───────── 正在播放（Spotify 或任何會出現在 Windows 音量面板的播放器） ───────── */
+/* ───────── 正在播放（只看 Spotify：電腦上的 Spotify App，或登入的 Spotify 帳號） ───────── */
 // helper.ps1 讀 Windows 的媒體工作階段：歌名、歌手、封面、播放狀態、進度，不用登入 Spotify
 let media = null;      // { key, app, title, artist, album, playing, pos, dur, upd, canPrev, canNext }
 let mediaArt = null;   // { key, art }：封面（data: 網址），換歌才會更新
 let spNow = null;      // 有登入 Spotify：帳號現在在播的（電腦、手機、喇叭都算），封面和歌名是 Spotify 給的
 const isSpotifyApp = (m) => /spotify/i.test(m?.app || "");
-// 電腦上的播放器（Windows 告訴我們的）和 Spotify 帳號的，挑一個顯示：
+// 只顯示 Spotify（YouTube、瀏覽器之類的別的播放器不管）。電腦上的 Spotify 和 Spotify 帳號的，挑一個顯示：
 //   電腦上的 Spotify 跟帳號是同一首 → 用電腦的（進度、按鈕最即時），封面用 Spotify 的
-//   電腦上有別的東西在播（YouTube 之類）→ 用電腦的
 //   電腦上沒在播、帳號在別的裝置播 → 顯示那台裝置在播的（按鈕走 Spotify 帳號）
 const mediaState = () => {
-  const loc = media && !media.none && media.title
+  const loc = media && !media.none && media.title && isSpotifyApp(media)
     ? { ...media, art: mediaArt && mediaArt.key === media.key ? mediaArt.art : null } : null;
   const sp = spNow;
   if (loc && sp && isSpotifyApp(loc) && same(norm(loc.title), norm(sp.title))) return { ...loc, art: sp.art || loc.art, uri: sp.uri };
@@ -644,8 +643,8 @@ function handleMedia(d) {
   media = d;
   broadcast("media", mediaState());
   if (changed && isSpotifyApp(d)) spPoll(800); // 電腦上的 Spotify 換歌了 → 馬上問帳號拿封面
-  // 封面都沒有（Windows 沒給、也不是 Spotify 帳號在播）→ 2.5 秒後改用歌名＋歌手去 Apple 的公開音樂搜尋找
-  if (changed && d.key && d.title) {
+  // 沒登入 Spotify、Windows 也沒給封面 → 2.5 秒後改用歌名＋歌手去 Apple 的公開音樂搜尋找
+  if (changed && d.key && d.title && isSpotifyApp(d)) {
     clearTimeout(artLookupTimer);
     artLookupTimer = setTimeout(() => { if (media?.key === d.key && mediaArt?.key !== d.key && !mediaState().art) lookupArt(d); }, 2500);
   }
