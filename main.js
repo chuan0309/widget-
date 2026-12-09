@@ -355,6 +355,8 @@ function pinToDesktop(win) {
 /* ───────── 省電：螢幕鎖定、睡眠時小組件停止更新 ───────── */
 function setPaused(paused) {
   sendToKind(null, "widget:paused", paused);
+  widgetsPaused = paused;
+  if (!paused) spPoll(1000);
 }
 
 /* ───────── 圓角毛玻璃：把模糊的桌布貼在小組件後面 ───────── */
@@ -622,19 +624,49 @@ function helperSend(line) {
 // helper.ps1 讀 Windows 的媒體工作階段：歌名、歌手、封面、播放狀態、進度，不用登入 Spotify
 let media = null;      // { key, app, title, artist, album, playing, pos, dur, upd, canPrev, canNext }
 let mediaArt = null;   // { key, art }：封面（data: 網址），換歌才會更新
+let spNow = null;      // 有登入 Spotify：帳號現在在播的（電腦、手機、喇叭都算），封面和歌名是 Spotify 給的
+const isSpotifyApp = (m) => /spotify/i.test(m?.app || "");
+// 電腦上的播放器（Windows 告訴我們的）和 Spotify 帳號的，挑一個顯示：
+//   電腦上的 Spotify 跟帳號是同一首 → 用電腦的（進度、按鈕最即時），封面用 Spotify 的
+//   電腦上有別的東西在播（YouTube 之類）→ 用電腦的
+//   電腦上沒在播、帳號在別的裝置播 → 顯示那台裝置在播的（按鈕走 Spotify 帳號）
 const mediaState = () => {
-  if (!media || media.none || !media.title) return { none: true };
-  return { ...media, art: mediaArt && mediaArt.key === media.key ? mediaArt.art : null };
+  const loc = media && !media.none && media.title
+    ? { ...media, art: mediaArt && mediaArt.key === media.key ? mediaArt.art : null } : null;
+  const sp = spNow;
+  if (loc && sp && isSpotifyApp(loc) && same(norm(loc.title), norm(sp.title))) return { ...loc, art: sp.art || loc.art, uri: sp.uri };
+  if (loc && (loc.playing || !sp?.playing)) return loc;
+  if (sp) return { ...sp, key: `sp:${sp.id}`, app: "spotify", remote: true, canPrev: true, canNext: true };
+  return { none: true };
 };
 function handleMedia(d) {
   const changed = !media || media.key !== d.key;
   media = d;
   broadcast("media", mediaState());
-  // Windows 沒給封面（或給得很慢）→ 2.5 秒後改用歌名＋歌手去 Apple 的公開音樂搜尋找
+  if (changed && isSpotifyApp(d)) spPoll(800); // 電腦上的 Spotify 換歌了 → 馬上問帳號拿封面
+  // 封面都沒有（Windows 沒給、也不是 Spotify 帳號在播）→ 2.5 秒後改用歌名＋歌手去 Apple 的公開音樂搜尋找
   if (changed && d.key && d.title) {
     clearTimeout(artLookupTimer);
-    artLookupTimer = setTimeout(() => { if (media?.key === d.key && mediaArt?.key !== d.key) lookupArt(d); }, 2500);
+    artLookupTimer = setTimeout(() => { if (media?.key === d.key && mediaArt?.key !== d.key && !mediaState().art) lookupArt(d); }, 2500);
   }
+}
+
+// 每幾秒問一次 Spotify（它不會主動通知）：在播放 4 秒、沒在播 15 秒；小組件沒顯示或螢幕鎖定就停
+let spTimer = null, musicShown = false, widgetsPaused = false;
+function spPoll(delay) { clearTimeout(spTimer); spTimer = setTimeout(spTick, delay); }
+async function spTick() {
+  if (widgetsPaused || !musicShown || !spotify.isLoggedIn()) {
+    if (spNow) { spNow = null; broadcast("media", mediaState()); }
+    return; // 重新顯示、解鎖、登入時會再開始
+  }
+  const before = spNow;
+  spNow = await spotify.nowPlaying().catch(() => null);
+  // 換歌、播放／暫停、或進度跳了（拖進度條）才通知小組件
+  const drift = (m) => m.pos + (m.playing ? (Date.now() - m.upd) / 1000 : 0);
+  if (!before !== !spNow || (spNow && (spNow.id !== before.id || spNow.playing !== before.playing || Math.abs(drift(before) - spNow.pos) > 3))) {
+    broadcast("media", mediaState());
+  }
+  spPoll(spNow?.playing ? 4000 : 15000);
 }
 function handleMediaArt(d) {
   if (!d.art) return;
@@ -693,8 +725,14 @@ async function lookupArt(m) {
   } catch (e) { log("media art lookup failed", String(e)); }
 }
 ipcMain.handle("media:get", () => mediaState());
-ipcMain.handle("media:cmd", (_e, cmd) => {
-  if (["toggle", "play", "pause", "next", "prev"].includes(cmd)) helperSend(`media ${cmd}`);
+ipcMain.handle("media:cmd", async (_e, cmd) => {
+  if (!["toggle", "play", "pause", "next", "prev"].includes(cmd)) return;
+  const st = mediaState();
+  if (!st.remote) return helperSend(`media ${cmd}`);
+  // 在別的裝置播：用 Spotify 帳號控制，按完馬上再問一次狀態
+  const r = await spotify.control(cmd === "toggle" ? (st.playing ? "pause" : "play") : cmd);
+  spPoll(r.ok ? 700 : 0);
+  return r;
 });
 ipcMain.handle("media:open", () => shell.openExternal("spotify:").catch(() => shell.openExternal("https://open.spotify.com/")));
 // 點常聽清單的某一格：在 Spotify 裡打開那首歌／歌手／播放清單（只接受 spotify: 開頭的網址）
@@ -862,6 +900,8 @@ function syncPods() {
   const music = shownKind("music");
   if (!music) media = null;
   helperSend(`media ${music ? "on" : "off"}`);
+  if (music && !musicShown) spPoll(500);
+  musicShown = music;
 }
 
 function managerState() {
@@ -1227,10 +1267,10 @@ ipcMain.handle("spotify:status", () => spotify.status());
 ipcMain.handle("spotify:clientId", (_e, id) => { spotify.setClientId(id); return spotify.status(); });
 ipcMain.handle("spotify:login", async () => {
   const r = await spotify.login();
-  if (r.ok) pushSpotifyFav(true);
+  if (r.ok) { pushSpotifyFav(true); spPoll(300); }
   return r;
 });
-ipcMain.handle("spotify:logout", () => { spotify.logout(); pushSpotifyFav(); return spotify.status(); });
+ipcMain.handle("spotify:logout", () => { spotify.logout(); pushSpotifyFav(); spPoll(0); return spotify.status(); });
 ipcMain.handle("spotify:fav", (_e, force) => spotify.favorites(!!force));
 const calendar = createCalendar({
   google,
