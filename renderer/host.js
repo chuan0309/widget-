@@ -2054,6 +2054,9 @@ async function loadPins() {
   if (![...instances.values()].some((i) => i.panes.has("pinterest"))) return;
   store.pins = await api.getPins();
   refresh("pinterest");
+  // 抓不到（例如還沒連上網路）：2 分鐘後再試，不用等 30 分鐘
+  clearTimeout(loadPins.retry);
+  if (store.pins?.error && !store.pins?.pins?.length && !store.pins.loginExpired) loadPins.retry = setTimeout(loadPins, 2 * 60 * 1000);
 }
 setInterval(loadPins, 30 * 60 * 1000);
 api.onPinsChanged?.(loadPins);
@@ -2084,6 +2087,16 @@ navigator.getBattery?.().then((b) => {
   read();
   b.addEventListener("levelchange", read);
   b.addEventListener("chargingchange", read);
+});
+// 網路恢復時（例如剛開機還沒連上 Wi-Fi，小組件抓不到東西）：全部重新抓一次，不用手動重新整理
+let lastOnline = 0;
+window.addEventListener("online", () => {
+  if (Date.now() - lastOnline < 10000) return; // Wi-Fi 跳來跳去時不要一直重抓
+  lastOnline = Date.now();
+  setTimeout(() => {
+    loadWeather(true); loadAqi(true); loadPins(); loadMedia(); loadSpotFav();
+    api.calRefresh?.().then((d) => { if (d) { store.cal = d; refresh("calendar"); } }).catch(() => {});
+  }, 3000); // 剛連上時 DNS 常常還沒好，等一下再抓
 });
 // 新加了天氣或 Pinterest 小組件時，馬上去抓資料
 api.onHostLayout?.(() => setTimeout(() => { loadWeather(); loadAqi(); if (!store.pins) loadPins(); if (!store.media) loadMedia(); if (!store.spot) loadSpotFav(); }, 50));

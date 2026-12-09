@@ -387,6 +387,17 @@ function removeStack(key) {
   syncPods();
 }
 
+// 手動重新整理：重新抓日曆，再把小組件視窗整個重新載入（天氣、Pinterest、音樂…都會重新抓一次）。
+// 給「剛開機還沒連上網路，小組件一直空白」這種情況用
+function reloadWidgets() {
+  log("reload widgets (tray)");
+  calendar.refresh().catch(() => {});
+  if (!hostWin || hostWin.isDestroyed()) return createHost();
+  hostWin.webContents.reloadIgnoringCache();
+  hostWin.showInactive();
+  pinToDesktop(hostWin);
+}
+
 function showAllWidgets() {
   if (!hostWin || hostWin.isDestroyed()) return createHost();
   hostWin.showInactive();
@@ -992,6 +1003,7 @@ function buildTrayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "開啟 Glass Widgets", click: () => openManager() },
     { label: "把小組件叫回來", click: showAllWidgets },
+    { label: "重新整理小組件", click: reloadWidgets },
     { label: "顯示測試通知", click: () => showPopup({ id: "demo", name: "Aero Buds Pro", connected: true, battery: 85 }) },
     { type: "separator" },
     { label: "離開", click: () => app.quit() },
