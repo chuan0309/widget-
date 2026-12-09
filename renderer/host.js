@@ -988,7 +988,7 @@ WIDGETS.music = {
       ? `<button class="mu-play ${cls}" data-mu="toggle" title="${m.playing ? "暫停" : "播放"}">${m.playing ? MU_ICON.pause : MU_ICON.play}</button>`
       : `<button class="mu-play ${cls}" data-mu="uri" data-uri="${esc(m.uri)}" title="在 Spotify 播放">${MU_ICON.play}</button>`;
     const art = !m ? "" : m.art ? `<img class="mu-art" src="${m.art}" alt="" data-mu="open">` : `<span class="mu-art mu-noart" data-mu="open">${icon("music")}</span>`;
-    const text = !m ? `<div class="mu-text"><b>最近常聽</b></div>` : `<div class="mu-text"><b>${esc(m.title)}</b><small>${esc(m.artist || m.album || "")}</small></div>`;
+    const text = !m ? `<div class="mu-text"><b>最近常聽</b></div>` : `<div class="mu-text"><b>${esc(m.title)}</b><small>${esc(m.artist || m.album || "")}</small>${m.remote && m.device && inst.size !== "s" ? `<small class="mu-dev">在「${esc(m.device)}」播放</small>` : ""}</div>`;
     const tiles = (n) => `<div class="mu-grid">${favs.slice(0, n).map((x) =>
       `<button class="mu-tile ${x.type}" data-mu="uri" data-uri="${esc(x.uri)}" title="${esc(x.name)}${x.sub ? "－" + esc(x.sub) : ""}"><img src="${x.img}" alt=""></button>`).join("")}</div>`;
     let html;

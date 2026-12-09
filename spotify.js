@@ -16,8 +16,10 @@ const TOKEN_URL = "https://accounts.spotify.com/api/token";
 const API = "https://api.spotify.com/v1";
 const PORT = 47834;
 const REDIRECT = `http://127.0.0.1:${PORT}/callback`;
-// 只要「讀」：最常聽的歌和歌手、最近播放紀錄、自己的播放清單
-const SCOPES = "user-top-read user-read-recently-played playlist-read-private";
+// 讀：最常聽的歌和歌手、最近播放紀錄、自己的播放清單、現在正在播什麼（手機、喇叭上播的也算）
+// 改：只有「播放／暫停／上一首／下一首」（在手機上播時，小組件的按鈕才按得動；這個 Spotify 要 Premium）
+const NOW_SCOPE = "user-read-playback-state";
+const SCOPES = `user-top-read user-read-recently-played playlist-read-private ${NOW_SCOPE} user-modify-playback-state`;
 const LOGIN_TIMEOUT = 5 * 60 * 1000;
 const FAV_TTL = 30 * 60 * 1000; // 常聽清單 30 分鐘更新一次就夠了
 
@@ -53,6 +55,7 @@ function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
     s.accessToken = seal(data.access_token);
     s.expiresAt = Date.now() + (data.expires_in || 3600) * 1000;
     if (data.refresh_token) s.refreshToken = seal(data.refresh_token); // Spotify 有時會換一組新的
+    if (typeof data.scope === "string") s.scope = data.scope; // 記下拿到哪些權限（舊的登入沒有「正在播放」）
     save();
   }
 
@@ -65,10 +68,10 @@ function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
     return unseal(S().accessToken);
   }
 
-  async function get(path, retried = false) {
-    const res = await net.fetch(API + path, { headers: { Authorization: `Bearer ${await accessToken()}` } });
-    if (res.status === 401 && !retried) { S().expiresAt = 0; return get(path, true); }
-    const data = await res.json().catch(() => ({}));
+  async function get(path, retried = false, method = "GET") {
+    const res = await net.fetch(API + path, { method, headers: { Authorization: `Bearer ${await accessToken()}` } });
+    if (res.status === 401 && !retried) { S().expiresAt = 0; return get(path, true, method); }
+    const data = await res.json().catch(() => ({})); // 204（沒在播放、按鈕成功）沒有內容
     if (!res.ok) {
       const err = new Error(data.error?.message || `Spotify 回應錯誤（${res.status}）`);
       err.status = res.status;
@@ -146,6 +149,8 @@ function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
   }
 
   const isLoggedIn = () => !!unseal(S().refreshToken);
+  // 舊的登入沒有讀「正在播放」的權限 → 要重新登入一次（還不知道的話先當作有，試了被拒絕再說）
+  const needsRelogin = () => isLoggedIn() && typeof S().scope === "string" && !S().scope.split(" ").includes(NOW_SCOPE);
 
   /* ───── 最近常聽 ───── */
   // 封面挑 300px 左右那張（Spotify 通常給 640、300、64 三種）
@@ -241,9 +246,47 @@ function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
     return loading;
   }
 
+  /* ───── 正在播放：用帳號問 Spotify，不管在電腦、手機還是喇叭上播都知道 ───── */
+  // 回傳 null = 沒在播／讀不到；封面、歌名都是 Spotify 自己的，不用猜
+  let nowWait = 0;
+  async function nowPlaying() {
+    if (!isLoggedIn() || needsRelogin() || Date.now() < nowWait) return null;
+    try {
+      const d = await get("/me/player?additional_types=episode");
+      const it = d?.item;
+      if (!it) return null;
+      const ep = it.type === "episode";
+      return {
+        id: it.id || it.uri, uri: it.uri, title: it.name,
+        artist: ep ? it.show?.name || "" : (it.artists || []).map((a) => a.name).join("、"),
+        album: ep ? "" : it.album?.name || "",
+        art: await toData(pickImage(ep ? it.images || it.show?.images : it.album?.images)),
+        playing: !!d.is_playing, pos: (d.progress_ms || 0) / 1000, dur: (it.duration_ms || 0) / 1000, upd: Date.now(),
+        device: d.device?.name || "",
+      };
+    } catch (e) {
+      if (e.loginExpired) return null;
+      log("spotify now", e.status || "", e.message);
+      // 權限不夠（舊的登入）→ 記下來，設定頁會請你重新登入；問太快（429）→ 休息一分鐘
+      if ((e.status === 401 || e.status === 403) && typeof S().scope !== "string") { S().scope = ""; save(); }
+      nowWait = Date.now() + (e.status === 429 ? 60000 : 15000);
+      return null;
+    }
+  }
+  // 小組件上的按鈕（只在「別的裝置在播」時用；電腦上播的走 Windows）
+  async function control(cmd) {
+    const path = { play: ["/me/player/play", "PUT"], pause: ["/me/player/pause", "PUT"], next: ["/me/player/next", "POST"], prev: ["/me/player/previous", "POST"] }[cmd];
+    if (!path) return { error: "不支援" };
+    try { await get(path[0], false, path[1]); return { ok: true }; }
+    catch (e) {
+      log("spotify control", cmd, e.status || "", e.message);
+      return { error: e.status === 403 ? "用 Spotify 帳號控制播放需要 Premium" : e.message };
+    }
+  }
+
   return {
-    login, logout, isLoggedIn, favorites,
-    status: () => ({ loggedIn: isLoggedIn(), name: S().name || "", clientId: S().clientId || "", builtIn: !!builtInClientId, redirect: REDIRECT }),
+    login, logout, isLoggedIn, favorites, nowPlaying, control,
+    status: () => ({ loggedIn: isLoggedIn(), needsRelogin: needsRelogin(), name: S().name || "", clientId: S().clientId || "", builtIn: !!builtInClientId, redirect: REDIRECT }),
     setClientId: (id) => { S().clientId = String(id || "").trim(); save(); },
   };
 }

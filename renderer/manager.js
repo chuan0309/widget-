@@ -465,15 +465,21 @@ async function loadSpotify() {
   $("spRedirect").textContent = st.redirect;
   if (st.loggedIn) {
     $("spSetup").hidden = true;
+    // 舊版登入的沒有「讀取正在播放」的權限：請他重新登入一次（不用先登出）
+    const again = st.needsRelogin ? `<div class="row signin-big">
+        <span class="row-text"><b>重新登入一次，就能顯示正在播的歌</b>
+          <small id="spMsg">手機、喇叭上播的也看得到，封面也一定抓得到</small></span>
+        <button class="btn signin spotify" id="spLogin">${icon("login")}重新登入</button></div>` : "";
     box.innerHTML = `<div class="row">
         <span class="row-icon blue">${icon("check_circle")}</span>
         <span class="row-text"><b>已登入 Spotify</b><small>${escapeHTML(st.name || "")}</small></span>
-        <button class="btn small ghost" id="spLogout">${icon("logout")}登出</button></div>`;
+        <button class="btn small ghost" id="spLogout">${icon("logout")}登出</button></div>${again}`;
     $("spLogout").addEventListener("click", async () => {
       await window.api.spotifyLogout();
       toast("已登出 Spotify");
       loadSpotify();
     });
+    if (st.needsRelogin) bindSpLogin();
     return;
   }
   const ready = !!(st.clientId || st.builtIn);
@@ -481,8 +487,11 @@ async function loadSpotify() {
   if (document.activeElement !== $("spClientId")) $("spClientId").value = st.clientId || "";
   box.innerHTML = `<div class="row signin-big">
       <span class="row-text"><b>${ready ? "登入後就會顯示你常聽的" : "先照下面 3 個步驟建立 Spotify App"}</b>
-        <small id="spMsg">${ready ? "會打開瀏覽器，按「同意」就完成。只會讀取，不會改你的任何東西。" : "做完再回來按登入"}</small></span>
+        <small id="spMsg">${ready ? "會打開瀏覽器，按「同意」就完成。會讀取你在聽什麼，小組件的按鈕也能暫停、切歌，不會改你的歌單。" : "做完再回來按登入"}</small></span>
       <button class="btn signin spotify" id="spLogin" ${ready ? "" : "disabled"}>${icon("login")}使用 Spotify 帳號登入</button></div>`;
+  bindSpLogin();
+}
+function bindSpLogin() {
   $("spLogin").addEventListener("click", async () => {
     $("spLogin").disabled = true;
     $("spMsg").textContent = "請在瀏覽器登入並按「同意」，完成後會自動回到這裡…";
