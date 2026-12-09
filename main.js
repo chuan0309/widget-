@@ -647,6 +647,15 @@ function handleMediaArt(d) {
 let artLookupTimer = null;
 const artCache = new Map(); // key → data: 網址（null = 找過了沒有）
 const norm = (x) => String(x || "").toLowerCase().normalize("NFKC").replace(/\(.*?\)|\[.*?\]|- .*$|feat\..*$/g, "").replace(/[^\p{L}\p{N}]+/gu, "");
+// 歌名一樣，或「繁簡體不一樣」的一樣：播放器給「虛拟」，Apple 台灣區叫「虛擬」、美國區叫「虚拟」。
+// 長度一樣、而且至少一半的字位置相同就算同一首（中文歌名的繁簡差異通常只有幾個字）
+function same(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const x = [...a], y = [...b];
+  if (x.length !== y.length || x.length < 2 || !/\p{Script=Han}/u.test(a)) return false;
+  return x.filter((ch, i) => ch === y[i]).length * 2 >= x.length;
+}
 async function itunes(term, entity, country) {
   const u = `https://itunes.apple.com/search?media=music&entity=${entity}&limit=50&country=${country}&term=${encodeURIComponent(term)}`;
   const r = await fetch(u, { signal: AbortSignal.timeout(8000) });
@@ -658,11 +667,12 @@ async function lookupArt(m) {
   try {
     const artist = norm(m.artist), title = norm(m.title), album = norm(m.album);
     const artistOk = (r) => artist && (norm(r.artistName).includes(artist) || artist.includes(norm(r.artistName)));
-    const albumOk = (r) => album && artistOk(r) && norm(r.collectionName) === album;
+    const albumOk = (r) => album && artistOk(r) && same(norm(r.collectionName), album);
     // 先找台灣區（中文歌）再找美國區；同一首歌對不到就用同一張專輯的封面
     for (const c of ["TW", "US"]) {
       const songs = await itunes(`${m.artist} ${m.title}`, "song", c);
-      found = songs.find((r) => artistOk(r) && norm(r.trackName) === title) || songs.find(albumOk);
+      found = songs.find((r) => artistOk(r) && norm(r.trackName) === title) || songs.find(albumOk)
+        || songs.find((r) => artistOk(r) && same(norm(r.trackName), title));
       if (!found && album) found = (await itunes(`${m.artist} ${m.album}`, "song", c)).find(albumOk);
       if (found) break;
     }
