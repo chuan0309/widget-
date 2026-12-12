@@ -714,6 +714,10 @@ function renderPhone(info) {
   $("phStatus").textContent = st;
   $("phPlug").textContent = info.plugUrl;
   $("phUnplug").textContent = info.unplugUrl;
+  // 網址用名字（glass-widgets.local），連家裡哪個 Wi-Fi 都一樣；萬一名字找不到，才改用 IP
+  $("phBackup").textContent = info.ipBase
+    ? `網址開頭的 http://${info.name}:${info.port} 換成 ${info.ipBase}（不過電腦換 Wi-Fi 後 IP 可能會變）`
+    : "先把電腦連上 Wi-Fi";
 }
 const phRefresh = () => window.api.phoneInfo?.().then(renderPhone);
 phRefresh();
