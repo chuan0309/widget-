@@ -1064,12 +1064,21 @@ async function loadMedia() {
 
 /* ───────── 家庭（Philips Hue）：像 iPhone「家庭」小工具，一格一個房間或燈，點一下開關 ───────── */
 store.home = null;
-let homeAt = 0;
+let homeAt = 0, homeBusy = false, homeAgain = false;
 async function loadHome(force = false) {
   const needed = [...instances.values()].some((i) => i.panes.has("home"));
   if (!needed || paused || (!force && Date.now() - homeAt < 8000)) return;
+  // 一次只讀一個：冷氣這類設備要讀好幾秒，同時讀兩次的話，比較慢回來的「舊結果」會蓋掉新的
+  // （按了冷氣、手機改了，畫面卻跳回原本的樣子）。讀的中間又有變動，就等這次讀完再讀一次
+  if (homeBusy) { homeAgain = true; return; }
+  homeBusy = true;
   homeAt = Date.now();
-  try { store.home = await api.homeGet(); } catch { store.home = { error: "讀取失敗" }; }
+  try {
+    try { store.home = await api.homeGet(); } catch { store.home = { error: "讀取失敗" }; }
+  } finally {
+    homeBusy = false;
+    if (homeAgain) { homeAgain = false; setTimeout(() => loadHome(true), 0); }
+  }
   // 正在長按調亮度時不要重畫（手指下的方塊會不見）；控制面板開著時照樣更新，面板也一起同步
   if (!homeAdjusting || homePanel) refresh("home");
   const fresh = homePanel && store.home?.items?.find((x) => x.id === homePanel.id);

@@ -96,6 +96,8 @@ function createHue(settings, saveSettings, log = () => {}) {
   const sceneAuto = new Map(); // 場景 id → Hue App 裡有沒有開「自動播放」（套用時照這個）
   const sceneLights = new Map(); // 場景 id → 它那個房間的 grouped_light（再點一下＝關掉這個房間的燈）
   const sceneColors = new Map(); // 場景 id → { at, colors }（場景很少改，一小時讀一次）
+  const sceneRoom = new Map(); // 智慧場景 id → 房間 id
+  const smartMark = new Map(); // 房間 id → { id, at }：從小組件開的智慧場景（Hue 有時候過一陣子就說它「沒在用」）
   const H = () => (settings.hue ||= { ip: "", key: "", hidden: {}, order: [] });
   const base = () => `http://${H().ip}/api/${unseal(H().key)}`;
   const paired = () => !!(H().ip && unseal(H().key));
@@ -143,7 +145,7 @@ function createHue(settings, saveSettings, log = () => {}) {
   async function scenesV2() {
     const key = unseal(H().key);
     try {
-      const [sc, smart, rooms, zones] = await Promise.all(["scene", "smart_scene", "room", "zone"].map((t) => v2call(H().ip, key, t).catch((e) => (t === "scene" ? Promise.reject(e) : { data: [] }))));
+      const [sc, smart, rooms, zones, gls] = await Promise.all(["scene", "smart_scene", "room", "zone", "grouped_light"].map((t) => v2call(H().ip, key, t).catch((e) => (t === "scene" ? Promise.reject(e) : { data: [] }))));
       if (!Array.isArray(sc?.data)) return null;
       const names = new Map([...(rooms.data || []), ...(zones.data || [])].map((r) => [r.id, r.metadata?.name || ""]));
       const groupLight = new Map([...(rooms.data || []), ...(zones.data || [])].map((r) => [r.id, (r.services || []).find((x) => x.rtype === "grouped_light")?.rid]));
@@ -155,6 +157,28 @@ function createHue(settings, saveSettings, log = () => {}) {
       };
       const byId = new Map(sc.data.map((x) => [x.id, x]));
       const items = [];
+      // 場景「亮著」怎麼判斷：Hue 只要燈有一點點變動（動態場景換色、亮度微調、自然光換時段）就會說場景「沒在用」，
+      // 小組件那格就會突然暗掉。改成像 iPhone 家庭：那個房間的燈還開著，而且最後套用的是這個場景，就算亮著
+      const glOn = new Map((gls.data || []).map((g) => [g.id, !!g.on?.on]));
+      const roomOn = (g) => glOn.get(groupLight.get(g?.rid)) === true;
+      const recallAt = (x) => Date.parse(x.status?.last_recall || "") || 0;
+      const latest = new Map(); // 房間 → 最後套用的一般場景
+      for (const x of sc.data) {
+        const g = x.group?.rid, cur = latest.get(g);
+        if (g && recallAt(x) && (!cur || recallAt(x) > recallAt(cur))) latest.set(g, x);
+      }
+      const smartTargets = (z) => new Set((z.week_timeslots || []).flatMap((w) => (w.timeslots || []).map((t) => t.target?.rid)).filter(Boolean));
+      // 每個房間現在是哪個智慧場景在跑
+      const smartNow = new Map();
+      for (const z of smart.data || []) {
+        const g = z.group?.rid;
+        if (!roomOn(z.group)) continue;
+        const mark = smartMark.get(g);
+        const last = latest.get(g);
+        // 最後套用的是它某個時段的場景（智慧場景自己換時段時會套用），或是剛從小組件開、之後沒換別的
+        const ours = (last && smartTargets(z).has(last.id)) || (mark?.id === "z" + z.id && (!last || recallAt(last) <= mark.at + 3000));
+        if (z.state === "active" || ours) smartNow.set(g, z.id);
+      }
       // 智慧場景（自然光、大自然的色彩…）：照時間自動換；顏色拿它裡面各時段場景的顏色
       // 不屬於任何房間／區域的場景（Hue 內部用的、或房間刪掉後留下的）Hue App 不會顯示，這裡也不要
       const orphan = (g) => names.size > 0 && !names.has(g?.rid);
@@ -163,7 +187,8 @@ function createHue(settings, saveSettings, log = () => {}) {
         const targets = (z.week_timeslots || []).flatMap((w) => (w.timeslots || []).map((t) => t.target?.rid)).filter(Boolean);
         const cols = [...new Set(targets.flatMap((rid) => (byId.get(rid) ? colorsOf(byId.get(rid)) : [])))].slice(0, 3);
         sceneLights.set("z" + z.id, groupLight.get(z.group?.rid));
-        items.push({ id: "z" + z.id, kind: "scene", smart: true, name: z.metadata?.name || "智慧場景", room: names.get(z.group?.rid) || "Hue", on: z.state === "active", colors: cols });
+        sceneRoom.set("z" + z.id, z.group?.rid);
+        items.push({ id: "z" + z.id, kind: "scene", smart: true, name: z.metadata?.name || "智慧場景", room: names.get(z.group?.rid) || "Hue", on: smartNow.get(z.group?.rid) === z.id, colors: cols });
       }
       for (const x of sc.data) {
         if (orphan(x.group)) continue;
@@ -171,7 +196,10 @@ function createHue(settings, saveSettings, log = () => {}) {
         const canDynamic = (x.palette?.color?.length || 0) + (x.palette?.color_temperature?.length || 0) > 0;
         sceneAuto.set("v" + x.id, !!x.auto_dynamic);
         sceneLights.set("v" + x.id, groupLight.get(x.group?.rid));
-        items.push({ id: "v" + x.id, kind: "scene", name: x.metadata?.name || "場景", room: names.get(x.group?.rid) || "Hue", on: !!x.status?.active && x.status.active !== "inactive", dynamicNow: x.status?.active === "dynamic_palette", canDynamic, autoDynamic: !!x.auto_dynamic, colors: colorsOf(x) });
+        const g = x.group?.rid;
+        const on = (!!x.status?.active && x.status.active !== "inactive")
+          || (roomOn(x.group) && latest.get(g)?.id === x.id && !smartNow.has(g));
+        items.push({ id: "v" + x.id, kind: "scene", name: x.metadata?.name || "場景", room: names.get(g) || "Hue", on, dynamicNow: x.status?.active === "dynamic_palette", canDynamic, autoDynamic: !!x.auto_dynamic, colors: colorsOf(x) });
       }
       return items;
     } catch (e) {
@@ -251,6 +279,7 @@ function createHue(settings, saveSettings, log = () => {}) {
         // 正在用的場景再點一下：關掉這個場景所在房間的燈（智慧場景也先停下來）
         if (on === false) {
           if (vm[1] === "z") await v2call(H().ip, key, `smart_scene/${vm[2]}`, "PUT", { recall: { action: "deactivate" } }).catch(() => {});
+          for (const [g, m] of smartMark) if (m.id === id) smartMark.delete(g);
           const gl = sceneLights.get(id);
           if (!gl) return { error: "找不到這個場景的房間" };
           const r = await v2call(H().ip, key, `grouped_light/${gl}`, "PUT", { on: { on: false } });
@@ -259,6 +288,7 @@ function createHue(settings, saveSettings, log = () => {}) {
         if (vm[1] === "z") {
           const r = await v2call(H().ip, key, `smart_scene/${vm[2]}`, "PUT", { recall: { action: "activate" } });
           if (r?.errors?.length) log("hue smart scene error", r.errors[0].description);
+          else if (sceneRoom.get(id)) smartMark.set(sceneRoom.get(id), { id, at: Date.now() });
           return r?.errors?.length ? { error: r.errors[0].description } : { ok: true };
         }
         // 一般場景：預設照 Hue App 的設定（有開「自動播放」就動態，速度、亮度用場景自己存的）；
