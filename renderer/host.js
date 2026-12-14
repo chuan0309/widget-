@@ -1113,7 +1113,7 @@ const homeState = (it) => {
   if (it.reachable === false) return "沒有回應";
   if (it.kind === "scene") return "";
   if (!it.on) return "關閉";
-  if (it.kind === "ac") return it.setpoint != null ? `${AC_VERB[it.mode] || ""}${Number(it.setpoint).toFixed(1)}°` : "開啟";
+  if (it.kind === "ac") return it.mode === 7 ? "送風" : it.setpoint != null ? `${AC_VERB[it.mode] || ""}${Number(it.setpoint).toFixed(1)}°` : "開啟";
   if (it.kind === "fan") return it.pct ? `${it.pct}%` : "開啟";
   return it.bri != null ? `${Math.round(it.bri)}%` : "開啟";
 };
@@ -1126,6 +1126,10 @@ let homePanel = null;
 const UPDOWN = `<svg class="updown" viewBox="0 0 8 12" aria-hidden="true"><path d="M1.5 4.5 4 2l2.5 2.5M1.5 7.5 4 10l2.5-2.5"/></svg>`;
 const AC_MODES = [[0, "關閉"], [3, "冷氣"], [4, "暖氣"], [1, "自動"], [7, "送風"], [8, "除濕"]];
 const AC_VERB = { 3: "降溫到", 4: "加溫到", 1: "自動", 7: "送風", 8: "除濕" };
+// 送風只吹風、不控溫（遙控器在送風時也不能調溫度）：方塊不顯示溫度，控制面板的刻度盤鎖住
+const acShowsTemp = (it) => it.kind === "ac" && it.setpoint != null && !(it.on && it.mode === 7);
+// 這台冷氣有的模式（設備有告訴我們才照它的；沒有就全部列出）
+const acModes = (it) => AC_MODES.filter(([m]) => m === 0 || !Array.isArray(it.modes) || it.modes.includes(m));
 // 燈的顏色圓點：色溫用 mired（153 最冷白、500 最暖黃），彩色用 hex
 const LIGHT_SWATCHES = [
   { ct: 454, css: "#ffb46b" }, { ct: 300, css: "#ffe2c0" }, { ct: 233, css: "#fff4e6" },
@@ -1164,7 +1168,7 @@ function openHomePanel(it, tile) {
             <path class="hm-dial-track" d=""/><path class="hm-dial-fill" d=""/><circle class="hm-dial-knob" r="17"/><circle class="hm-dial-dot" r="5"/></svg>
           <div class="hm-dial-mid"><small class="hm-verb"></small><b class="hm-big"></b><small class="hm-now"></small></div></div>
           <div class="hm-mode-wrap"><button class="hm-mode"><span></span>${UPDOWN}</button>
-            <div class="hm-menu">${AC_MODES.map(([m, n]) => `<button data-mode="${m}"><i>✓</i>${n}</button>`).join("")}</div></div>`
+            <div class="hm-menu">${acModes(it).map(([m, n]) => `<button data-mode="${m}"><i>✓</i>${n}</button>`).join("")}</div></div>`
       : `<div class="hm-pill"><i></i><span class="hm-pill-ico">${icon(isLight ? "bulb" : "fan")}</span></div>
          ${isLight && (it.canColor || it.canCt) ? `<div class="hm-swatches">${LIGHT_SWATCHES.filter((w) => (w.hex ? it.canColor : it.canCt)).map((w, i) => `<button data-sw="${LIGHT_SWATCHES.indexOf(w)}" style="background:${w.css}"></button>`).join("")}
            ${it.canColor ? `<label class="hm-rainbow" title="自己挑顏色"><input type="color" value="#ff8a1f" /></label>` : ""}</div>` : ""}
@@ -1209,17 +1213,20 @@ function openHomePanel(it, tile) {
   const pt = (deg) => [C + R * Math.cos((deg * Math.PI) / 180), C + R * Math.sin((deg * Math.PI) / 180)];
   const arc = (d0, d1) => { const [x0, y0] = pt(d0), [x1, y1] = pt(d1); return `M${x0} ${y0} A${R} ${R} 0 ${d1 - d0 > 180 ? 1 : 0} 1 ${x1} ${y1}`; };
   const frac = () => (value - spec.min) / (spec.max - spec.min);
+  const tempLocked = () => isAc && (mode === 0 || mode === 7); // 關著或送風：不能調溫度
   const render = () => {
     const sub = el.querySelector(".hm-pop-sub");
     if (isAc) {
+      el.classList.toggle("locked", tempLocked());
+      el.classList.toggle("fanonly", mode === 7);
       const deg = A0 + frac() * SPAN, [kx, ky] = pt(deg);
       el.querySelector(".hm-dial-track").setAttribute("d", arc(A0, A0 + SPAN));
       const fill = el.querySelector(".hm-dial-fill");
       fill.setAttribute("d", arc(A0, Math.max(A0 + 0.5, deg)));
       fill.setAttribute("stroke", mode === 4 ? "url(#hmHeat)" : mode === 1 ? "url(#hmAuto)" : "url(#hmCool)");
       for (const c of el.querySelectorAll(".hm-dial-knob, .hm-dial-dot")) { c.setAttribute("cx", kx); c.setAttribute("cy", ky); }
-      el.querySelector(".hm-verb").textContent = mode === 0 ? "關閉" : AC_VERB[mode] || "";
-      el.querySelector(".hm-big").textContent = Number(value).toFixed(1);
+      el.querySelector(".hm-verb").textContent = mode === 7 ? "不能調溫度" : mode === 0 ? "關閉" : AC_VERB[mode] || "";
+      el.querySelector(".hm-big").textContent = mode === 7 ? "送風" : Number(value).toFixed(1);
       el.querySelector(".hm-now").textContent = it.temp != null ? `室溫 ${Number(it.temp).toFixed(1)}°` : "";
       el.querySelector(".hm-mode span").textContent = (AC_MODES.find(([m]) => m === mode) || AC_MODES[1])[1];
       el.querySelectorAll(".hm-menu [data-mode]").forEach((b) => b.classList.toggle("on", Number(b.dataset.mode) === mode));
@@ -1257,6 +1264,7 @@ function openHomePanel(it, tile) {
   homePanel = { el, flush, sync, id: it.id, sendTimer: null };
   const queue = (k, v) => { lastTouch = Date.now(); pending[k] = v; clearTimeout(homePanel.sendTimer); homePanel.sendTimer = setTimeout(flush, 400); };
   const setValue = (v) => {
+    if (tempLocked()) return;
     const nv = spec.clamp(v);
     if (nv === value && (on || isAc)) return;
     value = nv;
@@ -1524,12 +1532,12 @@ WIDGETS.home = {
     if (!list.length) { setHTML(pane, `<button class="setup-msg" data-setup><small>沒有要顯示的燈，點這裡選</small></button>`); return; }
     if (inst.size === "l") {
       setHTML(pane, `<div class="hm hm-list">${list.map((it) => `<button class="hm-tile hm-row ${it.kind} ${it.on ? "on" : ""} ${it.reachable === false ? "dead" : ""}" data-hid="${esc(it.id)}" data-on="${it.on ? 1 : 0}" title="${esc(homeName(it))}">
-        <span class="hm-ico">${it.kind === "ac" && it.setpoint != null ? `<span class="hm-temp">${Number(it.setpoint).toFixed(1)}°</span>` : homeIcon(it)}</span>
+        <span class="hm-ico">${acShowsTemp(it) ? `<span class="hm-temp">${Number(it.setpoint).toFixed(1)}°</span>` : homeIcon(it)}</span>
         <span class="hm-text">${it.kind === "scene" ? "" : `<small>${esc(it.kind === "room" ? it.name : it.room || "")}</small>`}<b>${esc(homeName(it))}</b>${homeState(it) ? `<small class="st">${esc(homeState(it))}</small>` : ""}</span></button>`).join("")}</div>`);
       return;
     }
     setHTML(pane, `<div class="hm hm-${inst.size}">${list.map((it) => `<button class="hm-tile ${it.kind} ${it.on ? "on" : ""} ${it.reachable === false ? "dead" : ""}" data-hid="${esc(it.id)}" data-on="${it.on ? 1 : 0}" title="${esc(homeTop(it) ? homeTop(it) + " " : "")}${esc(homeName(it))}">
-      <span class="hm-ico">${it.kind === "ac" && it.setpoint != null ? `<span class="hm-temp">${Number(it.setpoint).toFixed(1)}°</span>` : homeIcon(it)}</span>
+      <span class="hm-ico">${acShowsTemp(it) ? `<span class="hm-temp">${Number(it.setpoint).toFixed(1)}°</span>` : homeIcon(it)}</span>
       <span class="hm-text"><small>${esc(homeTop(it))}</small><b>${esc(homeName(it))}</b></span></button>`).join("")}</div>`);
   },
 };
