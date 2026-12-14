@@ -1213,6 +1213,8 @@ function openHomePanel(it, tile) {
   const pt = (deg) => [C + R * Math.cos((deg * Math.PI) / 180), C + R * Math.sin((deg * Math.PI) / 180)];
   const arc = (d0, d1) => { const [x0, y0] = pt(d0), [x1, y1] = pt(d1); return `M${x0} ${y0} A${R} ${R} 0 ${d1 - d0 > 180 ? 1 : 0} 1 ${x1} ${y1}`; };
   const frac = () => (value - spec.min) / (spec.max - spec.min);
+  let prevAc = null; // 換模式之前的樣子（冷氣不接受就換回來）
+  let errorUntil = 0; // 顯示錯誤訊息的期間，標題下面那行先不要蓋掉
   const tempLocked = () => isAc && (mode === 0 || mode === 7); // 關著或送風：不能調溫度
   const render = () => {
     const sub = el.querySelector(".hm-pop-sub");
@@ -1225,12 +1227,14 @@ function openHomePanel(it, tile) {
       fill.setAttribute("d", arc(A0, Math.max(A0 + 0.5, deg)));
       fill.setAttribute("stroke", mode === 4 ? "url(#hmHeat)" : mode === 1 ? "url(#hmAuto)" : "url(#hmCool)");
       for (const c of el.querySelectorAll(".hm-dial-knob, .hm-dial-dot")) { c.setAttribute("cx", kx); c.setAttribute("cy", ky); }
-      el.querySelector(".hm-verb").textContent = mode === 7 ? "不能調溫度" : mode === 0 ? "關閉" : AC_VERB[mode] || "";
-      el.querySelector(".hm-big").textContent = mode === 7 ? "送風" : Number(value).toFixed(1);
-      el.querySelector(".hm-now").textContent = it.temp != null ? `室溫 ${Number(it.temp).toFixed(1)}°` : "";
+      // 送風不控溫：中間大字改成室溫，刻度盤不能拖
+      const fanOnly = mode === 7 && it.temp != null;
+      el.querySelector(".hm-verb").textContent = fanOnly ? "室溫" : mode === 0 ? "關閉" : AC_VERB[mode] || "";
+      el.querySelector(".hm-big").textContent = Number(fanOnly ? it.temp : value).toFixed(1);
+      el.querySelector(".hm-now").textContent = it.temp != null && !fanOnly ? `室溫 ${Number(it.temp).toFixed(1)}°` : "";
       el.querySelector(".hm-mode span").textContent = (AC_MODES.find(([m]) => m === mode) || AC_MODES[1])[1];
       el.querySelectorAll(".hm-menu [data-mode]").forEach((b) => b.classList.toggle("on", Number(b.dataset.mode) === mode));
-      sub.textContent = it.temp != null ? `目前 ${Number(it.temp).toFixed(1)}°` : mode === 0 ? "關閉" : "";
+      if (Date.now() > errorUntil) sub.textContent = fanOnly ? "送風中" : it.temp != null ? `目前 ${Number(it.temp).toFixed(1)}°` : mode === 0 ? "關閉" : "";
       el.classList.toggle("off", mode === 0);
     } else {
       el.querySelector(".hm-pill i").style.height = (on ? frac() * 100 : 0) + "%";
@@ -1245,7 +1249,17 @@ function openHomePanel(it, tile) {
   const flush = () => {
     const v = { ...pending };
     for (const k of Object.keys(pending)) delete pending[k];
-    if ("mode" in v) api.homeAdjust(it.id, { mode: v.mode });
+    if ("mode" in v) api.homeAdjust(it.id, { mode: v.mode }).then((r) => {
+      if (!r?.error) return;
+      // 冷氣不接受這個模式：說出來，然後照冷氣真正的狀態顯示（不要假裝成功）
+      if (r.badMode && Array.isArray(it.modes)) it.modes = it.modes.filter((m) => m !== r.badMode);
+      el.querySelector(`.hm-menu [data-mode="${r.badMode}"]`)?.remove();
+      if (prevAc) { Object.assign(it, prevAc); mode = acMode(it); on = !!it.on; render(); }
+      lastTouch = 0;
+      errorUntil = Date.now() + 4000;
+      el.querySelector(".hm-pop-sub").textContent = r.error;
+      loadHome(true);
+    });
     if ("on" in v) api.homeSet(it.id, v.on);
     if ("color" in v) api.homeAdjust(it.id, { color: v.color });
     if ("value" in v) api.homeAdjust(it.id, spec.send(v.value));
@@ -1291,6 +1305,7 @@ function openHomePanel(it, tile) {
     el.addEventListener("pointerdown", (e) => { if (!e.target.closest(".hm-mode-wrap")) wrap.classList.remove("open"); }); // 點選單外面＝收起選單
     el.querySelectorAll(".hm-menu [data-mode]").forEach((b) => b.addEventListener("click", () => {
       wrap.classList.remove("open");
+      prevAc = { mode: it.mode, on: it.on };
       mode = Number(b.dataset.mode); it.mode = mode || it.mode; on = mode !== 0; it.on = on;
       render();
       if (mode === 0) queue("on", false); else { delete pending.on; queue("mode", mode); }

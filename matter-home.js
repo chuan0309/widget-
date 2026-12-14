@@ -149,8 +149,12 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
   // 這台冷氣有哪些模式：看設備說它能冷、能暖、有沒有自動（Matter 的 feature 和 ControlSequenceOfOperation）
   // 送風、除濕 Matter 沒有欄位可以問，一律列出。讀不到就回 null（小組件會全部列出）
   const modeCache = new Map();
+  const badModes = new Map(); // 方塊 id → 試過但冷氣不接受的模式
+  const MODE_NAMES = { 1: "自動", 3: "冷氣", 4: "暖氣", 7: "送風", 8: "除濕" };
   async function acModes(t, id) {
-    if (modeCache.has(id)) return modeCache.get(id);
+    const bad = badModes.get(id);
+    const ok = (list) => (list && bad ? list.filter((m) => !bad.has(m)) : list);
+    if (modeCache.has(id)) return ok(modeCache.get(id));
     let out = null;
     try {
       const f = t.supportedFeatures || {};
@@ -160,7 +164,7 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
       out = [...(cool ? [3] : []), ...(heat ? [4] : []), ...(f.autoMode && cool && heat ? [1] : []), 7, 8];
     } catch {}
     if (out) modeCache.set(id, out);
-    return out;
+    return ok(out);
   }
   const KIND_NAMES = { ac: "冷氣", fan: "電扇", switch: "開關" };
 
@@ -244,10 +248,18 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
         else if (f) await f.setFanModeAttribute(action.on ? 3 /* 高 */ : 0);
       }
       // 模式：1 自動、3 冷氣、4 暖氣、7 送風、8 除濕（Matter 溫控器的 SystemMode）
+      // 先開電源再換模式（有些冷氣關著的時候不理模式）；冷氣不接受這個模式就記下來，選單之後不再列出
       if (typeof action.mode === "number" && t) {
-        await t.setSystemModeAttribute(action.mode);
+        const wasOff = o && !("on" in action) && !(await o.getOnOffAttribute(true).catch(() => true));
+        if (wasOff) await o.on();
+        try { await t.setSystemModeAttribute(action.mode); }
+        catch (e) {
+          log("matter mode rejected", id, action.mode, e.message);
+          if (wasOff) await o.off().catch(() => {}); // 本來關著就關回去，不要變成用舊模式開著
+          (badModes.get(id) || badModes.set(id, new Set()).get(id)).add(action.mode);
+          return { error: `這台冷氣不接受「${MODE_NAMES[action.mode] || action.mode}」模式`, badMode: action.mode };
+        }
         lastMode.set(id, action.mode);
-        if (o && !("on" in action)) await o.on();
       }
       if (typeof action.setpoint === "number" && t) {
         const v = Math.round(Math.min(30, Math.max(16, action.setpoint)) * 100);
