@@ -146,6 +146,22 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
     if (ep.name && !/^(endpoint|MA-)/i.test(ep.name)) return ep.name;
     return null;
   }
+  // 這台冷氣有哪些模式：看設備說它能冷、能暖、有沒有自動（Matter 的 feature 和 ControlSequenceOfOperation）
+  // 送風、除濕 Matter 沒有欄位可以問，一律列出。讀不到就回 null（小組件會全部列出）
+  const modeCache = new Map();
+  async function acModes(t, id) {
+    if (modeCache.has(id)) return modeCache.get(id);
+    let out = null;
+    try {
+      const f = t.supportedFeatures || {};
+      const seq = await t.getControlSequenceOfOperationAttribute(false).catch(() => null); // 0、1 只能冷；2、3 只能暖；4、5 都可以
+      const cool = f.cooling !== false && seq !== 2 && seq !== 3;
+      const heat = f.heating !== false && seq !== 0 && seq !== 1;
+      out = [...(cool ? [3] : []), ...(heat ? [4] : []), ...(f.autoMode && cool && heat ? [1] : []), 7, 8];
+    } catch {}
+    if (out) modeCache.set(id, out);
+    return out;
+  }
   const KIND_NAMES = { ac: "冷氣", fan: "電扇", switch: "開關" };
 
   // 所有配對過的設備 → 小組件方塊
@@ -183,7 +199,7 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
             const cool = await t.getOccupiedCoolingSetpointAttribute(true).catch(() => null);
             const heat = await t.getOccupiedHeatingSetpointAttribute(true).catch(() => null);
             const sp = mode === 4 ? heat ?? cool : cool ?? heat; // 暖氣看暖氣的設定溫度
-            items.push({ ...base, kind: "ac", on: !!on, mode, temp: local != null ? local / 100 : null, setpoint: sp != null ? sp / 100 : null });
+            items.push({ ...base, kind: "ac", on: !!on, mode, temp: local != null ? local / 100 : null, setpoint: sp != null ? sp / 100 : null, modes: await acModes(t, base.id) });
           } else if (f) {
             const pct = await f.getPercentSettingAttribute(true).catch(() => null);
             const fm = await f.getFanModeAttribute(true);

@@ -527,6 +527,10 @@ body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on, .card.glass
 .hm-dial-knob { fill: #fff; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35)); }
 .hm-dial-dot { fill: rgba(0, 0, 0, 0.18); }
 .hm-pop-box.off .hm-dial-fill { stroke: rgba(160, 160, 170, 0.7) !important; }
+.hm-pop-box.locked .hm-dial svg { cursor: default; }
+.hm-pop-box.locked .hm-dial-fill { stroke: rgba(160, 160, 170, 0.55) !important; }
+.hm-pop-box.locked .hm-dial-knob, .hm-pop-box.locked .hm-dial-dot { display: none; }
+.hm-pop-box.fanonly .hm-dial-fill { display: none; }
 .hm-dial-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
 .hm-verb { font-size: 14px; font-weight: 700; opacity: 0.6; }
 .hm-big { font-size: 50px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05; }
