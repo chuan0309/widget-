@@ -16,6 +16,11 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
   let changeTimer = null;
   const changed = () => { clearTimeout(changeTimer); changeTimer = setTimeout(onChange, 300); };
   const lastMode = new Map(); // 冷氣上次的模式（關掉再開時回到這個）
+  // 上次讀成功的樣子：Wi-Fi 設備偶爾一兩次沒回應很正常，這時候先顯示上次的，連續 3 次都讀不到才當作離線
+  // （以前一讀失敗那格就變暗，看起來像冷氣被關掉，下一次又亮回來）
+  const lastGood = new Map(); // 方塊 id → 方塊
+  const fails = new Map();    // 方塊 id 或 "n"+設備 id → 連續失敗幾次
+  const miss = (key) => { const k = (fails.get(key) || 0) + 1; fails.set(key, k); return k; };
 
   function lib() {
     if (M) return M;
@@ -152,8 +157,14 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
     const items = [];
     for (const id of c.getCommissionedNodes()) {
       let n;
-      try { n = await node(id); }
-      catch (e) { items.push({ id: `m${id}`, kind: "switch", name: "Matter 設備", room: "沒有回應", on: false, reachable: false }); continue; }
+      try { n = await node(id); fails.delete(`n${id}`); }
+      catch (e) {
+        const old = [...lastGood.values()].filter((it) => it.id.startsWith(`m${id}-`));
+        if (old.length && miss(`n${id}`) < 3) { items.push(...old); continue; }
+        log("matter node unreachable", String(id), e.message);
+        items.push(...(old.length ? old.map((it) => ({ ...it, reachable: false })) : [{ id: `m${id}`, kind: "switch", name: "Matter 設備", room: "沒有回應", on: false, reachable: false }]));
+        continue;
+      }
       logStructure(id, n);
       const eps = all(n).filter((ep) => cl(ep, Thermostat) || cl(ep, FanControl) || cl(ep, OnOff));
       // 設備名稱（例如「AC」）只在這個設備只有一個功能時用，不然冷氣和電扇會叫同一個名字
@@ -181,8 +192,15 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
           } else {
             items.push({ ...base, kind: "switch", on: !!(await o.getOnOffAttribute(true)) });
           }
+          lastGood.set(base.id, items[items.length - 1]);
+          fails.delete(base.id);
         } catch (e) {
-          items.push({ ...base, kind: t ? "ac" : f ? "fan" : "switch", on: false, reachable: false });
+          const old = lastGood.get(base.id);
+          if (old && miss(base.id) < 3) items.push(old);
+          else {
+            log("matter read failed", base.id, e.message);
+            items.push(old ? { ...old, reachable: false } : { ...base, kind: t ? "ac" : f ? "fan" : "switch", on: false, reachable: false });
+          }
         }
       }
     }
