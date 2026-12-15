@@ -147,7 +147,7 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
     return null;
   }
   // 這台冷氣有哪些模式：看設備說它能冷、能暖、有沒有自動（Matter 的 feature 和 ControlSequenceOfOperation）
-  // 送風、除濕 Matter 沒有欄位可以問，一律列出。讀不到就回 null（小組件會全部列出）
+  // 讀不到就回 null（小組件列出冷氣、暖氣）
   const modeCache = new Map();
   const badModes = new Map(); // 方塊 id → 試過但冷氣不接受的模式
   const MODE_NAMES = { 1: "自動", 3: "冷氣", 4: "暖氣", 7: "送風", 8: "除濕" };
@@ -161,7 +161,9 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
       const seq = await t.getControlSequenceOfOperationAttribute(false).catch(() => null); // 0、1 只能冷；2、3 只能暖；4、5 都可以
       const cool = f.cooling !== false && seq !== 2 && seq !== 3;
       const heat = f.heating !== false && seq !== 0 && seq !== 1;
-      out = [...(cool ? [3] : []), ...(heat ? [4] : []), ...(f.autoMode && cool && heat ? [1] : []), 7, 8];
+      // 只列冷氣、暖氣：實測 Tapo 遙控冷氣收到「送風」會直接關機（不會回報錯誤），自動、除濕也不保證，
+      // 寧可少列也不要按了出錯
+      out = [...(cool ? [3] : []), ...(heat ? [4] : [])];
     } catch {}
     if (out) modeCache.set(id, out);
     return ok(out);

@@ -1124,7 +1124,10 @@ const homeState = (it) => {
 let homePanel = null;
 // 「⌃⌄」選單箭頭：自己畫，上下完全對稱（用文字的話兩個符號高低、粗細不一樣，看起來歪）
 const UPDOWN = `<svg class="updown" viewBox="0 0 8 12" aria-hidden="true"><path d="M1.5 4.5 4 2l2.5 2.5M1.5 7.5 4 10l2.5-2.5"/></svg>`;
-const AC_MODES = [[0, "關閉"], [3, "冷氣"], [4, "暖氣"], [1, "自動"], [7, "送風"], [8, "除濕"]];
+// 選單只放確定能用的：冷氣、暖氣（送風在 Tapo 遙控的冷氣上按了會直接關機，自動、除濕也不保證）
+// 用遙控器切到其他模式時，名字還是要顯示得出來
+const AC_MODES = [[0, "關閉"], [3, "冷氣"], [4, "暖氣"]];
+const AC_MODE_NAMES = { 0: "關閉", 3: "冷氣", 4: "暖氣", 1: "自動", 7: "送風", 8: "除濕" };
 const AC_VERB = { 3: "降溫到", 4: "加溫到", 1: "自動", 7: "送風", 8: "除濕" };
 // 送風只吹風、不控溫（遙控器在送風時也不能調溫度）：方塊不顯示溫度，控制面板的刻度盤鎖住
 const acShowsTemp = (it) => it.kind === "ac" && it.setpoint != null && !(it.on && it.mode === 7);
@@ -1232,7 +1235,7 @@ function openHomePanel(it, tile) {
       el.querySelector(".hm-verb").textContent = fanOnly ? "室溫" : mode === 0 ? "關閉" : AC_VERB[mode] || "";
       el.querySelector(".hm-big").textContent = Number(fanOnly ? it.temp : value).toFixed(1);
       el.querySelector(".hm-now").textContent = it.temp != null && !fanOnly ? `室溫 ${Number(it.temp).toFixed(1)}°` : "";
-      el.querySelector(".hm-mode span").textContent = (AC_MODES.find(([m]) => m === mode) || AC_MODES[1])[1];
+      el.querySelector(".hm-mode span").textContent = AC_MODE_NAMES[mode] || "冷氣";
       el.querySelectorAll(".hm-menu [data-mode]").forEach((b) => b.classList.toggle("on", Number(b.dataset.mode) === mode));
       if (Date.now() > errorUntil) sub.textContent = fanOnly ? "送風中" : it.temp != null ? `目前 ${Number(it.temp).toFixed(1)}°` : mode === 0 ? "關閉" : "";
       el.classList.toggle("off", mode === 0);
