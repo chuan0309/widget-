@@ -787,6 +787,48 @@ WIDGETS.aqi = {
 const AQI_DOTS = `<svg class="aq-dots" viewBox="0 0 16 16" aria-hidden="true">${[[8, 2], [4.5, 4], [11.5, 4], [2.5, 8], [8, 6], [13.5, 8], [5.5, 8], [10.5, 8], [8, 10], [4.5, 12], [11.5, 12], [8, 14]]
   .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.1"/>`).join("")}</svg>`;
 
+/* ───────── 公車到站（臺北市公車動態網，主程式抓） ───────── */
+let busAt = 0, busBusy = false;
+async function loadBus(force = false) {
+  const needed = [...instances.values()].some((i) => i.panes.has("bus"));
+  if (!needed || paused || busBusy || (!force && Date.now() - busAt < 30 * 1000)) return;
+  busBusy = true; busAt = Date.now();
+  try {
+    const r = await api.busGet?.(store.busStop || "");
+    if (r && !r.error) { store.bus = r; store.busError = ""; }
+    else store.busError = r?.error || "讀不到公車資料";
+  } catch { store.busError = "讀不到公車資料"; }
+  busBusy = false;
+  refresh("bus");
+}
+setInterval(() => loadBus(), 10 * 1000);
+
+function busEta(r) {
+  const m = /^(\d+) 分$/.exec(r.text);
+  if (m) return `<span class="bs-eta"><b>${m[1]}</b><small>分</small></span>`;
+  const dep = /^(\d+:\d+) 發車$/.exec(r.text); // 還沒發車：顯示排定的發車時間
+  if (dep) return `<span class="bs-eta dep"><b>${dep[1]}</b><small>發車</small></span>`;
+  return `<span class="bs-eta word ${r.soon ? "soon" : ""}">${esc(r.text)}</span>`;
+}
+WIDGETS.bus = {
+  render(pane, inst) {
+    const d = store.bus;
+    const head = (name) => `<div class="bs-head">${icon("bus", "bs-ic")}<span>${esc(name)}</span></div>`;
+    if (!d) {
+      setHTML(pane, `<div class="bs">${head("公車")}<div class="bs-msg">${store.busError ? esc(store.busError) : "讀取中…"}</div></div>`);
+      loadBus();
+      return;
+    }
+    const n = inst.size === "l" ? 5 : 3;
+    const rows = d.rows.slice(0, n).map((r) => inst.size === "s"
+      ? `<div class="bs-row"><span class="bs-txt"><b>${esc(r.name)}</b><small>往${esc(r.to)}</small></span>${busEta(r)}</div>`
+      : `<div class="bs-row">${busEta(r)}<span class="bs-txt"><b>${esc(r.name)}</b><small>往${esc(r.to)}</small></span></div>`).join("");
+    // 抓不到新資料超過 2 分鐘：標出來，免得看舊的分鐘數
+    const stale = store.busError && Date.now() - d.at > 2 * 60 * 1000 ? `<div class="bs-stale">${esc(store.busError)}</div>` : "";
+    setHTML(pane, `<div class="bs">${head(d.name)}<div class="bs-rows">${rows}</div>${stale}</div>`);
+  },
+};
+
 /* ───────── 電量 ───────── */
 // 藍牙只會回報電量，不會說有沒有在充電；電量從最低點往上升 2% 以上才當作在充電
 // （藍牙回報常在 91↔92 之間跳，升 1% 不算；下降或 15 分鐘沒再升就取消）

@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld("api", {
   onMgrRefresh: (cb) => ipcRenderer.on("mgr:refresh", () => cb()),
   weatherLocate: () => ipcRenderer.invoke("weather:locate"),
   weatherCwa: () => ipcRenderer.invoke("weather:cwa"),
+  busStops: () => ipcRenderer.invoke("bus:stops"),
+  busGet: (id) => ipcRenderer.invoke("bus:get", id),
   weatherCwaTest: (key) => ipcRenderer.invoke("weather:cwa-test", key),
   mediaGet: () => ipcRenderer.invoke("media:get"),
   mediaCmd: (cmd) => ipcRenderer.invoke("media:cmd", cmd),
