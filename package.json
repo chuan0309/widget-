@@ -25,6 +25,7 @@
       "google.js",
       "spotify.js",
       "cwa.js",
+      "bus.js",
       "phone-push.js",
       "hue.js",
       "oauth.json",
