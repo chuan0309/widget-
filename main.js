@@ -10,6 +10,7 @@ const { autoUpdater } = require("electron-updater");
 const { createGoogle } = require("./google");
 const { createSpotify } = require("./spotify");
 const { createCwa } = require("./cwa");
+const { createBus } = require("./bus");
 const { createPhonePush } = require("./phone-push");
 const { createHue } = require("./hue");
 const { createMatterHome } = require("./matter-home");
@@ -62,8 +63,8 @@ const ROTATE_SECS = [60, 120, 300, 600, 900, 1800, 3600];
 const DEFAULTS = {
   glass: "ios", // 大圓角＋模糊桌布（像 iPhone）
   tint: 30, // 玻璃的透明程度：0 = 最透明，100 = 顏色最深（像 iOS 的「透明 ↔ 不同色調」）
-  widgets: { clock: true, weather: true, battery: true, calendar: true, pinterest: true, aqi: false, home: false, music: false },
-  sizes: { clock: "s", weather: "s", battery: "m", calendar: "m", pinterest: "l", aqi: "s", home: "m", music: "m" }, // s 小、m 中、l 大
+  widgets: { clock: true, weather: true, battery: true, calendar: true, pinterest: true, aqi: false, home: false, music: false, bus: false },
+  sizes: { clock: "s", weather: "s", battery: "m", calendar: "m", pinterest: "l", aqi: "s", home: "m", music: "m", bus: "m" }, // s 小、m 中、l 大
   positions: {},
   city: { name: "台北市", lat: 25.033, lon: 121.565 },
   weatherAuto: true, // 天氣自動定位
@@ -100,7 +101,7 @@ function loadSettings() {
       audio: undefined, // 音訊輸出拿掉了
       // 拿掉已經不存在的小組件（例如舊版的手機連結、音訊輸出）
       stacks: (Array.isArray(saved.stacks) ? saved.stacks : [])
-        .map((st) => ({ ...st, items: (st.items || []).filter((k) => ["battery", "clock", "weather", "aqi", "calendar", "pinterest", "home", "music"].includes(k)) }))
+        .map((st) => ({ ...st, items: (st.items || []).filter((k) => ["battery", "clock", "weather", "aqi", "calendar", "pinterest", "home", "music", "bus"].includes(k)) }))
         .filter((st) => st.items.length > 0),
       pinterest: { ...DEFAULTS.pinterest, ...saved.pinterest },
       bluetooth: { ...DEFAULTS.bluetooth, ...saved.bluetooth, muted: { ...saved.bluetooth?.muted } },
@@ -124,14 +125,14 @@ function saveSettings() {
 /* ───────── 小組件：全部放在「一個」透明視窗裡 ───────── */
 // 以前一個小組件一個視窗（每個都是一份瀏覽器，很吃記憶體）。現在整個主螢幕只有一個
 // 透明、點得穿的視窗，所有小組件都畫在裡面：記憶體少很多，拖動也只是畫面裡的移動，很順。
-const KINDS = ["battery", "clock", "weather", "aqi", "calendar", "pinterest", "home", "music"]; // 也是預設排列的順序
+const KINDS = ["battery", "clock", "weather", "aqi", "calendar", "pinterest", "home", "music", "bus"]; // 也是預設排列的順序
 const SIZES = {
   s: { width: 170, height: 170, cols: 1, rows: 1 },
   m: { width: 356, height: 170, cols: 2, rows: 1 },
   l: { width: 356, height: 356, cols: 2, rows: 2 },
 };
 const CELL = 186; // 170 + 16 間距
-const WIDGET_NAMES = { clock: "時鐘", weather: "天氣", battery: "電量", calendar: "Google 日曆", pinterest: "Pinterest", aqi: "空氣品質", home: "家庭", music: "音樂" };
+const WIDGET_NAMES = { clock: "時鐘", weather: "天氣", battery: "電量", calendar: "Google 日曆", pinterest: "Pinterest", aqi: "空氣品質", home: "家庭", music: "音樂", bus: "公車" };
 
 // 小組件的 key：一般小組件就是種類名稱（"clock"），疊放是 "stack:<id>"
 const stackOf = (key) => String(key).startsWith("stack:") ? (settings.stacks || []).find((st) => `stack:${st.id}` === key) : null;
@@ -1188,6 +1189,10 @@ const phonePush = createPhonePush(settings, saveSettings, (st) => {
 ipcMain.handle("phone:info", () => phonePush.info());
 ipcMain.handle("phone:set", (_e, on) => { phonePush.setOn(on); return phonePush.info(); });
 ipcMain.handle("phone:new-token", () => { phonePush.newToken(); return phonePush.info(); });
+// 公車到站：主程式抓（才能帶瀏覽器的 User-Agent，也不會被網頁的 CORS 擋）
+const bus = createBus(net, log);
+ipcMain.handle("bus:stops", () => bus.stops());
+ipcMain.handle("bus:get", (_e, id) => bus.arrivals(typeof id === "string" ? id : ""));
 ipcMain.handle("weather:cwa", async () => {
   if (settings.weatherSource !== "cwa" || !cwa.hasKey()) return null;
   return cwa.weather(settings.city);
