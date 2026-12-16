@@ -613,6 +613,7 @@ async function loadWeather(force = false) {
     // 選了中央氣象署就先用氣象署；抓不到（沒網路、授權碼錯、不在臺灣）就改用 Open-Meteo
     const cwa = await api.weatherCwa?.().catch(() => null);
     if (cwa && !cwa.error) {
+      await fillRain(cwa, city);
       store.weather = cwa;
       store.weatherError = false;
       refresh("weather");
@@ -628,6 +629,21 @@ async function loadWeather(force = false) {
     weatherAt = Date.now() - 18 * 60 * 1000; // 沒網路：2 分鐘後再試
   }
   refresh("weather");
+}
+// 氣象署一週預報後面幾天常常沒給降雨機率（只給「-」），缺的那幾天拿 Open-Meteo 的補上
+async function fillRain(data, city) {
+  const pop = data.daily?.precipitation_probability_max;
+  if (!pop || data.daily.time.every((_, i) => pop[i] != null)) return;
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}` +
+      "&daily=precipitation_probability_max&timezone=auto&forecast_days=8";
+    const om = (await (await fetch(url)).json()).daily;
+    data.daily.time.forEach((t, i) => {
+      if (pop[i] != null) return;
+      const j = om?.time?.indexOf(t) ?? -1;
+      if (j >= 0 && om.precipitation_probability_max[j] != null) pop[i] = om.precipitation_probability_max[j];
+    });
+  } catch { /* 補不到就算了 */ }
 }
 setInterval(() => loadWeather(), 60 * 1000);
 api.onWeatherRefresh?.(() => loadWeather(true));
@@ -671,7 +687,9 @@ WIDGETS.weather = {
         // 今天：白點標出現在幾度（跟 iPhone 一樣）
         const dot = i === 0 ? `<b class="wt-now" style="left:${Math.min(100, Math.max(0, pos(cur.temperature_2m)))}%"></b>` : "";
         const rain = data.daily.precipitation_probability_max?.[i];
-        const rainTag = rain >= 30 ? `<small class="wt-rain">${rain}%</small>` : "";
+        // 跟 iPhone 一樣 30% 以上才標；圖示是下雨的話 10% 以上也標，免得有雨傘沒數字
+        const wet = ["rainy", "storm"].includes(weatherLook(data.daily.weather_code[i])[1]);
+        const rainTag = rain != null && (rain >= 30 || (wet && rain >= 10)) ? `<small class="wt-rain">${rain}%</small>` : "";
         const night = i === 0 && cur.is_day === 0;
         return `<div class="wt-day"><span>${i === 0 ? "今天" : "週" + WEEK_SHORT[new Date(t).getDay()]}</span>
           <span class="wt-dicon">${wIcon(data.daily.weather_code[i], night)}${rainTag}</span><span class="lo">${Math.round(a)}°</span>

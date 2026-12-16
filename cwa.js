@@ -44,8 +44,9 @@ const arr = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
 function num(ev) {
   for (const [k, v] of Object.entries(ev || {})) {
     if (/code/i.test(k)) continue;
+    if (v == null || (typeof v === "string" && !/\d/.test(v))) continue; // 「 」「-」＝沒資料，不能當成 0
     const n = Number(v);
-    if (v !== "" && v != null && Number.isFinite(n)) return n;
+    if (Number.isFinite(n)) return n;
   }
   return null;
 }
