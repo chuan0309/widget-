@@ -134,23 +134,21 @@
 .bs-head svg.bs-ic { width: 13px; height: 13px; fill: currentColor; align-self: center; }
 .bs-msg { margin-top: auto; font-size: 13px; color: var(--ink-soft); }
 .bs-rows { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
-.bs-ev {
-  flex: 1; max-height: 52px; min-height: 0; display: flex; align-items: center; gap: 8px;
-  padding: 2px 10px 2px 8px; border-left: 3px solid var(--c); border-radius: 5px;
-  background: color-mix(in srgb, var(--c) 22%, transparent);
-  color: color-mix(in srgb, var(--c) 40%, var(--ink));
-}
+/* 每台車一列：沒有底色卡片，只有車號用顏色區分 */
+.bs-ev { flex: 1; max-height: 52px; min-height: 0; display: flex; align-items: center; gap: 8px; }
+.bs-ev .bs-txt b { color: var(--c); }
 .bs-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
 .bs-txt b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bs-txt small { font-size: 11px; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bs-txt small { font-size: 11px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bs-min { flex: none; display: flex; align-items: baseline; gap: 2px; font-variant-numeric: tabular-nums; }
 .bs-min b { font-size: 22px; line-height: 1; }
 .bs-min b.t { font-size: 15px; }
-.bs-min small { font-size: 11px; opacity: 0.85; }
+.bs-min small { font-size: 11px; color: var(--ink-soft); }
 .bs-min.word { font-size: 13px; }
+.bs-min.soon { color: #1e9e45; }
 .size-s .bs-txt b { font-size: 14px; }
 .size-s .bs-min b { font-size: 18px; }
-.size-s .bs-ev { padding: 1px 8px 1px 6px; gap: 4px; }
+.size-s .bs-ev { gap: 4px; }
 .bs-stale { font-size: 11px; color: var(--ink-soft); }
 .aq { height: 100%; padding: 14px var(--pad); display: flex; flex-direction: column; }
 .aq-head { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
