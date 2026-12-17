@@ -9,11 +9,9 @@ const STOPS = [
   {
     id: "school", label: "上課", name: "財政園區",
     routes: [
-      { name: "棕6", to: "捷運動物園站", slid: 1000807, sid: 17673 },
       { name: "253", to: "景美女中", slid: 1000807, sid: 59556 },
-      { name: "251區", to: "深坑", slid: 1000807, sid: 18036 },
+      { name: "棕6", to: "捷運動物園站", slid: 1000807, sid: 17673 },
       { name: "251", to: "深坑", slid: 1000807, sid: 17381 },
-      { name: "671", to: "臺北車站", slid: 1000808, sid: 57733 },
     ],
   },
 ];
