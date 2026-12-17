@@ -125,9 +125,11 @@
 
 /* ───────── 空氣品質 ───────── */
 /* 公車：跟日曆同一套樣式（彩色標題、淡底色方塊＋左邊色條） */
+/* 白底（跟淺色的日曆一樣），不管桌布亮暗都固定白色 */
+.pane.bus { background: #fff; --fg: 0 0 0; --ink: #000; --ink-soft: rgb(60 60 67 / 0.62); color: #000; text-shadow: none; }
 .bs { height: 100%; padding: 14px var(--pad); display: flex; flex-direction: column; gap: 6px; }
 .bs-head { display: flex; justify-content: space-between; align-items: baseline; }
-.bs-head b { font-size: 15px; color: #30b0c7; }
+.bs-head b { font-size: 15px; color: #0f8fa6; }
 .bs-head small { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--ink-soft); }
 .bs-head svg.bs-ic { width: 13px; height: 13px; fill: currentColor; align-self: center; }
 .bs-msg { margin-top: auto; font-size: 13px; color: var(--ink-soft); }
