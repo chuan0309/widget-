@@ -811,16 +811,9 @@ function busEta(r) {
   if (dep) return `<span class="bs-min"><b class="t">${dep[1]}</b><small>發車</small></span>`;
   return `<span class="bs-min word ${r.soon ? "soon" : ""}">${esc(r.text)}</span>`;
 }
-// 車號的顏色（白底上看得清楚的深一點顏色）：照路線名稱分，同一路車永遠同一個顏色
-const BUS_COLORS = ["#0a6fd6", "#c2410c", "#7c3aed", "#0f766e", "#be185d", "#4d7c0f"];
-function busColor(r) {
-  if (/^棕/.test(r.name)) return "#8a5a2b";
-  if (/^紅/.test(r.name)) return "#d70015";
-  if (/^綠/.test(r.name)) return "#1e8e3e";
-  if (/^藍/.test(r.name)) return "#0a6fd6";
-  let h = 0; for (const c of r.name) h = (h * 31 + c.codePointAt(0)) >>> 0;
-  return BUS_COLORS[h % BUS_COLORS.length];
-}
+// 車號的顏色：只有台北的顏色路線（棕、紅、綠、藍、橘）用它自己的顏色，一般數字路線用黑字
+const BUS_LINE_COLORS = [[/^棕/, "#8a5a2b"], [/^紅/, "#d70015"], [/^綠/, "#1e8e3e"], [/^藍/, "#0a6fd6"], [/^橘/, "#c2410c"]];
+const busColor = (r) => BUS_LINE_COLORS.find(([re]) => re.test(r.name))?.[1] || "var(--ink)";
 WIDGETS.bus = {
   render(pane, inst) {
     const d = store.bus;
