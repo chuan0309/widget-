@@ -803,26 +803,36 @@ async function loadBus(force = false) {
 }
 setInterval(() => loadBus(), 10 * 1000);
 
+// 右邊的到站時間：大數字＋小單位（像日曆、天氣的數字）
 function busEta(r) {
   const m = /^(\d+) 分$/.exec(r.text);
-  if (m) return `<span class="bs-eta"><b>${m[1]}</b><small>分</small></span>`;
+  if (m) return `<span class="bs-min"><b>${m[1]}</b><small>分</small></span>`;
   const dep = /^(\d+:\d+) 發車$/.exec(r.text); // 還沒發車：顯示排定的發車時間
-  if (dep) return `<span class="bs-eta dep"><b>${dep[1]}</b><small>發車</small></span>`;
-  return `<span class="bs-eta word ${r.soon ? "soon" : ""}">${esc(r.text)}</span>`;
+  if (dep) return `<span class="bs-min"><b class="t">${dep[1]}</b><small>發車</small></span>`;
+  return `<span class="bs-min word ${r.soon ? "soon" : ""}">${esc(r.text)}</span>`;
+}
+// 車號的顏色（白底上看得清楚的深一點顏色）：照路線名稱分，同一路車永遠同一個顏色
+const BUS_COLORS = ["#0a6fd6", "#c2410c", "#7c3aed", "#0f766e", "#be185d", "#4d7c0f"];
+function busColor(r) {
+  if (/^棕/.test(r.name)) return "#8a5a2b";
+  if (/^紅/.test(r.name)) return "#d70015";
+  if (/^綠/.test(r.name)) return "#1e8e3e";
+  if (/^藍/.test(r.name)) return "#0a6fd6";
+  let h = 0; for (const c of r.name) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return BUS_COLORS[h % BUS_COLORS.length];
 }
 WIDGETS.bus = {
   render(pane, inst) {
     const d = store.bus;
-    const head = (name) => `<div class="bs-head">${icon("bus", "bs-ic")}<span>${esc(name)}</span></div>`;
+    const head = (name) => `<div class="bs-head"><b>${esc(name)}</b><small>${icon("bus", "bs-ic")}公車</small></div>`;
     if (!d) {
       setHTML(pane, `<div class="bs">${head("公車")}<div class="bs-msg">${store.busError ? esc(store.busError) : "讀取中…"}</div></div>`);
       loadBus();
       return;
     }
     const n = inst.size === "l" ? 5 : 3;
-    const rows = d.rows.slice(0, n).map((r) => inst.size === "s"
-      ? `<div class="bs-row"><span class="bs-txt"><b>${esc(r.name)}</b><small>往${esc(r.to)}</small></span>${busEta(r)}</div>`
-      : `<div class="bs-row">${busEta(r)}<span class="bs-txt"><b>${esc(r.name)}</b><small>往${esc(r.to)}</small></span></div>`).join("");
+    const rows = d.rows.slice(0, n).map((r) => `<div class="bs-ev" style="--c:${busColor(r)}">
+      <span class="bs-txt"><b>${esc(r.name)}</b><small>往${esc(r.to)}</small></span>${busEta(r)}</div>`).join("");
     // 抓不到新資料超過 2 分鐘：標出來，免得看舊的分鐘數
     const stale = store.busError && Date.now() - d.at > 2 * 60 * 1000 ? `<div class="bs-stale">${esc(store.busError)}</div>` : "";
     setHTML(pane, `<div class="bs">${head(d.name)}<div class="bs-rows">${rows}</div>${stale}</div>`);
