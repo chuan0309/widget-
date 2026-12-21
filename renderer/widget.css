@@ -180,6 +180,7 @@ body.bg-light .pane.battery { --batt-track: rgb(120 120 128 / 0.2); }
 body.bg-glass .pane.battery, .card.glass-force .pane.battery { --batt-track: rgb(var(--fg) / 0.22); }
 .batt { height: 100%; }
 .card.enter .batt-cell, .card.enter .batt-row, .card.enter .batt-one { animation: pop 0.5s var(--ease-spring) both; }
+body .card.lens .pane.battery { --batt-glyph: rgb(var(--fg) / .88); --batt-track: rgb(var(--fg) / .25); }
 /* 圓環：SVG 圓弧＋中間裝置圖示；充電時閃電卡在圓環正上方 */
 .bring { position: relative; width: var(--s); height: var(--s); display: grid; place-items: center; flex-shrink: 0; }
 .bring .bsvg { position: absolute; inset: 0; overflow: visible; }
@@ -484,10 +485,16 @@ button.setup-msg { border: 0; background: none; color: inherit; font: inherit; c
 .hm-tile.on .hm-ico svg { fill: #ffcc00; }
 .hm-tile.on.scene .hm-ico svg { fill: #ff9f0a; }
 /* 玻璃上的關著的方塊：跟 iPhone 一樣是一塊更亮一點的半透明玻璃、白字 */
-body.bg-glass .card:not(.tinted-x) .hm-tile:not(.on), .card.glass-force .hm-tile:not(.on) { background: rgb(255 255 255 / 0.16); }
-body.bg-light .hm-tile, body.bg-glass .card.on-light .hm-tile, .card.glass-force.on-light .hm-tile { background: rgba(0, 0, 0, 0.06); }
-body.bg-glass .card.on-light .hm-tile:not(.on), .card.glass-force.on-light .hm-tile:not(.on) { background: rgb(255 255 255 / 0.3); }
-body.bg-light .hm-tile.on, body.bg-glass .card.on-light .hm-tile.on, .card.glass-force.on-light .hm-tile.on { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14); }
+.card .hm-tile:not(.on, .adjust) {
+  background: linear-gradient(135deg, rgb(255 255 255 / .13), rgb(255 255 255 / .035)), rgb(12 20 32 / .21);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .32), inset 0 0 0 1px rgb(255 255 255 / .1);
+}
+.card.on-light .hm-tile:not(.on, .adjust) { background: rgb(255 255 255 / .22); }
+.card .hm-tile.on:not(.adjust) {
+  background: linear-gradient(135deg, rgb(255 255 255 / .96), rgb(248 251 255 / .79));
+  box-shadow: inset 0 1px 1px white, 0 2px 5px rgb(0 0 0 / .09);
+}
+.card .hm-tile:not(.on, .adjust) .hm-ico svg { fill: rgb(var(--fg) / .82); }
 .hm-tile.dead { opacity: 0.5; }
 .hm-tile.on { text-shadow: none; }
 /* 大尺寸：一排一個的清單（跟 iPhone「家庭」大尺寸一樣：左邊圖示，右邊 房間／名稱／狀態） */

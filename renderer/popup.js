@@ -16,6 +16,7 @@ function render(device) {
   // 通知樣式：透明（模糊的桌布）／黑／白
   document.body.classList.toggle("light", device.theme === "light");
   document.body.classList.toggle("glass", device.theme === "glass");
+  if (device.theme === "glass") document.body.style.setProperty("--t", String(Math.max(0, Math.min(100, device.tint ?? 30)) / 100));
   setGlass(device.theme === "glass" ? device.glass : null);
   const b = device.battery;
   // 充電中：圓環一定是綠色，中間一個閃電
@@ -48,6 +49,7 @@ function setGlass(g) {
   el.style.backgroundPosition = `${g.x - ox + GLASS_BLEED}px ${g.y - oy + GLASS_BLEED}px`;
   const img = new Image();
   img.onload = () => {
+    if (glassKey !== key) return;
     // 量瀏海後面那一塊的平均亮度
     const c = document.createElement("canvas");
     c.width = 40; c.height = 8;
@@ -66,7 +68,7 @@ function lumOf(data, color) {
     const [r, g, b] = (String(color).match(/\d+/g) || [0, 0, 0]).map(Number);
     sum = 0.2126 * r + 0.7152 * g + 0.0722 * b; n = 1;
   } else for (let i = 0; i < data.length; i += 4) { sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]; n++; }
-  document.body.classList.toggle("glass-light", sum / n / 255 > 0.62);
+  document.body.classList.toggle("glass-light", sum / n / 255 > 0.5);
 }
 
 // 打開前先把內容（名稱的中文字型、產品插圖、圓環）準備好、畫好一次，再開始動畫；
