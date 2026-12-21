@@ -177,7 +177,7 @@ function renderBluetooth() {
   $("btLow").checked = bt.notifyLow;
   $("btThreshold").value = bt.lowThreshold;
   $("btThresholdOut").textContent = `${bt.lowThreshold}%`;
-  const ps = state.settings.popupStyle || (state.settings.background === "light" ? "light" : "dark"); // 沒選過＝跟著小組件
+  const ps = state.settings.popupStyle || (state.settings.background === "glass" ? "glass" : state.settings.background === "light" ? "light" : "dark"); // 沒選過＝跟著小組件
   document.querySelectorAll("#popupStyle [data-ps]").forEach((b) => b.classList.toggle("on", b.dataset.ps === ps));
   renderDevices();
 }

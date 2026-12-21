@@ -40,7 +40,7 @@ const setTint = (v) => document.body.style.setProperty("--t", String(Math.min(10
 setTint(30);
 api.onTint?.(setTint);
 // 背景：自動（跟著 Windows 深淺色）／透明玻璃／深色／淺色／不同色調
-// 不同色調＝玻璃＋桌布主色；透明和不同色調在 Windows 淺色模式時變成白霧＋黑字
+// 不同色調＝玻璃＋桌布主色；透明模式依桌布亮度換字色
 let bgStyle = "glass";
 const setBackground = (b) => {
   const style = typeof b === "string" ? b : b?.style || "glass";
@@ -121,7 +121,8 @@ function computeWallRect(area, scale) {
 
 function layoutBackdrop(inst, x = inst.x, y = inst.y) {
   const st = inst.backdrop.style;
-  if (!wall) { st.display = "none"; return; }
+  inst.el.classList.toggle("no-wall", !wall);
+  if (!wall) { st.display = "none"; updateInk(inst, x, y); return; }
   st.display = "";
   if (wall.mode === "color") { st.background = wall.color; updateInk(inst, x, y); return; }
   if (!wallRect) return;
@@ -169,7 +170,9 @@ function loadWallLum() {
     return;
   }
   const img = new Image();
+  const url = wall.url;
   img.onload = () => {
+    if (wall?.url !== url) return;
     const W = 120, H = Math.max(1, Math.round((W * img.height) / img.width));
     const c = document.createElement("canvas");
     c.width = W; c.height = H;
@@ -211,7 +214,7 @@ function tintOf([r, g, b], light) {
   const s = Math.round(Math.min(0.6, Math.max(0.18, s0)) * 100);
   return light ? `hsl(${h} ${s}% 88% / 0.82)` : `hsl(${h} ${s}% 24% / 0.8)`;
 }
-// ★ 亮度門檻：超過 0.62 換黑字、低於 0.55 換回白字（中間不動，拖來拖去不會一直閃）
+// 明暗門檻錯開，拖過接近中灰的區域時不反覆換色。
 function updateInk(inst, x = inst.x, y = inst.y) {
   cardLum.rgb = null;
   const l = cardLum(inst, x, y);
@@ -223,21 +226,17 @@ function updateInk(inst, x = inst.x, y = inst.y) {
   const solid = kind === "calendar" || kind === "pinterest", forceGlass = (kind === "battery" || kind === "home") && !bc.contains("bg-glass");
   inst.el.classList.toggle("solid-dark", solid && !light);
   inst.el.classList.toggle("solid-light", solid && light);
-  // 電量跟 iPhone 一樣：淺色模式也是白字，只是玻璃淡一點
-  const battLight = kind === "battery" && light;
-  inst.el.classList.toggle("glass-force", forceGlass || battLight);
-  inst.el.classList.toggle("batt-light", battLight);
-  if (solid) { inst.el.classList.remove("on-light"); return; }
-  if (battLight) { inst.el.classList.remove("on-light"); return; }
-  if (forceGlass && light) { inst.el.classList.add("on-light"); return; }
-  if (bc.contains("tinted")) inst.el.style.setProperty("--tint-bg", tintOf(cardLum.rgb || (wallLum?.flat != null ? String(wall.color).match(/\d+/g).map(Number) : [60, 70, 90]), bc.contains("sys-light")));
-  // Windows 淺色模式：透明／不同色調一律白霧黑字；不同色調在深色模式一律白字
-  if (bc.contains("sys-light") && bc.contains("bg-glass")) { inst.el.classList.add("on-light"); return; }
-  if (bc.contains("tinted")) { inst.el.classList.remove("on-light"); return; }
-  if (l == null) return;
-  const on = inst.el.classList.contains("on-light");
-  if (!on && l > 0.62) inst.el.classList.add("on-light");
-  else if (on && l < 0.55) inst.el.classList.remove("on-light");
+  const tinted = bc.contains("tinted");
+  const lens = !solid && !tinted && (bc.contains("bg-glass") || forceGlass);
+  const classes = inst.el.classList;
+  classes.toggle("glass-force", forceGlass);
+  classes.toggle("lens", lens);
+  if (tinted && !solid) {
+    const rgb = cardLum.rgb || (wallLum?.flat != null ? String(wall.color).match(/\d+/g).map(Number) : [60, 70, 90]);
+    inst.el.style.setProperty("--tint-bg", tintOf(rgb, light));
+  }
+  const threshold = classes.contains("on-light") ? .46 : .53;
+  classes.toggle("on-light", lens ? l != null && l > threshold : tinted && !solid && light);
 }
 
 api.onHostInit?.((d) => {
@@ -254,7 +253,7 @@ api.onHostInit?.((d) => {
   }
   wall = d.wall;
   wallRect = computeWallRect(d.area, d.scale);
-  if (wall?.url !== loadWallLum.url || wall?.mode === "color") { loadWallLum.url = wall?.url; loadWallLum(); }
+  if (!wall || wall.url !== loadWallLum.url || wall.mode === "color") { loadWallLum.url = wall?.url; loadWallLum(); }
   if (d.tint != null) setTint(d.tint);
   if (d.background) setBackground(d.background);
   if (d.fontWeight != null) setFont(d.fontWeight);

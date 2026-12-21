@@ -479,9 +479,9 @@ const bgPayload = () => ({ style: BG_STYLES.includes(settings.background) ? sett
 // 小組件現在是不是淺色的（通知沒選樣式時跟著它）
 const bgLight = () => settings.background === "light" || (sysLight && ["auto", "glass", "tinted"].includes(settings.background));
 
-// 通知樣式：設定裡選的「透明／黑／白」；沒選過就跟著小組件背景（淺色＝白，其他＝黑）
+// 通知樣式：設定裡選的「透明／黑／白」；沒選過就跟著小組件背景，未主動選透明時只用桌布，不新增螢幕擷取
 const popupTheme = () => ["glass", "dark", "light"].includes(settings.popupStyle) ? settings.popupStyle
-  : bgLight() ? "light" : "dark";
+  : settings.background === "glass" ? "glass" : bgLight() ? "light" : "dark";
 // 透明（玻璃）：跟小組件一樣，把桌布在通知後面的那一塊拿來模糊。算出桌布在通知視窗裡的位置和大小
 function popupGlass() {
   if (!wallInfo) return null;
@@ -519,7 +519,7 @@ const captureOrNothing = () => Promise.race([
 ]);
 const popupPayload = (d) => {
   const theme = popupTheme();
-  return { ...d, theme, glass: theme === "glass" ? behindShot || popupGlass() : null };
+  return { ...d, theme, tint: settings.tint, glass: theme === "glass" ? behindShot || popupGlass() : null };
 };
 // 把目前的通知送給畫面（通知視窗準備好、截圖也好了才送；兩邊誰後完成誰送）
 function sendPopup() {
@@ -536,7 +536,7 @@ function showPopup(device) {
   clearTimeout(popupTimer);
   clearTimeout(popupKill);
   ensurePopup();
-  if (popupTheme() === "glass" && !stillOpen) {
+  if (settings.popupStyle === "glass" && !stillOpen) {
     behindShot = null;
     const cap = popupCapturing = captureOrNothing().then((g) => {
       if (popupCapturing !== cap) return;
@@ -551,6 +551,7 @@ function showPopup(device) {
 function hidePopup() {
   clearTimeout(popupTimer);
   popupDevice = null;
+  behindShot = popupCapturing = null;
   if (popup && !popup.isDestroyed()) {
     popup.setIgnoreMouseEvents(true, { forward: true });
     popup.webContents.send("popup:close");
@@ -1358,7 +1359,7 @@ ipcMain.handle("google:calendars", async () => {
   catch (e) { return { error: e.message, loginExpired: !!e.loginExpired }; }
 });
 ipcMain.handle("google:choose", (_e, id, on) => { google.chooseCalendar(String(id), !!on); return calendar.refresh(); });
-ipcMain.on("popup:close", () => { clearTimeout(popupTimer); popupDevice = null; popup?.setIgnoreMouseEvents(true, { forward: true }); schedulePopupKill(); }); // 瀏海收回去了
+ipcMain.on("popup:close", () => { clearTimeout(popupTimer); popupDevice = behindShot = popupCapturing = null; popup?.setIgnoreMouseEvents(true, { forward: true }); schedulePopupKill(); }); // 瀏海收回去了
 
 /* ───────── 智慧家庭：Philips Hue（本機 Bridge） ───────── */
 const hue = createHue(settings, saveSettings, log);
