@@ -481,12 +481,6 @@ button.setup-msg { border: 0; background: none; color: inherit; font: inherit; c
   --r-inner: 24px;
   corner-shape: superellipse(1.55);
 }
-.widget-caption {
-  position: absolute; top: 0; left: 0; pointer-events: none;
-  color: #fff; font-size: 13px; font-weight: 600; text-align: center;
-  text-shadow: 0 1px 3px rgb(12 26 44 / .46);
-}
-.widget-caption.snapping { transition: transform .28s cubic-bezier(.32, 1.2, .45, 1); }
 body .card.glass-panel.lens:not(.dragging) { box-shadow: 0 1px 2px rgb(12 30 51 / .07); }
 body .card.glass-panel.lens::before {
   box-shadow: inset 0 0 0 .65px rgb(19 41 67 / .72),

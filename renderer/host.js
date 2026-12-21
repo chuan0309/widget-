@@ -315,10 +315,6 @@ function createInstance(item) {
   const singleKind = inst.kinds.length === 1 && inst.kinds[0];
   if (singleKind === "home" || singleKind === "battery") {
     el.classList.add("glass-panel", singleKind + "-card");
-    inst.caption = document.createElement("div");
-    inst.caption.className = "widget-caption";
-    inst.caption.textContent = singleKind === "home" ? "家庭" : "電池";
-    document.body.append(inst.caption);
   }
   placeInstance(inst);
   document.body.append(el);
@@ -328,21 +324,12 @@ function createInstance(item) {
 
 function placeInstance(inst) {
   inst.el.style.transform = `translate(${inst.x}px, ${inst.y}px)`;
-  if (inst.caption) {
-    const [w, h] = SIZES[inst.size];
-    inst.caption.style.width = w + "px";
-    inst.caption.style.transform = `translate(${inst.x}px, ${inst.y + h}px)`;
-    const space = inst.y + grid.py + TILE > hostRect.height ? 28 : Math.round(grid.py - TILE);
-    inst.caption.style.lineHeight = Math.min(28, space) + "px";
-    inst.caption.classList.toggle("snapping", inst.el.classList.contains("snapping"));
-  }
   layoutBackdrop(inst);
 }
 
 function destroyInstance(inst) {
   inst.timers.forEach(clearInterval);
   for (const [kind, pane] of inst.panes) WIDGETS[kind].unmount?.(pane, inst);
-  inst.caption?.remove();
   inst.el.remove();
 }
 
@@ -446,10 +433,7 @@ document.addEventListener("pointerup", (e) => {
   inst.el.classList.add("snapping");
   inst.x = spot.x; inst.y = spot.y;
   placeInstance(inst);
-  setTimeout(() => {
-    inst.el.classList.remove("snapping");
-    inst.caption?.classList.remove("snapping");
-  }, 300);
+  setTimeout(() => inst.el.classList.remove("snapping"), 300);
   api.hostMove(inst.key, inst.x, inst.y);
   setInteractive(!!document.elementFromPoint(e.clientX, e.clientY)?.closest(".card"));
 });
