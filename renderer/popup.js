@@ -13,11 +13,13 @@ function render(device) {
   $("sub").textContent = low ? "電量偏低，記得充電" : charging ? "充電中" : "已連線";
   // 白色立體產品插圖（重新放進去，入場動畫才會每次都播）
   $("dev").innerHTML = deviceArtFor(device.name, deviceType(device.name, device.cod));
-  // 通知樣式：透明（模糊的桌布）／黑／白
-  document.body.classList.toggle("light", device.theme === "light");
-  document.body.classList.toggle("glass", device.theme === "glass");
-  if (device.theme === "glass") document.body.style.setProperty("--t", String(Math.max(0, Math.min(100, device.tint ?? 30)) / 100));
-  setGlass(device.theme === "glass" ? device.glass : null);
+  const glass = device.theme === "glass" || device.theme === "smoke";
+  const body = document.body;
+  body.classList.toggle("light", device.theme === "light");
+  body.classList.toggle("glass", glass);
+  body.classList.toggle("smoke", device.theme === "smoke");
+  if (glass) body.style.setProperty("--t", String(Math.max(0, Math.min(100, device.tint ?? 30)) / 100));
+  setGlass(glass ? device.glass : null);
   const b = device.battery;
   // 充電中：圓環一定是綠色，中間一個閃電
   const bolt = charging ? `<svg class="bolt" viewBox="0 0 12 18"><path d="M7.2 0 0 10.2h4.6L3.6 18 12 7.2H7.1z"/></svg>` : "";
@@ -31,10 +33,11 @@ let glassKey = "";
 function setGlass(g) {
   const el = $("glass");
   const key = g ? JSON.stringify({ ...g, url: g.id ? "" : g.url }) : ""; // 截圖有編號就用編號比，不用比整張圖
-  if (key === glassKey) return;
+  if (key === glassKey && g) return;
+  document.body.classList.toggle("no-wall", !g);
   glassKey = key;
   el.style.cssText = "";
-  document.body.classList.remove("glass-light");
+  document.body.classList.remove("glass-light", "mixed");
   if (!g) return;
   // 位置是對整個通知視窗算的，換成對瀏海本身（瀏海在視窗裡置中、貼著上緣）
   const ox = notch.offsetLeft, oy = notch.offsetTop;
@@ -48,6 +51,9 @@ function setGlass(g) {
   el.style.backgroundSize = `${g.w}px ${g.h}px`;
   el.style.backgroundPosition = `${g.x - ox + GLASS_BLEED}px ${g.y - oy + GLASS_BLEED}px`;
   const img = new Image();
+  img.onerror = () => {
+    if (glassKey === key) document.body.classList.add("no-wall");
+  };
   img.onload = () => {
     if (glassKey !== key) return;
     // 量瀏海後面那一塊的平均亮度
@@ -63,12 +69,22 @@ function setGlass(g) {
 }
 const GLASS_BLEED = 40; // 模糊的那塊比瀏海大一圈，邊緣才不會變淡
 function lumOf(data, color) {
-  let sum = 0, n = 0;
+  let sum = 0, n = 0, bright = 0, dark = 0;
   if (color) {
     const [r, g, b] = (String(color).match(/\d+/g) || [0, 0, 0]).map(Number);
     sum = 0.2126 * r + 0.7152 * g + 0.0722 * b; n = 1;
-  } else for (let i = 0; i < data.length; i += 4) { sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]; n++; }
-  document.body.classList.toggle("glass-light", sum / n / 255 > 0.5);
+  } else {
+    // 沿用 40×8 的亮度取樣，跨越高反差背景時增加霧度。
+    for (let i = 0; i < data.length; i += 4) {
+      const l = .2126 * data[i] + .7152 * data[i + 1] + .0722 * data[i + 2];
+      sum += l;
+      n++;
+      if (l > 180) bright++;
+      if (l < 90) dark++;
+    }
+  }
+  document.body.classList.toggle("mixed", Math.min(bright, dark) > n * .08);
+  document.body.classList.toggle("glass-light", sum / n > 148);
 }
 
 // 打開前先把內容（名稱的中文字型、產品插圖、圓環）準備好、畫好一次，再開始動畫；

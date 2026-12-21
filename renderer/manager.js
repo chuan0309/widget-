@@ -247,7 +247,7 @@ function makeSortable(box, onDrop) {
 // 電量小組件：顯示哪些、順序
 function renderBatteryList() {
   const prefs = state.settings.batteryWidget || { hidden: {}, order: [] };
-  $("battSmall").value = prefs.small || "arc";
+  $("battSmall").value = prefs.small || "ios";
   const known = [...state.devices];
   const order = (prefs.order || []).filter((id) => known.some((d) => d.id === id));
   for (const d of known.sort((a, b) => a.name.localeCompare(b.name))) if (!order.includes(d.id)) order.push(d.id);

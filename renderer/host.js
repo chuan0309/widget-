@@ -231,6 +231,7 @@ function updateInk(inst, x = inst.x, y = inst.y) {
   const classes = inst.el.classList;
   classes.toggle("glass-force", forceGlass);
   classes.toggle("lens", lens);
+  if (kind === "home") classes.toggle("bright-wall", l != null && l > .73);
   if (tinted && !solid) {
     const rgb = cardLum.rgb || (wallLum?.flat != null ? String(wall.color).match(/\d+/g).map(Number) : [60, 70, 90]);
     inst.el.style.setProperty("--tint-bg", tintOf(rgb, light));
@@ -311,6 +312,14 @@ function createInstance(item) {
     mountPane(item.kinds[0], el);
   }
 
+  const singleKind = inst.kinds.length === 1 && inst.kinds[0];
+  if (singleKind === "home" || singleKind === "battery") {
+    el.classList.add("glass-panel", singleKind + "-card");
+    inst.caption = document.createElement("div");
+    inst.caption.className = "widget-caption";
+    inst.caption.textContent = singleKind === "home" ? "家庭" : "電池";
+    document.body.append(inst.caption);
+  }
   placeInstance(inst);
   document.body.append(el);
   setTimeout(() => el.classList.remove("enter"), 700); // 入場動畫只播一次
@@ -319,12 +328,21 @@ function createInstance(item) {
 
 function placeInstance(inst) {
   inst.el.style.transform = `translate(${inst.x}px, ${inst.y}px)`;
+  if (inst.caption) {
+    const [w, h] = SIZES[inst.size];
+    inst.caption.style.width = w + "px";
+    inst.caption.style.transform = `translate(${inst.x}px, ${inst.y + h}px)`;
+    const space = inst.y + grid.py + TILE > hostRect.height ? 28 : Math.round(grid.py - TILE);
+    inst.caption.style.lineHeight = Math.min(28, space) + "px";
+    inst.caption.classList.toggle("snapping", inst.el.classList.contains("snapping"));
+  }
   layoutBackdrop(inst);
 }
 
 function destroyInstance(inst) {
   inst.timers.forEach(clearInterval);
   for (const [kind, pane] of inst.panes) WIDGETS[kind].unmount?.(pane, inst);
+  inst.caption?.remove();
   inst.el.remove();
 }
 
@@ -428,7 +446,10 @@ document.addEventListener("pointerup", (e) => {
   inst.el.classList.add("snapping");
   inst.x = spot.x; inst.y = spot.y;
   placeInstance(inst);
-  setTimeout(() => inst.el.classList.remove("snapping"), 300);
+  setTimeout(() => {
+    inst.el.classList.remove("snapping");
+    inst.caption?.classList.remove("snapping");
+  }, 300);
   api.hostMove(inst.key, inst.x, inst.y);
   setInteractive(!!document.elementFromPoint(e.clientX, e.clientY)?.closest(".card"));
 });
@@ -937,11 +958,11 @@ const battGlyph = (it) => it.battery == null ? "" :
   `<span class="bglyph ${it.charging ? "charging" : it.battery <= 20 ? "low" : ""}"><i style="width:${Math.max(6, it.battery)}%"></i>${it.charging ? `<svg viewBox="-1 -1 14 20"><path d="${BOLT_PATH}"/></svg>` : ""}</span>`;
 
 // 版型：大＝清單 8 台；中＝4 台以內全圓環（% 在下面），超過就 8 台開口圓弧；
-// 小＝看管理程式選的樣式：開口圓弧 4 台（預設）／iOS 全圓 4 台／只放 1 台
+// 小＝看管理程式選的樣式：開口圓弧 4 台／iOS 全圓 4 台（預設）／只放 1 台
 function battLayout(inst, count) {
   if (inst.size === "l") return { kind: "list", per: 8 };
   if (inst.size === "m") return count <= 4 ? { kind: "rings", per: 4 } : { kind: "arcs8", per: 8 };
-  const style = store.batteryPrefs.small || "arc";
+  const style = store.batteryPrefs.small || "ios";
   if (style === "one") return { kind: "one", per: 1 };
   return { kind: style === "ios" ? "ios" : "arcs4", per: 4 };
 }
@@ -981,7 +1002,7 @@ WIDGETS.battery = {
       body = `<div class="batt-one" title="${tip(it)}">${battRing(it, { size: 118, sw: 10, open: true, pct: true, ic: 0.34 })}<b>${esc(it.name)}</b></div>`;
     } else {
       const ios = kind === "ios";
-      body = show.map((it) => `<div class="batt-cell" title="${tip(it)}">${battRing(it, ios ? { size: 62, sw: 6 } : { size: 60, sw: 5.5, open: true, pct: true })}</div>`).join("");
+      body = show.map((it) => `<div class="batt-cell" title="${tip(it)}">${battRing(it, ios ? { size: 67, sw: 6.2, ic: .46 } : { size: 60, sw: 5.5, open: true, pct: true })}</div>`).join("");
     }
     const dots = pages > 1 ? `<div class="dots">${Array.from({ length: pages }, (_, i) => `<i class="${i === inst.battPage ? "on" : ""}"></i>`).join("")}</div>` : "";
     setHTML(pane, `<div class="batt b-${kind}" style="--rows:${per}">${body}</div>${dots}`);
@@ -1217,8 +1238,15 @@ function homeItems(d) {
   return (d.items || []).filter((it) => !p.hidden?.[it.id]).sort((a, b) => rank(a) - rank(b));
 }
 // 方塊：左上角圖示，下面兩行「房間／名稱」（照 iPhone「家庭」小工具）
-const homeIcon = (it) => homeIconHTML(homeIconName(it, store.home?.prefs?.icons));
-const homeTop = (it) => it.reachable === false ? "沒有回應" : it.kind === "room" ? it.name : it.kind === "ac" && !it.on ? "關閉" : it.kind === "fan" && it.on && it.pct ? `風速 ${it.pct}%` : it.room || "";
+function homeIcon(it) {
+  const name = homeIconName(it, store.home?.prefs?.icons);
+  if (name !== "bulb") return homeIconHTML(name);
+  return `<svg class="hm-bulb" viewBox="0 0 20 20" aria-hidden="true">
+    <path d="M3 6a5.25 5.25 0 1 1 10.5 0c0 2.3-1.5 3.5-1.5 6.3v1.1a.8.8 0 0 1-.8.8H5.3a.8.8 0 0 1-.8-.8v-1.1C4.5 9.5 3 8.3 3 6Z"/>
+    <rect x="4.5" y="15.2" width="7.5" height="1.4" rx=".7"/><path d="M6 17.6h4.5a2.5 2.5 0 0 1-4.5 0Z"/>
+  </svg>`;
+}
+const homeTop = (it) => it.reachable === false ? "沒有回應" : it.kind === "room" ? it.name : it.kind === "ac" && !it.on ? it.room || "關閉" : it.kind === "fan" && it.on && it.pct ? `風速 ${it.pct}%` : it.room || "";
 const homeName = (it) => it.kind === "room" ? "燈光" : it.name;
 // 大尺寸清單的第三行：亮度／冷氣目標溫度／開關（跟 iPhone 一樣）
 const homeState = (it) => {

@@ -480,7 +480,8 @@ const bgPayload = () => ({ style: BG_STYLES.includes(settings.background) ? sett
 const bgLight = () => settings.background === "light" || (sysLight && ["auto", "glass", "tinted"].includes(settings.background));
 
 // 通知樣式：設定裡選的「透明／黑／白」；沒選過就跟著小組件背景，未主動選透明時只用桌布，不新增螢幕擷取
-const popupTheme = () => ["glass", "dark", "light"].includes(settings.popupStyle) ? settings.popupStyle
+const POPUP_THEMES = ["glass", "smoke", "dark", "light"];
+const popupTheme = () => POPUP_THEMES.includes(settings.popupStyle) ? settings.popupStyle
   : settings.background === "glass" ? "glass" : bgLight() ? "light" : "dark";
 // 透明（玻璃）：跟小組件一樣，把桌布在通知後面的那一塊拿來模糊。算出桌布在通知視窗裡的位置和大小
 function popupGlass() {
@@ -519,7 +520,8 @@ const captureOrNothing = () => Promise.race([
 ]);
 const popupPayload = (d) => {
   const theme = popupTheme();
-  return { ...d, theme, tint: settings.tint, glass: theme === "glass" ? behindShot || popupGlass() : null };
+  const glass = theme === "glass" ? behindShot || popupGlass() : theme === "smoke" ? popupGlass() : null;
+  return { ...d, theme, tint: settings.tint, glass };
 };
 // 把目前的通知送給畫面（通知視窗準備好、截圖也好了才送；兩邊誰後完成誰送）
 function sendPopup() {
@@ -987,7 +989,7 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
     settings.fontWeight = fontWeightOf(patch.fontWeight);
     sendToKind(null, "glass:font", settings.fontWeight); // 只換字體，不用整個重來（拖滑桿時才順）
   }
-  if (["glass", "dark", "light"].includes(patch.popupStyle)) settings.popupStyle = patch.popupStyle;
+  if (POPUP_THEMES.includes(patch.popupStyle)) settings.popupStyle = patch.popupStyle;
   if (BG_STYLES.includes(patch.background)) {
     settings.background = patch.background;
     sendToKind(null, "glass:background", bgPayload());
