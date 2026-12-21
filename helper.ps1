@@ -310,6 +310,8 @@ using System.Text;
 using System.Threading;
 public static class StdinPump {
   static readonly ConcurrentQueue<string> lines = new ConcurrentQueue<string>();
+  static readonly AutoResetEvent wake = new AutoResetEvent(false);
+  public static void Wait(int ms) { wake.WaitOne(ms); }
   static volatile bool closed;
   public static bool Closed { get { return closed && lines.IsEmpty; } }
   public static void Start() {
@@ -317,9 +319,10 @@ public static class StdinPump {
       try {
         var r = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
         string l;
-        while ((l = r.ReadLine()) != null) lines.Enqueue(l);
+        while ((l = r.ReadLine()) != null) { lines.Enqueue(l); wake.Set(); }
       } catch {}
       closed = true;
+      wake.Set();
     });
     t.IsBackground = true;
     t.Start();
@@ -336,7 +339,8 @@ function Emit([string]$kind, [string]$json) {
   if ($json -and $json -ne $last[$kind]) {
     [Console]::Out.WriteLine("$kind $json")
     [Console]::Out.Flush()
-    $last[$kind] = $json
+    # Art is already sent once per track. Don't retain its base64 copy here.
+    if ($kind -ne 'mart') { $last[$kind] = $json }
   }
 }
 
@@ -400,6 +404,7 @@ function Update-Pods {
     $script:podsRetry = (Get-Date).AddSeconds(30)
     try { $podsWatcher.Start() } catch {}
   }
+  $updated = $false
   $events = @(Get-Event -SourceIdentifier 'pods-adv' -ErrorAction SilentlyContinue)
   $now = Get-Date
   foreach ($ev in $events) {
@@ -412,20 +417,21 @@ function Update-Pods {
         if (-not $p -or ($p.left -eq $null -and $p.right -eq $null)) { continue }
         # keep the strongest AirPods; switch to a weaker one only after 30 s without the strong one
         if (-not $podsBest -or $p.rssi -ge $podsBest.p.rssi - 3 -or ($now - $podsBest.at).TotalSeconds -gt 30) {
+          $updated = $true
           $script:podsBest = @{ p = $p; at = $now }
         }
       }
     } catch {}
     Remove-Event -EventIdentifier $ev.EventIdentifier -ErrorAction SilentlyContinue
   }
-  if ($podsBest) {
+  if ($updated) {
     $out = [ordered]@{}; foreach ($k in $podsBest.p.Keys) { if ($k -ne 'rssi') { $out[$k] = $podsBest.p[$k] } }
     $out.seen = $podsBest.at.ToString('HH:mm')   # changes once a minute so main.js knows they are still around
     Emit 'pods' (ConvertTo-Json -InputObject $out -Compress)
   }
 }
 
-# ----- Now playing (Spotify or any app that shows in the Windows media flyout) -----
+# ----- Now playing (Spotify) -----
 # Reads the same "Global System Media Transport Controls" the volume flyout uses:
 # title, artist, album art, play state, position. No login needed.
 $mediaReady = $false
@@ -444,12 +450,14 @@ $mediaKey = ''
 $mediaArtTries = 0
 $mediaDue = [datetime]::MinValue
 
-# Prefer Spotify; otherwise whatever Windows thinks is the current player
+# Avoid fetching metadata and artwork from unrelated players.
 function Get-MediaSession {
   if (-not $mediaReady) { return $null }
   try {
     foreach ($x in $mediaMgr.GetSessions()) { if ($x.SourceAppUserModelId -match 'spotify') { return $x } }
-    return $mediaMgr.GetCurrentSession()
+    $current = $mediaMgr.GetCurrentSession()
+    if ($current -and $current.SourceAppUserModelId -match 'spotify') { return $current }
+    return $null
   } catch { return $null }
 }
 
@@ -548,8 +556,15 @@ while ($true) {
     } elseif ($line -match '^pods (on|off)$') {
       Set-Pods ($Matches[1] -eq 'on')
     } elseif ($line -match '^media (on|off)$') {
-      $mediaWanted = ($Matches[1] -eq 'on'); $mediaKey = ''; $mediaDue = [datetime]::MinValue
+      $wanted = ($Matches[1] -eq 'on')
+      if ($wanted -ne $mediaWanted) {
+        $mediaWanted = $wanted
+        $mediaKey = ''
+        $last.media = ''
+        $mediaDue = [datetime]::MinValue
+      }
     } elseif ($line -match '^media (toggle|play|pause|next|prev)$') {
+      $last.media = ''  # Confirm optimistic UI even if the command fails.
       Invoke-Media $Matches[1]
     }
   }
@@ -564,5 +579,10 @@ while ($true) {
   }
   try { Update-Pods } catch {}
   if ($mediaWanted -and $now -ge $mediaDue) { try { Update-Media } catch {}; $mediaDue = (Get-Date).AddSeconds(1) }
-  Start-Sleep -Milliseconds 150
+  # Wake on stdin/EOF or the next poll. BLE events are queued separately.
+  $next = $due.bt
+  if ($mediaWanted -and $mediaDue -lt $next) { $next = $mediaDue }
+  $cap = if ($podsWanted -and $podsReady) { 500 } else { 8000 }
+  $wait = [math]::Max(1.0, [math]::Min([double]$cap, ($next - (Get-Date)).TotalMilliseconds))
+  [StdinPump]::Wait([int][math]::Ceiling($wait))
 }

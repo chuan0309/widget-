@@ -24,6 +24,7 @@
       "calendar.js",
       "google.js",
       "spotify.js",
+      "art-cache.js",
       "cwa.js",
       "bus.js",
       "phone-push.js",

@@ -9,6 +9,7 @@
 
 const { net, shell, safeStorage } = require("electron");
 const http = require("http");
+const ArtCache = require("./art-cache");
 const crypto = require("crypto");
 
 const AUTH_URL = "https://accounts.spotify.com/authorize";
@@ -145,6 +146,7 @@ function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
     const keep = S().clientId;
     settings.spotify = keep ? { clientId: keep } : {};
     fav = null;
+    imgCache.clear();
     save();
   }
 
@@ -160,7 +162,7 @@ function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
     return (list.find((i) => (i.width || 0) >= 160 && (i.width || 0) <= 320) || list[0]).url;
   };
   // 圖先在這裡下載成 data: 網址：小組件不用連外網，也能取顏色當背景
-  const imgCache = new Map();
+  const imgCache = new ArtCache(40, 4 * 1024 * 1024);
   async function toData(url) {
     if (!url) return null;
     if (imgCache.has(url)) return imgCache.get(url);
@@ -170,7 +172,6 @@ function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
       const buf = Buffer.from(await r.arrayBuffer());
       const data = `data:${r.headers.get("content-type") || "image/jpeg"};base64,${buf.toString("base64")}`;
       imgCache.set(url, data);
-      if (imgCache.size > 40) imgCache.delete(imgCache.keys().next().value);
       return data;
     } catch { return null; }
   }
