@@ -1,0 +1,35 @@
+/* Inter has optical sizes 14–32 and variable weights 100–900. Noto Sans TC
+   supplies Traditional Chinese glyphs at the same requested weight. */
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/Inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
+:root {
+  --ui-font: "Inter", "Noto Sans TC", "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
+  --caption-spacing: .006em;
+  --body-spacing: -.006em;
+  --title-spacing: -.016em;
+  font-kerning: normal;
+  font-optical-sizing: auto;
+  font-synthesis-weight: none;
+}
+
+/* Resolve the slider on the widget or its sample, where --fw is inherited.
+   Maintain a readable lower bound for small text and headroom for titles. */
+.pane, .font-sample {
+  --title-weight: var(--fw, 600);
+  --body-weight: max(300, calc(var(--title-weight) - 100));
+  --caption-weight: max(300, calc(var(--title-weight) - 150));
+  --date-weight: max(250, calc(var(--title-weight) - 180));
+  font-weight: var(--body-weight);
+  letter-spacing: var(--body-spacing);
+}
+
+/* Keep the full slider usable in bold mode (300–800 maps to 650–900).
+   Derive the other weights from the title as usual, without changing --fw. */
+.bold-text .pane, .font-sample.bold-text {
+  --title-weight: calc(500 + var(--fw, 600) * .5);
+}
