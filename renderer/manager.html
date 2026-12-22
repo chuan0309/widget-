@@ -52,14 +52,25 @@
     <!-- 外觀 -->
     <section data-section="look">
       <h1>外觀</h1>
-      <p class="lead">小組件的背景，跟 iPhone 一樣可以選透明、純色或染桌布的顏色。「透明玻璃」依桌布亮度調整字色。「自動」和「不同色調」跟隨 Windows 的深淺色模式。</p>
+      <p class="lead">「透明」會淡化照片和圖示的色彩，讓桌布透出來。「全彩」保留內容原色。「原色玻璃」沿用舊版透明玻璃的配色。</p>
       <h2>背景</h2>
       <div class="bg-grid">
-        <button class="bg-card" data-bg="auto"><span class="bg-swatch auto"><b>22°</b></span><span>自動</span></button>
-        <button class="bg-card" data-bg="glass"><span class="bg-swatch glass"><b>22°</b></span><span>透明玻璃</span></button>
+        <button class="bg-card" data-bg="clear"><span class="bg-swatch clear"><b>22°</b></span><span>透明</span><small>Clear</small></button>
+        <button class="bg-card" data-bg="auto"><span class="bg-swatch auto"><b>22°</b></span><span>全彩</span><small>自動深淺色</small></button>
+        <button class="bg-card" data-bg="glass"><span class="bg-swatch glass"><b>22°</b></span><span>原色玻璃</span></button>
         <button class="bg-card" data-bg="dark"><span class="bg-swatch dark"><b>22°</b></span><span>深色</span></button>
         <button class="bg-card" data-bg="light"><span class="bg-swatch light"><b>22°</b></span><span>淺色</span></button>
         <button class="bg-card" data-bg="tinted"><span class="bg-swatch tinted"><b>22°</b></span><span>不同色調</span></button>
+      </div>
+      <div class="group" id="clearOptions" hidden>
+        <div class="row">
+          <span class="row-text"><b>透明外觀</b><small>自動會跟隨 Windows 的深淺色模式</small></span>
+          <div class="seg" role="group" aria-label="透明外觀">
+            <button data-tone="light">淺色</button>
+            <button data-tone="dark">深色</button>
+            <button data-tone="auto">自動</button>
+          </div>
+        </div>
       </div>
       <h2>字體</h2>
       <div class="font-box">
