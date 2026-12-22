@@ -814,17 +814,17 @@ WIDGETS.aqi = {
     // 主要污染物：子指標最高的那個
     const main = AQI_POLLUTANTS.map(([k, label, full]) => [cur["us_aqi_" + k] ?? -1, label, full, k]).sort((a, b) => b[0] - a[0])[0];
     if (inst.size === "s") {
-      setHTML(pane, `<div class="aq">${head}<div class="aq-num">${v}</div><div class="aq-name" style="color:${color}">${name}</div>${bar}</div>`);
+      setHTML(pane, `<div class="aq">${head}<div class="aq-num">${v}</div><div class="aq-name" style="--aq-color:${color}">${name}</div>${bar}</div>`);
       return;
     }
     const sentence = `<div class="aq-desc">空氣品質指標為 ${v}${compare}。</div>`;
     if (inst.size === "m") {
-      setHTML(pane, `<div class="aq">${head}<div class="aq-row"><span class="aq-num">${v}</span><span class="aq-name" style="color:${color}">${name}</span></div>${sentence}${bar}</div>`);
+      setHTML(pane, `<div class="aq">${head}<div class="aq-row"><span class="aq-num">${v}</span><span class="aq-name" style="--aq-color:${color}">${name}</span></div>${sentence}${bar}</div>`);
       return;
     }
     const list = AQI_POLLUTANTS.map(([k, label]) => cur[k] == null ? "" :
       `<div class="aq-pol ${k === main[3] ? "main" : ""}"><span>${label}</span><b>${Math.round(cur[k])}</b><small>µg/m³</small></div>`).join("");
-    setHTML(pane, `<div class="aq">${head}<div class="aq-row"><span class="aq-num">${v}</span><span class="aq-name" style="color:${color}">${name}</span></div>
+    setHTML(pane, `<div class="aq">${head}<div class="aq-row"><span class="aq-num">${v}</span><span class="aq-name" style="--aq-color:${color}">${name}</span></div>
       ${sentence}${bar}
       <div class="aq-health">${health}</div>
       <div class="aq-sub">主要污染物：${main[1]}（${main[2]}）</div>

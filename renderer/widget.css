@@ -5,7 +5,7 @@
 /* 像 iPhone 的「時鐘」小組件：白色錶面幾乎填滿、60 格細刻度＋粗的整點刻度、
    粗體數字在刻度內側、Apple 造型的指針（靠中心一小段是細的）、橘色秒針 */
 .analog {
-  --d: 150px;
+  --d: 146px;
   position: relative; flex-shrink: 0;
   width: var(--d); height: var(--d);
   border-radius: 50%;
@@ -15,7 +15,7 @@
 .analog::before { /* 60 格小刻度（灰、短） */
   content: ""; position: absolute; inset: 2.5%; border-radius: 50%;
   background: repeating-conic-gradient(from -0.35deg, rgba(0, 0, 0, 0.32) 0 0.7deg, transparent 0.7deg 6deg);
-  -webkit-mask: radial-gradient(circle closest-side, transparent 91.5%, #000 92%);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 94%, #000 94.5%);
 }
 .analog::after { /* 整點刻度（黑、比較長、比較粗） */
   content: ""; position: absolute; inset: 2.5%; border-radius: 50%;
@@ -45,8 +45,8 @@
 /* 世界時鐘（大）：2×2，城市名＋時差；晚上的城市錶面變深色 */
 .world { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; padding: 14px 12px 10px; }
 .wc { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 0; }
-.size-l .wc .analog { --d: 118px; }
-.wc b { font-size: 14px; font-weight: 700; margin-top: 6px; line-height: 1.1; }
+.size-l .wc .analog { --d: 112px; }
+.wc b { font-size: 14px; font-weight: 700; margin-top: 4px; line-height: 1.1; }
 .wc small { font-size: 11px; color: var(--ink-soft); }
 .wc.night .analog { background: #1c1c1e; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
 .wc.night .num { color: #fff; }
@@ -64,7 +64,9 @@
 .size-s .clock { flex-direction: column; }
 .size-s .clock-meta { display: none; }
 .size-s .digital, .size-s .clock-date, .size-s .lunar { display: none; }
-.size-m .clock { gap: 22px; }
+.size-m .clock { gap: 18px; }
+.pane.clock .num { font-weight: 620; }
+.pane.clock .digital { letter-spacing: -.045em; }
 .size-m .analog { --d: 146px; }
 .size-m .clock-meta, .size-l .clock-meta { display: none; }
 .size-l .clock { flex-direction: column; gap: 14px; }
@@ -74,37 +76,41 @@
 .size-l .clock-date { margin-top: 4px; }
 
 /* ───────── 天氣 ───────── */
-.wt { height: 100%; padding: var(--pad); display: flex; flex-direction: column; }
+.wt { height: 100%; padding: 14px 18px; display: flex; flex-direction: column; }
 /* 像 Apple 的天氣：用天空的顏色當背景（白天、晚上、陰天、下雨不一樣） */
-.pane.weather { --sky: linear-gradient(180deg, #2f6fd6, #5aa2ec); background: var(--sky); --fg: 255 255 255; --ink: #fff; --ink-soft: rgba(255, 255, 255, 0.72); color: #fff; }
+.pane.weather { text-shadow: none; --sky: linear-gradient(180deg, #2f6fd6, #5aa2ec); background: var(--sky); --fg: 255 255 255; --ink: #fff; --ink-soft: rgba(255, 255, 255, 0.72); color: #fff; }
 /* 顏色取自 iPhone 天氣小組件的截圖 */
-.pane.weather.sky-clear { --sky: linear-gradient(180deg, #2c6ccb, #5b9ee6); }
+.pane.weather.sky-clear { --sky: linear-gradient(165deg, #1a62b9, #599fdb); }
 .pane.weather.sky-cloud { --sky: linear-gradient(180deg, #5d6c82, #7c8ba0); }
 .pane.weather.sky-rain { --sky: linear-gradient(180deg, #4a5466, #5f6879); }
 .pane.weather.sky-snow { --sky: linear-gradient(180deg, #7d8ea6, #a6b4c6); }
 .pane.weather.sky-storm { --sky: linear-gradient(180deg, #2c313e, #444a59); }
-.pane.weather.sky-clear-night { --sky: linear-gradient(180deg, #292a3e, #2f3247 55%, #353b53); }
+.pane.weather.sky-clear-night { --sky: radial-gradient(ellipse at 88% 0%, #394669, transparent 60%), linear-gradient(165deg, #151e36, #344366); }
 .pane.weather.sky-cloud-night { --sky: linear-gradient(180deg, #292a3e, #31354a 55%, #353b52); }
 .pane.weather.sky-overcast-night { --sky: linear-gradient(180deg, #373b46, #353942 55%, #30343f); }
 .pane.weather.sky-rain-night { --sky: linear-gradient(180deg, #2b2f3d, #343947 55%, #3a3f4e); }
 .pane.weather.sky-sunset { --sky: linear-gradient(180deg, #58668a, #737c9f 40%, #908e9c 72%, #a09ba3); }
-.wt-top { display: flex; justify-content: space-between; align-items: flex-start; }
-.wt-city { font-size: 14px; font-weight: 600; }
+.wt-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.wt-top > :first-child { min-width: 0; }
+.wt-top .wt-desc { flex: none; }
+.wt-city { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; font-weight: 600; }
 .wt-temp { margin-top: 2px; font-family: "Inter", "Noto Sans TC", "Segoe UI Variable Display", "Segoe UI", sans-serif; font-size: 48px; font-weight: 300; line-height: 1.05; letter-spacing: -0.03em; }
-.wt-icon svg { width: 36px; height: 36px; }
+.wt-icon svg { display: block; width: 34px; height: 34px; margin-left: auto; }
 .wt-desc { font-size: 13px; font-weight: 600; line-height: 1.35; display: flex; flex-direction: column; text-align: right; }
 .wt-desc small { font-weight: 500; font-size: 12px; color: var(--ink-soft); }
 .size-s .wt-desc { margin-top: auto; text-align: left; }
-.wt-hours { margin-top: auto; display: flex; justify-content: space-between; padding-top: 8px; border-top: 0.5px solid rgb(var(--fg) / 0.25); }
+.wt-hours { margin-top: auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding-top: 8px; border-top: 0.5px solid rgb(var(--fg) / 0.25); }
 .wt-hour { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; }
 .wt-hour small { font-size: 11px; color: var(--ink-soft); font-weight: 600; white-space: nowrap; }
-.wt-hour svg { width: 26px; height: 26px; }
-.size-m .wt-temp { font-size: 40px; }
-.size-l .wt-hours { margin-top: 12px; padding-bottom: 10px; border-bottom: 0.5px solid rgb(var(--fg) / 0.25); }
+.wt-hour svg { width: 23px; height: 23px; }
+.size-m .wt-temp { font-size: 41px; }
+.size-m .wt-icon svg { width: 28px; height: 28px; }
+.size-m .wt-hour { gap: 1px; }
+.size-l .wt-hours { margin-top: 9px; padding-bottom: 9px; border-bottom: 0.5px solid rgb(var(--fg) / 0.25); }
 .wt-days { margin-top: 2px; display: flex; flex-direction: column; }
 /* 像 iPhone 天氣：每天一行、中間細線、最低溫淡色、溫度條在深色軌道上 */
 .wt-day {
-  display: grid; grid-template-columns: 36px 50px 30px 1fr 30px; align-items: center; gap: 6px;
+  display: grid; grid-template-columns: 34px 58px 32px 1fr 32px; align-items: center; gap: 6px;
   height: 30px; font-size: 14px; font-weight: 600;
 }
 .wt-day + .wt-day { border-top: 0.5px solid rgb(var(--fg) / 0.18); }
@@ -112,9 +118,9 @@
 .size-l .wt-days { flex: 1; min-height: 0; }
 .size-l .wt-day { flex: 1; height: auto; min-height: 26px; }
 .wt-dicon { display: flex; align-items: center; gap: 1px; line-height: 1; }
-.wt-day svg { width: 24px; height: 24px; flex-shrink: 0; }
+.wt-day svg { width: 22px; height: 22px; flex-shrink: 0; }
 .wt-rain { font-size: 11px; font-weight: 700; color: #64d2ff; }
-.wt-day .lo { color: rgb(var(--fg) / 0.5); text-align: right; }
+.wt-day .lo { color: rgb(var(--fg) / 0.68); text-align: right; }
 .wt-day .hi { text-align: right; }
 .wt-bar { height: 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.22); position: relative; }
 .wt-now {
@@ -123,35 +129,46 @@
 }
 .wt-bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
 
-/* ───────── 空氣品質 ───────── */
-/* 公車：跟日曆同一套樣式（彩色標題、淡底色方塊＋左邊色條） */
+/* ───────── 公車 ───────── */
 /* 白底（跟淺色的日曆一樣），不管桌布亮暗都固定白色 */
 .pane.bus { background: #fff; --fg: 0 0 0; --ink: #000; --ink-soft: rgb(60 60 67 / 0.62); color: #000; text-shadow: none; }
-.bs { height: 100%; padding: 14px var(--pad); display: flex; flex-direction: column; gap: 6px; }
-.bs-head { display: flex; justify-content: space-between; align-items: baseline; }
-.bs-head b { font-size: 15px; color: var(--ink); }
-.bs-head small { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--ink-soft); }
+.bs { height: 100%; padding: 13px 18px; display: flex; flex-direction: column; gap: 5px; }
+.bs-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.bs-head b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; color: var(--ink); }
+.bs-head small { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--ink-soft); }
 .bs-head svg.bs-ic { width: 13px; height: 13px; fill: currentColor; align-self: center; }
 .bs-msg { margin-top: auto; font-size: 13px; color: var(--ink-soft); }
-.bs-rows { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.bs-rows { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.bs-ev + .bs-ev { border-top: 1px solid rgb(60 60 67 / .11); }
 /* 每台車一列：沒有底色卡片，只有車號用顏色區分 */
-.bs-ev { flex: 1; max-height: 52px; min-height: 0; display: flex; align-items: center; gap: 8px; }
+.bs-ev { flex: 1; min-height: 0; display: flex; align-items: center; gap: 8px; }
 .bs-ev .bs-txt b { color: var(--c); }
 .bs-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
 .bs-txt b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bs-txt small { font-size: 11px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bs-min { flex: none; display: flex; align-items: baseline; gap: 2px; font-variant-numeric: tabular-nums; }
-.bs-min b { font-size: 22px; line-height: 1; }
+.bs-min b { font-size: 23px; letter-spacing: -.035em; line-height: 1; }
 .bs-min b.t { font-size: 15px; }
 .bs-min small { font-size: 11px; color: var(--ink-soft); }
 .bs-min.word { font-size: 13px; }
 .bs-min.soon { color: #1e9e45; }
 .size-s .bs-txt b { font-size: 14px; }
+.size-s .bs { padding-inline: 15px; }
+.size-l .bs { padding: 19px 20px; }
+.size-l .bs-head b { font-size: 18px; }
+.size-l .bs-txt b { font-size: 20px; }
+.size-l .bs-txt small { font-size: 14px; }
+.size-l .bs-min b:not(.t) { font-size: 32px; }
 .size-s .bs-min b { font-size: 18px; }
 .size-s .bs-ev { gap: 4px; }
 .bs-stale { font-size: 11px; color: var(--ink-soft); }
-.aq { height: 100%; padding: 14px var(--pad); display: flex; flex-direction: column; }
+/* ───────── 空氣品質 ───────── */
+.aq { height: 100%; padding: 16px 18px; display: flex; flex-direction: column; }
 .aq-head { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+.size-s .aq { padding: 17px 18px 22px; }
+.size-s .aq-num { font-size: 52px; }
+.aq .aq-name { color: color-mix(in srgb, var(--aq-color) 78%, var(--ink)); }
+.on-light .aq .aq-name, .bg-light .aq .aq-name { color: color-mix(in srgb, var(--aq-color) 43%, var(--ink)); }
 .aq-dots { width: 15px; height: 15px; fill: currentColor; }
 .aq-num { font-family: "Inter", "Noto Sans TC", "Segoe UI Variable Display", "Segoe UI", sans-serif; font-size: 46px; font-weight: 400; line-height: 1.05; letter-spacing: -0.02em; margin-top: auto; }
 .aq-name { font-size: 15px; font-weight: 700; }
@@ -160,7 +177,7 @@
 .aq-desc { font-size: 13px; font-weight: 600; margin-top: 6px; }
 /* 色條：0～500，綠→黃→橘→紅→紫→暗紅 */
 .aq-bar {
-  position: relative; height: 5px; border-radius: 3px; margin-top: 10px;
+  position: relative; height: 6px; border-radius: 3px; margin-top: 10px;
   background: linear-gradient(90deg, #34c759 0%, #ffcc00 20%, #ff9500 30%, #ff3b30 40%, #af52de 60%, #8e1b3a 100%);
 }
 .aq-bar b { position: absolute; top: 50%; width: 9px; height: 9px; translate: -50% -50%; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(20, 22, 28, 0.75); }
@@ -253,7 +270,7 @@ body.bg-light .bglyph svg { --bolt-cut: #fff; }
 }
 .mu { height: 100%; position: relative; }
 .mu button { color: inherit; }
-.mu-art { display: block; border-radius: 10px; object-fit: cover; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); cursor: pointer; flex-shrink: 0; background: rgba(255, 255, 255, 0.12); }
+.mu-art { display: block; border-radius: 16px; object-fit: cover; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35); cursor: pointer; flex-shrink: 0; background: rgba(255, 255, 255, 0.12); }
 .mu-noart { display: grid; place-items: center; }
 .mu-noart svg { width: 40%; height: 40%; fill: rgba(255, 255, 255, 0.6); }
 .mu-badge { position: absolute; width: 22px; height: 22px; cursor: pointer; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.3)); }
@@ -307,11 +324,11 @@ body.bg-light .bglyph svg { --bolt-cut: #fff; }
 .mu-top { display: flex; align-items: center; gap: 12px; position: relative; flex-shrink: 0; }
 .mu-top .mu-text { flex: 1; }
 .mu-top .mu-badge { position: static; flex-shrink: 0; }
-.mu-line { height: 3px; margin: 10px -16px; background: rgba(255, 255, 255, 0.22); flex-shrink: 0; }
+.mu-line { height: 3px; border-radius: 3px; overflow: hidden; margin: 9px 0; background: rgba(255, 255, 255, 0.22); flex-shrink: 0; }
 .mu-line i { display: block; height: 100%; width: 0; background: #fff; transition: width 1s linear; }
 .mu-combo .mu-grid { flex: 1; }
-.mu-cm .mu-art { width: 46px; height: 46px; border-radius: 7px; }
-.mu-cm .mu-play { width: 38px; height: 38px; }
+.mu-cm .mu-art { width: 46px; height: 46px; border-radius: 12px; }
+.mu-cm .mu-play { width: 36px; height: 36px; }
 .mu-cm .mu-play svg { width: 18px; height: 18px; }
 .mu-cl { padding: 16px; }
 .mu-cl .mu-top { align-items: center; }
@@ -321,7 +338,7 @@ body.bg-light .bglyph svg { --bolt-cut: #fff; }
 .mu-cl .mu-text small { font-size: 15px; }
 .mu-cl .mu-top .mu-badge { position: absolute; right: 0; top: 0; width: 24px; height: 24px; }
 .mu-cl .mu-top .mu-play { position: absolute; right: 0; bottom: 0; width: 44px; height: 44px; }
-.mu-cl .mu-line { margin: 16px -16px 6px; }
+.mu-cl .mu-line { margin: 14px 0 6px; }
 .mu-cl .mu-grid { column-gap: 14px; row-gap: 0; align-content: space-evenly; }
 /* 小：歌名可以換兩行 */
 .mu-s .mu-text b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -333,8 +350,11 @@ body.bg-light .bglyph svg { --bolt-cut: #fff; }
 .mu-fhead b { font-size: 13px; font-weight: 700; color: var(--ink-soft); }
 .mu-fhead .mu-badge { position: static; }
 .mu-grid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; align-content: center; }
-.mu-tile { aspect-ratio: 1; border-radius: 8px; overflow: hidden; padding: 0; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3); transition: transform 0.15s; background: rgba(255, 255, 255, 0.1); }
+.mu-tile { aspect-ratio: 1; min-width: 0; border-radius: 14px; overflow: hidden; padding: 0; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3); transition: transform 0.15s; background: rgba(255, 255, 255, 0.1); }
+.mu-tile:not(.artist), .mu-art { corner-shape: superellipse(1.55); }
 .mu-tile.artist { border-radius: 50%; }
+.pane .mu-text b { font-weight: min(850, calc(var(--fw, 600) + 100)); }
+.pane .mu-text small { font-weight: max(400, calc(var(--fw, 600) - 100)); }
 .mu-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .mu-tile:hover { transform: scale(1.05); }
 .mu-tile:active { transform: scale(0.95); }
@@ -353,7 +373,7 @@ body.bg-light .bglyph svg { --bolt-cut: #fff; }
 .mu-open:hover { background: rgb(var(--fg) / 0.26); }
 
 /* ───────── Google 日曆 ───────── */
-.cal { height: 100%; padding: 14px var(--pad); display: flex; gap: 14px; }
+.cal { height: 100%; padding: 15px 18px; display: flex; gap: 14px; }
 .cal-today { display: flex; flex-direction: column; flex-shrink: 0; }
 .cal-week { font-size: 13px; font-weight: 700; color: var(--red); }
 .cal-day { font-family: "Inter", "Noto Sans TC", "Segoe UI Variable Display", "Segoe UI", sans-serif; font-size: 44px; font-weight: 600; line-height: 1; margin-top: 2px; letter-spacing: -0.02em; }
@@ -370,21 +390,23 @@ body.bg-light .bglyph svg { --bolt-cut: #fff; }
 /* 行程：淡淡的底色、左邊色條、字也帶一點行事曆的顏色 */
 .cal-ev {
   display: flex; flex-direction: column;
-  padding: 3px 8px; border-left: 3px solid var(--c, #0a84ff); border-radius: 5px;
-  background: color-mix(in srgb, var(--c, #0a84ff) 24%, transparent);
+  padding: 3px 8px; border-left: 3px solid var(--c, #0a84ff); border-radius: 3px 10px 10px 3px;
+  background: color-mix(in srgb, var(--c, #0a84ff) 14%, transparent);
 }
 .cal-ev b { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb, var(--c, #0a84ff) 45%, var(--ink)); }
-.cal-ev small { font-size: 11px; color: color-mix(in srgb, var(--c, #0a84ff) 45%, var(--ink)); opacity: 0.85; }
+.cal-ev small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; line-height: 1.3; color: color-mix(in srgb, var(--c, #0a84ff) 45%, var(--ink)); opacity: 0.85; }
 .cal-more { font-size: 11px; color: var(--ink-soft); padding-left: 8px; border-left: 3px solid rgb(var(--fg) / 0.25); }
-.size-s .cal { flex-direction: column; gap: 6px; }
+.size-s .cal { flex-direction: column; gap: 4px; padding: 13px 16px; }
+.size-s .cal-head { line-height: 1.15; }
 .size-s .cal-day { font-size: 40px; }
 .size-s .cal-lunar { display: none; }
-.size-m .cal-today { width: 118px; }
+.size-m .cal-today { width: 118px; justify-content: center; }
+.size-m .cal-list { justify-content: safe center; }
 .size-l .cal { flex-direction: column; gap: 8px; }
 .cal-month-head { display: flex; justify-content: space-between; align-items: baseline; }
 .cal-month-head b { font-size: 15px; color: #ff6961; }
 .cal-month-head small { font-size: 12px; color: var(--ink-soft); }
-.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px 0; text-align: center; font-size: 11px; font-weight: 600; }
+.cal-grid { isolation: isolate; display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px 0; text-align: center; font-size: 11px; font-weight: 600; }
 .cal-grid .wd { color: var(--ink-soft); font-size: 10px; padding-bottom: 2px; }
 .cal-grid span { position: relative; height: 19px; display: grid; place-items: center; }
 /* 跟 iPhone 一樣：別的月份的日子留空、週末灰色、今天紅圈白字、有行程的日子下面一條紅線 */
@@ -416,9 +438,15 @@ body.bg-light .pane.pinterest { --pn-bg: #fff; }
 /* 跟 iPhone 的相片小組件一樣：卡片永遠是實心（深色模式深灰、淺色模式白），相片之間的縫就是卡片的顏色 */
 .card.solid-dark .pane.pinterest, .card.solid-light .pane.pinterest { --pn-bg: transparent; }
 .pn-grid { position: absolute; inset: var(--gap); display: grid; gap: var(--gap); }
+.pn-grid.n1 { inset: 0; }
 .pn-grid.n3 { grid-template-columns: repeat(3, 1fr); }
 .pn-grid.n6 { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); }
-.pn-cell { position: relative; overflow: hidden; border-radius: var(--r-inner); corner-shape: superellipse(1.5); background: rgb(var(--fg) / 0.08); }
+.pn-cell { position: relative; overflow: hidden; border-radius: 15px; corner-shape: superellipse(1.55); background: rgb(var(--fg) / 0.08); }
+.pn-grid.n1 .pn-cell { border-radius: 0; }
+.pn-grid:not(.n1) .pn-cell:first-child { border-top-left-radius: var(--r-inner); }
+.pn-grid:not(.n1) .pn-cell:last-child { border-bottom-right-radius: var(--r-inner); }
+.pn-grid .pn-cell:nth-child(3) { border-top-right-radius: var(--r-inner); }
+.pn-grid .pn-cell:nth-last-child(3) { border-bottom-left-radius: var(--r-inner); }
 .pn-photo {
   position: absolute; inset: 0; width: 100%; height: 100%;
   object-fit: cover; opacity: 0; transition: opacity 1.6s ease;
@@ -477,9 +505,7 @@ button.setup-msg { border: 0; background: none; color: inherit; font: inherit; c
 .hm-l { grid-template-rows: repeat(4, 1fr); }
 /* 家庭：外框和按鈕共用圓角曲線，8px 留白形成等寬的十字間距。 */
 .card.glass-panel {
-  --r: 35px;
   --r-inner: 24px;
-  corner-shape: superellipse(1.55);
 }
 body .card.glass-panel.lens:not(.dragging) { box-shadow: 0 1px 2px rgb(12 30 51 / .07); }
 body .card.glass-panel.lens::before {

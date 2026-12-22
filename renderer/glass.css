@@ -9,7 +9,7 @@
 :root {
   /* ═════════ Design Tokens（Apple Widget 風格）═════════
      ★ 想調整外觀，改這一區的數字就好 */
-  --r-card: 22px;        /* ★ 小組件圓角（macOS 約 22px） */
+  --r-card: 35px;        /* 統一小、中、大卡片的連續圓角 */
   --gap: 8px;            /* ★ 卡片裡方塊跟方塊、方塊跟邊的縫 */
   --r-inner: calc(var(--r-card) - var(--gap)); /* 內層圓角＝外層 − 縫（同心圓角，縫隙等寬） */
   --pad: 16px;           /* ★ 中、大的內距（小的是 14px，見 .size-s） */
@@ -74,7 +74,7 @@ body { --t: 0.3; }
   --r: var(--r-card);
   --pad: 16px;
   border-radius: var(--r);
-  corner-shape: superellipse(1.5);
+  corner-shape: superellipse(1.55);
   overflow: hidden;
   contain: layout style;
   touch-action: none;
@@ -101,7 +101,7 @@ body { --t: 0.3; }
   background: linear-gradient(var(--card-bg), var(--card-bg)), rgb(14 16 22 / calc(var(--t) * 0.42));
 }
 body.bg-light .card::after, body.bg-dark .card::after { background: var(--card-bg); }
-/* 1px 細邊：乾淨的一條線（不是漸層光邊） */
+/* 實色卡片保留細邊，避免在白底或照片上疊一層亮霧。 */
 .card::before {
   content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
   border-radius: inherit; corner-shape: inherit;
@@ -160,4 +160,8 @@ body .card.lens:not(.dragging) { box-shadow: var(--lens-shadow); }
 body .card.lens > .backdrop { filter: var(--lens-filter); transform: scale(1.035); }
 body .card.lens::after { background: var(--lens-face); }
 body .card.lens::before { box-shadow: var(--lens-edge); }
+body .card.lens:has(> :is(.weather, .bus, .music:not(.mu-empty)))::before {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .15);
+}
+body .card.lens:has(> :is(.weather, .bus, .music:not(.mu-empty))) > .backdrop { display: none; }
 body .card.lens.on-light { --fg: 14 20 30; --ink: #0e141e; --ink-soft: rgb(14 20 30 / .74); }
