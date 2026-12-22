@@ -65,6 +65,7 @@
 .size-s .digital, .size-s .clock-date, .size-s .lunar { display: none; }
 .size-m .clock { gap: 18px; }
 .pane.clock .num { font-weight: 620; }
+.bold-text .pane.clock .num { font-weight: var(--title-weight); }
 .size-m .analog { --d: 146px; }
 .size-m .clock-meta, .size-l .clock-meta { display: none; }
 .size-l .clock { flex-direction: column; gap: 14px; }

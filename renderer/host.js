@@ -60,7 +60,10 @@ const setBackground = (b) => {
 document.body.classList.add("bg-glass");
 const lightUI = () => document.body.classList.contains("bg-light") || document.body.classList.contains("bg-glass") && document.body.classList.contains("sys-light");
 api.onBackground?.(setBackground);
-const setFont = (w) => document.body.style.setProperty("--fw", String(w));
+function setFont({ fontWeight, boldText }) {
+  document.body.style.setProperty("--fw", String(fontWeight));
+  document.body.classList.toggle("bold-text", boldText === true);
+}
 api.onFont?.(setFont);
 
 /* ───────── 日期小工具 ───────── */
@@ -275,7 +278,7 @@ api.onHostInit?.((d) => {
   if (!wall || wall.url !== loadWallLum.url || wall.mode === "color") { loadWallLum.url = wall?.url; loadWallLum(); }
   if (d.tint != null) setTint(d.tint);
   if (d.background) setBackground(d.background);
-  if (d.fontWeight != null) setFont(d.fontWeight);
+  if (d.fontWeight != null) setFont(d);
   if (d.pinInterval) store.pinInterval = d.pinInterval;
   if (Array.isArray(d.worldClocks)) { store.worldClocks = d.worldClocks; refresh("clock"); }
   for (const inst of instances.values()) layoutBackdrop(inst);

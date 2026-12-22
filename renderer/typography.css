@@ -27,3 +27,9 @@
   font-weight: var(--body-weight);
   letter-spacing: var(--body-spacing);
 }
+
+/* Keep the full slider usable in bold mode (300–800 maps to 650–900).
+   Derive the other weights from the title as usual, without changing --fw. */
+.bold-text .pane, .font-sample.bold-text {
+  --title-weight: calc(500 + var(--fw, 600) * .5);
+}
