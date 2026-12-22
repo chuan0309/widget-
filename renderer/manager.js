@@ -139,8 +139,22 @@ function renderLook() {
   $("tint").value = state.settings.tint ?? 30;
   showTint($("tint").value);
   const bg = state.settings.background || "glass";
-  document.querySelectorAll(".bg-card[data-bg]").forEach((c) => c.classList.toggle("on", c.dataset.bg === bg));
-  $("tintBlock").hidden = bg !== "glass"; // 透明程度只有玻璃背景才有用
+  document.querySelectorAll(".bg-card[data-bg]").forEach((c) => {
+    const selected = c.dataset.bg === bg;
+    c.classList.toggle("on", selected);
+    c.setAttribute("aria-pressed", String(selected));
+  });
+  const clear = bg === "clear";
+  const tone = state.settings.clearTone || "auto";
+  $("clearOptions").hidden = !clear;
+  $("tintPreview").classList.toggle("clear-mode", clear);
+  $("tintPreview").classList.toggle("sys-light", tone === "light" || (tone === "auto" && state.sysLight));
+  document.querySelectorAll("#clearOptions [data-tone]").forEach((button) => {
+    const selected = tone === button.dataset.tone;
+    button.classList.toggle("on", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
+  $("tintBlock").hidden = !["glass", "clear"].includes(bg); // 透明程度只有玻璃背景才有用
   showFont(fwOf(state.settings.fontWeight));
 }
 const fwOf = (v) => (v === "light" ? 400 : v === "bold" || v == null ? 600 : Number(v) || 600);
@@ -165,6 +179,11 @@ document.querySelectorAll(".bg-card[data-bg]").forEach((c) => c.addEventListener
   renderLook();
   save({ background: c.dataset.bg }, "已套用");
 }));
+document.querySelectorAll("#clearOptions [data-tone]").forEach((button) => button.addEventListener("click", () => {
+  state.settings.clearTone = button.dataset.tone;
+  renderLook();
+  save({ clearTone: button.dataset.tone }, "已套用");
+}));
 // 透明程度滑桿：拖的時候即時預覽（不存檔），放開時才存
 function showTint(v) { $("tintPreview").style.setProperty("--t", String(v / 100)); }
 $("tint").addEventListener("input", (e) => { showTint(e.target.value); window.api.previewTint(Number(e.target.value)); });
@@ -177,7 +196,7 @@ function renderBluetooth() {
   $("btLow").checked = bt.notifyLow;
   $("btThreshold").value = bt.lowThreshold;
   $("btThresholdOut").textContent = `${bt.lowThreshold}%`;
-  const ps = state.settings.popupStyle || (state.settings.background === "glass" ? "glass" : state.settings.background === "light" ? "light" : "dark"); // 沒選過＝跟著小組件
+  const ps = state.settings.popupStyle || (["glass", "clear"].includes(state.settings.background) ? "glass" : state.settings.background === "light" ? "light" : "dark"); // 沒選過＝跟著小組件
   document.querySelectorAll("#popupStyle [data-ps]").forEach((b) => b.classList.toggle("on", b.dataset.ps === ps));
   renderDevices();
 }
