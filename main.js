@@ -1,12 +1,12 @@
 const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeTheme, nativeImage, shell, net, powerMonitor, session, desktopCapturer } = require("electron");
-const { spawn, execFile } = require("child_process");
+const { spawn } = require("child_process");
 const path = require("path");
 const os = require("os");
 const fs = require("fs");
 const { createPinterestApi } = require("./pinterest-api");
+const { autoUpdater } = require("electron-updater");
 const wallpaper = require("./wallpaper");
 const { createCalendar } = require("./calendar");
-const { autoUpdater } = require("electron-updater");
 const { createGoogle } = require("./google");
 const ArtCache = require("./art-cache");
 const { createSpotify } = require("./spotify");
@@ -575,8 +575,10 @@ function schedulePopupKill() {
 
 ipcMain.on("popup:mouse", (_e, inside) => popup?.setIgnoreMouseEvents(!inside, { forward: true }));
 
-/* ───────── 背景小幫手（一個 PowerShell 負責藍牙、正在播放、固定到桌面）───────── */
-// helper.ps1 會回報「bt <json>」「pods <json>」「media <json>」…，也接受「pin <hwnd>」…
+/* ───────── 背景小幫手（一個程式負責藍牙、正在播放、固定到桌面）───────── */
+// 平常用 C# 寫的 glass-helper.exe（原始碼在 helper/，很省記憶體）；它打不開或一直掛掉，就改用舊的
+// helper.ps1（PowerShell 光打開就要快 100 MB）。兩個的輸入輸出完全一樣：
+// 會回報「bt <json>」「pods <json>」「media <json>」…，也接受「pin <hwnd>」…
 let helper = null;
 let devices = [];
 let firstSnapshot = true;
@@ -585,17 +587,32 @@ const pendingHelper = []; // 小幫手還沒準備好時先排隊
 // 小幫手卡住（例如讀某個藍牙裝置一直沒回應）時，小組件會一直顯示舊的裝置清單。
 // 小幫手每 8 秒會回報一次「還活著」；超過 60 秒沒聽到就重開它
 let helperAlive = 0;
+let helperMem = null; // { mb, priv }：小幫手每次心跳回報自己用了多少記憶體
 setInterval(() => {
   if (!helper || Date.now() - helperAlive < 60000) return;
   log("helper silent for 60 s, restarting");
   try { helper.kill(); } catch {}
 }, 20000);
 
+const HELPER_EXE = path.join(__dirname, "helper", "bin", "glass-helper.exe").replace("app.asar", "app.asar.unpacked");
+let helperExeFails = 0; // C# 版連續幾次開沒多久（10 分鐘內）就掛掉；3 次就改用 PowerShell 版，直到重開程式
+
 function startHelper() {
   if (process.platform !== "win32") return;
   helperAlive = Date.now();
-  const script = path.join(__dirname, "helper.ps1").replace("app.asar", "app.asar.unpacked");
-  helper = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], { windowsHide: true });
+  helperMem = null;
+  const useExe = helperExeFails < 3 && fs.existsSync(HELPER_EXE); // 用 npm start 開發、沒編譯過的話就沒有 exe
+  const startedAt = Date.now();
+  if (useExe) {
+    // 被 Windows 擋下來時，spawn 可能直接丟出錯誤
+    try { helper = spawn(HELPER_EXE, [], { windowsHide: true }); }
+    catch (e) { log("helper exe blocked, falls back to ps1", e.message); helperExeFails = 3; return startHelper(); }
+  } else {
+    const script = path.join(__dirname, "helper.ps1").replace("app.asar", "app.asar.unpacked");
+    helper = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], { windowsHide: true });
+  }
+  log("helper started", useExe ? "exe" : "ps1");
+  helper.stdin.on("error", () => {}); // 小幫手剛好掛掉時寫不進去，等下面重開就好
   for (const line of pendingHelper.splice(0)) helper.stdin.write(line + "\n");
   let buf = "";
   helper.stdout.setEncoding("utf8");
@@ -612,7 +629,8 @@ function startHelper() {
       const kind = line.slice(0, sp);
       if (!reported.has(kind)) { reported.add(kind); log("helper first", kind, Array.isArray(data) ? data.length : "?"); }
       helperAlive = Date.now();
-      if (kind === "bt" && Array.isArray(data)) handleDevices(data);
+      if (kind === "hb" && data.priv) helperMem = data;
+      else if (kind === "bt" && Array.isArray(data)) handleDevices(data);
       else if (kind === "pods" && data && typeof data === "object") handlePods(data);
       else if (kind === "media" && data && typeof data === "object") handleMedia(data);
       else if (kind === "mart" && data && typeof data === "object") handleMediaArt(data);
@@ -621,12 +639,16 @@ function startHelper() {
   helper.stderr.on("data", (d) => log("helper stderr", String(d).slice(0, 500)));
   let reported = new Set();
   const proc = helper;
-  proc.on("exit", (code) => {
-    log("helper exit", code);
+  const gone = (why) => {
     if (helper !== proc) return; // 已經換成新的小幫手了
+    log("helper exit", why);
     helper = null;
+    if (Date.now() - startedAt > 600000) helperExeFails = 0;
+    if (useExe && !app.isQuitting && ++helperExeFails === 3) log("helper falls back to ps1");
     if (!app.isQuitting) setTimeout(() => { if (!helper) { startHelper(); syncPods(); if (hostWin) pinToDesktop(hostWin); } }, 5000); // 掛掉就重開
-  });
+  };
+  proc.on("exit", gone);
+  proc.on("error", (e) => { if (!proc.pid) gone(e.message); }); // 根本打不開（例如被防毒軟體擋住）
 }
 
 function helperSend(line) {
@@ -635,7 +657,7 @@ function helperSend(line) {
 }
 
 /* ───────── 正在播放（只看 Spotify：電腦上的 Spotify App，或登入的 Spotify 帳號） ───────── */
-// helper.ps1 讀 Windows 的媒體工作階段：歌名、歌手、封面、播放狀態、進度，不用登入 Spotify
+// 小幫手讀 Windows 的媒體工作階段：歌名、歌手、封面、播放狀態、進度，不用登入 Spotify
 let media = null;      // { key, app, title, artist, album, playing, pos, dur, upd, canPrev, canNext }
 let mediaArt = null;   // { key, art }：封面（data: 網址），換歌才會更新
 let spNow = null;      // 有登入 Spotify：帳號現在在播的（電腦、手機、喇叭都算），封面和歌名是 Spotify 給的
@@ -782,7 +804,7 @@ const lastNotified = new Map(); // 裝置 id → 上次跳「已連線」通知�
 let rawDevices = [];
 let lastBroadcast = "";
 
-// AirPods 沒連這台電腦時，從它們的藍牙廣播讀到的電量（helper.ps1 的 pods）
+// AirPods 沒連這台電腦時，從它們的藍牙廣播讀到的電量（小幫手的 pods）
 let pods = null; // { name, left, right, case, chargeLeft, chargeRight, chargeCase, model, at }
 const PODS_SHOW_MS = 3 * 3600e3; // 3 小時沒聽到就不顯示
 function handlePods(p) {
@@ -1439,14 +1461,18 @@ if (!app.requestSingleInstanceLock()) {
   // 再點一次程式捷徑 → 打開管理程式
   app.on("second-instance", () => openManager());
   app.whenReady().then(() => {
-    // 記憶體：開了 30 秒、之後每 30 分鐘把每個程序用多少寫進 debug.log（之後要查誰吃記憶體比較好查）
+    // 記憶體：開了 20 秒、之後每 30 分鐘把每個程序用多少寫進 debug.log（之後要查誰吃記憶體比較好查）
     const memLog = () => {
       const { webContents } = require("electron");
       const pages = new Map(webContents.getAllWebContents().map((w) => [w.getOSProcessId(), path.basename(String(w.getURL()).split("?")[0]) || "page"]));
-      const procs = app.getAppMetrics().map((m) => ({ type: m.type === "Tab" ? pages.get(m.pid) || "Tab" : m.type === "Utility" ? m.serviceName || m.name || "Utility" : m.type, mb: Math.round((m.memory?.workingSetSize || 0) / 1024) }));
-      log("memory", { totalMB: procs.reduce((a, p) => a + p.mb, 0), procs });
+      const mb = (kb) => Math.round((kb || 0) / 1024);
+      // mb：當下佔用的實體記憶體；priv：真正屬於這個程序的記憶體（只有 Windows 有，比較優化前後要看這個）
+      const procs = app.getAppMetrics().map((m) => ({ type: m.type === "Tab" ? pages.get(m.pid) || "Tab" : m.type === "Utility" ? m.serviceName || m.name || "Utility" : m.type, mb: mb(m.memory?.workingSetSize), priv: mb(m.memory?.privateBytes) }));
+      if (helper && helperMem) procs.push({ type: "helper", ...helperMem }); // 小幫手不是 Electron 的程序，用它心跳裡回報的
+      const sum = (k) => procs.reduce((a, p) => a + p[k], 0);
+      log("memory", { totalMB: sum("mb"), privateMB: sum("priv"), procs });
     };
-    setTimeout(memLog, 30000);
+    setTimeout(memLog, 20000);
     setInterval(memLog, 30 * 60000);
     nativeTheme.themeSource = "dark"; // 讓毛玻璃是深色，白字才看得清楚
     readSysLight();

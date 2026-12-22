@@ -31,6 +31,7 @@
       "hue.js",
       "oauth.json",
       "helper.ps1",
+      "helper/bin/**",
       "locate.ps1",
       "renderer/**",
       "assets/**",
@@ -44,6 +45,7 @@
     ],
     "asarUnpack": [
       "helper.ps1",
+      "helper/bin/**",
       "locate.ps1"
     ],
     "win": {

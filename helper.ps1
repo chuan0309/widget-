@@ -574,7 +574,10 @@ while ($true) {
     # A failure used to be swallowed silently and the widget kept showing an old list; report it
     try { Emit 'bt' (Get-BtJson) } catch { [Console]::Error.WriteLine("bt failed: " + $_.Exception.Message) }
     # Heartbeat: main.js restarts this helper if it stops hearing from it (stuck on a device call)
-    [Console]::Out.WriteLine("hb {}"); [Console]::Out.Flush()
+    # It carries our own memory use (MB): ps1 is not an Electron process, so main.js can't see it
+    $me = [System.Diagnostics.Process]::GetCurrentProcess()
+    [Console]::Out.WriteLine(('hb {{"mb":{0},"priv":{1}}}' -f [int]($me.WorkingSet64 / 1MB), [int]($me.PrivateMemorySize64 / 1MB))); [Console]::Out.Flush()
+    $me.Dispose()
     $due.bt = (Get-Date).AddSeconds($POLL_SECONDS)
   }
   try { Update-Pods } catch {}

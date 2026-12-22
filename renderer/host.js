@@ -1012,7 +1012,7 @@ WIDGETS.battery = {
 };
 
 /* ───────── 音樂（正在播放）：像 iPhone 的 Spotify 小工具，背景是專輯封面的顏色 ───────── */
-// 資料來自 Windows 的媒體工作階段（helper.ps1），Spotify 優先，不用登入
+// 資料來自 Windows 的媒體工作階段（背景小幫手），Spotify 優先，不用登入
 store.media = null;
 // 白色圓、三條弧線是挖空的（透出後面的背景色）
 const SPOTIFY_BADGE = `<svg viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="mu-sp-cut"><rect width="24" height="24" fill="#fff"/>
