@@ -1445,6 +1445,7 @@ if (!app.requestSingleInstanceLock()) {
       });
     };
     setTimeout(memLog, 20000);
+    setTimeout(memLog, 60000); // 第二次：小幫手開了 30 秒會整理一次記憶體，看整理後剩多少
     setInterval(memLog, 30 * 60000);
     nativeTheme.themeSource = "dark"; // 讓毛玻璃是深色，白字才看得清楚
     readSysLight();
