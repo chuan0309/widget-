@@ -4,9 +4,9 @@ const path = require("path");
 const os = require("os");
 const fs = require("fs");
 const { createPinterestApi } = require("./pinterest-api");
+const { autoUpdater } = require("electron-updater");
 const wallpaper = require("./wallpaper");
 const { createCalendar } = require("./calendar");
-const { autoUpdater } = require("electron-updater");
 const { createGoogle } = require("./google");
 const ArtCache = require("./art-cache");
 const { createSpotify } = require("./spotify");
@@ -1435,9 +1435,16 @@ if (!app.requestSingleInstanceLock()) {
       const { webContents } = require("electron");
       const pages = new Map(webContents.getAllWebContents().map((w) => [w.getOSProcessId(), path.basename(String(w.getURL()).split("?")[0]) || "page"]));
       const procs = app.getAppMetrics().map((m) => ({ type: m.type === "Tab" ? pages.get(m.pid) || "Tab" : m.type === "Utility" ? m.serviceName || m.name || "Utility" : m.type, mb: Math.round((m.memory?.workingSetSize || 0) / 1024) }));
-      log("memory", { totalMB: procs.reduce((a, p) => a + p.mb, 0), procs });
+      const done = () => log("memory", { totalMB: procs.reduce((a, p) => a + p.mb, 0), procs });
+      // 小幫手（PowerShell）不是 Electron 的程序，getAppMetrics 看不到，另外用 tasklist 查
+      if (process.platform !== "win32" || !helper?.pid) return done();
+      execFile("tasklist", ["/fi", `PID eq ${helper.pid}`, "/fo", "csv", "/nh"], { windowsHide: true }, (err, out) => {
+        const kb = Number(String(out || "").split('","').pop()?.replace(/[^0-9]/g, ""));
+        if (!err && kb > 0) procs.push({ type: "helper.ps1", mb: Math.round(kb / 1024) });
+        done();
+      });
     };
-    setTimeout(memLog, 30000);
+    setTimeout(memLog, 20000);
     setInterval(memLog, 30 * 60000);
     nativeTheme.themeSource = "dark"; // 讓毛玻璃是深色，白字才看得清楚
     readSysLight();

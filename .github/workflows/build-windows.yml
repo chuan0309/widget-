@@ -97,11 +97,12 @@ jobs:
         run: |
           $log = Join-Path $env:APPDATA 'Glass Widgets\debug.log'
           $p = Start-Process -FilePath 'dist\win-unpacked\Glass Widgets.exe' -PassThru
-          # 等到小組件畫面回報（最多 45 秒）；雲端電腦有時很慢，固定只等 15 秒會在回報前就被關掉
-          $deadline = (Get-Date).AddSeconds(45)
+          # 等到小組件畫面回報、而且寫出記憶體用量（開了 20 秒會寫一次；最多等 60 秒）
+          $deadline = (Get-Date).AddSeconds(60)
           do {
             Start-Sleep 2
-            $done = (Test-Path $log) -and ((Get-Content $log -Raw) -match 'host page')
+            $t = if (Test-Path $log) { Get-Content $log -Raw } else { '' }
+            $done = ($t -match 'host page') -and ($t -match '"totalMB"')
           } until ($done -or (Get-Date) -gt $deadline)
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           Get-Process 'Glass Widgets' -ErrorAction SilentlyContinue | Stop-Process -Force
