@@ -1,3 +1,4 @@
+@import url("material.css");
 @font-face { font-family: "Inter"; src: url("fonts/Inter.woff2") format("woff2"); font-weight: 100 900; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; background: transparent; overflow: hidden; }
@@ -92,21 +93,36 @@ body.light .notch-bg::after { box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22), 0 0 0
 body.light .text small { color: rgba(0, 0, 0, 0.5); }
 body.light .ring .track { stroke: rgba(0, 0, 0, 0.1); }
 
-/* 透明：模糊的桌布＋一層薄霧（跟小組件的玻璃一樣） */
+/* 反光只在通知的裁切區域內，外部陰影沿用原本的淡入動畫。 */
 .glass-clip { display: none; position: absolute; inset: 0; overflow: hidden; border-radius: inherit; corner-shape: inherit; }
-.glass-img { position: absolute; inset: -40px; filter: blur(10px) saturate(1.7); } /* 液態玻璃：只糊一點點 */
+.glass-img { position: absolute; inset: -40px; filter: var(--lens-filter); transform: scale(1.035); }
 body.glass .glass-clip { display: block; }
-body.glass .notch-bg { background: rgba(28, 30, 38, 0.2); }
+body.glass .notch-bg {
+  --wash: rgb(18 43 77 / calc(.16 + var(--t, .3) * .55));
+  --lens-filter: blur(calc(5px + var(--t, .3) * 9px)) saturate(1.15);
+  background: rgb(23 42 63 / .14);
+}
+body.glass.glass-light:not(.smoke) { color: #101a2b; }
+body.glass.glass-light .notch-bg { --wash: rgb(246 250 255 / calc(.055 + var(--t, .3) * .43)); }
+body.glass.mixed .notch-bg { --wash: rgb(17 36 61 / .68); }
+body.glass.mixed.glass-light .notch-bg { --wash: rgb(243 248 255 / .73); }
+body.glass:is(.smoke, .no-wall) .notch-bg { --wash: rgb(8 30 46 / .84); }
 body.glass .notch-bg::before {
   content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; corner-shape: inherit;
-  background: rgba(14, 16, 22, 0.22);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), inset 1.5px 1.5px 0.5px -0.5px rgba(255, 255, 255, 0.55),
-    inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.25), inset 0 0 18px rgba(255, 255, 255, 0.07);
+  background: radial-gradient(ellipse 75% 110% at 12% -40%, rgb(220 238 255 / .15), transparent 80%), var(--wash);
+  box-shadow: inset 0 0 0 .65px rgb(19 41 67 / .62),
+    inset 0 1.3px 1px rgb(210 233 255 / .87), inset 0 -1.2px 1px rgb(183 217 255 / .78),
+    inset 0 0 7px rgb(193 220 255 / .22);
 }
-body.glass:not(.glass-light) .text { text-shadow: 0 0.5px 1.5px rgba(0, 0, 0, 0.25); }
-body.glass .notch-bg::after { box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28); }
-/* 桌布那一塊很亮：白霧＋黑字 */
-body.glass.glass-light { color: #000; }
-body.glass.glass-light .notch-bg::before { background: rgba(255, 255, 255, 0.3); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55); }
-body.glass.glass-light .text small { color: rgba(0, 0, 0, 0.55); }
-body.glass.glass-light .ring .track { stroke: rgba(0, 0, 0, 0.12); }
+body.glass.smoke .notch-bg::before {
+  box-shadow: inset 0 0 0 .7px rgb(6 23 44 / .85), inset 0 0 3px 1px rgb(155 201 242 / .26);
+}
+body.glass .notch-bg::after { box-shadow: 0 3px 12px rgb(10 24 46 / .17); corner-shape: inherit; }
+body.glass .text { gap: 3px; }
+body.glass .notch:not(.low) small { color: inherit; opacity: .86; }
+body.glass .notch.low small { color: #fff; }
+body.glass.glass-light:not(.smoke) .ring .bolt { fill: #07883d; }
+body.glass.glass-light:not(.smoke) .notch.low small { color: #9f1122; }
+body.glass.glass-light:not(.smoke) .ring .track { stroke: rgb(0 0 0 / .14); }
+body.glass.glass-light:not(.smoke) .ring:not(.low) { --c: #07883d; }
+body.glass .batt { letter-spacing: -.02em; }

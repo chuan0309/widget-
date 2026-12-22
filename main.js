@@ -8,6 +8,7 @@ const wallpaper = require("./wallpaper");
 const { createCalendar } = require("./calendar");
 const { autoUpdater } = require("electron-updater");
 const { createGoogle } = require("./google");
+const ArtCache = require("./art-cache");
 const { createSpotify } = require("./spotify");
 const { createCwa } = require("./cwa");
 const { createBus } = require("./bus");
@@ -356,7 +357,9 @@ function pinToDesktop(win) {
 /* ───────── 省電：螢幕鎖定、睡眠時小組件停止更新 ───────── */
 function setPaused(paused) {
   sendToKind(null, "widget:paused", paused);
+  if (widgetsPaused === paused) return;
   widgetsPaused = paused;
+  if (musicShown) helperSend(paused ? "media off" : "media on");
   if (!paused) spPoll(1000);
 }
 
@@ -476,9 +479,10 @@ const bgPayload = () => ({ style: BG_STYLES.includes(settings.background) ? sett
 // 小組件現在是不是淺色的（通知沒選樣式時跟著它）
 const bgLight = () => settings.background === "light" || (sysLight && ["auto", "glass", "tinted"].includes(settings.background));
 
-// 通知樣式：設定裡選的「透明／黑／白」；沒選過就跟著小組件背景（淺色＝白，其他＝黑）
-const popupTheme = () => ["glass", "dark", "light"].includes(settings.popupStyle) ? settings.popupStyle
-  : bgLight() ? "light" : "dark";
+// 通知樣式：設定裡選的「透明／黑／白」；沒選過就跟著小組件背景，未主動選透明時只用桌布，不新增螢幕擷取
+const POPUP_THEMES = ["glass", "smoke", "dark", "light"];
+const popupTheme = () => POPUP_THEMES.includes(settings.popupStyle) ? settings.popupStyle
+  : settings.background === "glass" ? "glass" : bgLight() ? "light" : "dark";
 // 透明（玻璃）：跟小組件一樣，把桌布在通知後面的那一塊拿來模糊。算出桌布在通知視窗裡的位置和大小
 function popupGlass() {
   if (!wallInfo) return null;
@@ -516,7 +520,8 @@ const captureOrNothing = () => Promise.race([
 ]);
 const popupPayload = (d) => {
   const theme = popupTheme();
-  return { ...d, theme, glass: theme === "glass" ? behindShot || popupGlass() : null };
+  const glass = theme === "glass" ? behindShot || popupGlass() : theme === "smoke" ? popupGlass() : null;
+  return { ...d, theme, tint: settings.tint, glass };
 };
 // 把目前的通知送給畫面（通知視窗準備好、截圖也好了才送；兩邊誰後完成誰送）
 function sendPopup() {
@@ -533,7 +538,7 @@ function showPopup(device) {
   clearTimeout(popupTimer);
   clearTimeout(popupKill);
   ensurePopup();
-  if (popupTheme() === "glass" && !stillOpen) {
+  if (settings.popupStyle === "glass" && !stillOpen) {
     behindShot = null;
     const cap = popupCapturing = captureOrNothing().then((g) => {
       if (popupCapturing !== cap) return;
@@ -548,6 +553,7 @@ function showPopup(device) {
 function hidePopup() {
   clearTimeout(popupTimer);
   popupDevice = null;
+  behindShot = popupCapturing = null;
   if (popup && !popup.isDestroyed()) {
     popup.setIgnoreMouseEvents(true, { forward: true });
     popup.webContents.send("popup:close");
@@ -642,7 +648,7 @@ const mediaState = () => {
 function handleMedia(d) {
   const changed = !media || media.key !== d.key;
   media = d;
-  broadcast("media", mediaState());
+  sendToKind("music", "media", mediaState());
   if (changed && isSpotifyApp(d)) spPoll(800); // 電腦上的 Spotify 換歌了 → 馬上問帳號拿封面
   // 沒登入 Spotify、Windows 也沒給封面 → 2.5 秒後改用歌名＋歌手去 Apple 的公開音樂搜尋找
   if (changed && d.key && d.title && isSpotifyApp(d)) {
@@ -656,7 +662,7 @@ let spTimer = null, musicShown = false, widgetsPaused = false;
 function spPoll(delay) { clearTimeout(spTimer); spTimer = setTimeout(spTick, delay); }
 async function spTick() {
   if (widgetsPaused || !musicShown || !spotify.isLoggedIn()) {
-    if (spNow) { spNow = null; broadcast("media", mediaState()); }
+    if (spNow) { spNow = null; sendToKind("music", "media", mediaState()); }
     return; // 重新顯示、解鎖、登入時會再開始
   }
   const before = spNow;
@@ -664,7 +670,7 @@ async function spTick() {
   // 換歌、播放／暫停、或進度跳了（拖進度條）才通知小組件
   const drift = (m) => m.pos + (m.playing ? (Date.now() - m.upd) / 1000 : 0);
   if (!before !== !spNow || (spNow && (spNow.id !== before.id || spNow.playing !== before.playing || Math.abs(drift(before) - spNow.pos) > 3))) {
-    broadcast("media", mediaState());
+    sendToKind("music", "media", mediaState());
   }
   spPoll(spNow?.playing ? 4000 : 15000);
 }
@@ -672,12 +678,12 @@ function handleMediaArt(d) {
   if (!d.art) return;
   log("media art from windows", d.key, Math.round(d.art.length / 1024) + "KB");
   mediaArt = d;
-  if (media && media.key === d.key) broadcast("media", mediaState());
+  if (media && media.key === d.key) sendToKind("music", "media", mediaState());
 }
 
 // 用 iTunes 搜尋找封面：歌手要對、歌名（或專輯）要對才用，找不到就算了，不放錯的
 let artLookupTimer = null;
-const artCache = new Map(); // key → data: 網址（null = 找過了沒有）
+const artCache = new ArtCache(60, 3 * 1024 * 1024); // key → data: 網址（null = 找過了沒有）
 const norm = (x) => String(x || "").toLowerCase().normalize("NFKC").replace(/\(.*?\)|\[.*?\]|- .*$|feat\..*$/g, "").replace(/[^\p{L}\p{N}]+/gu, "");
 // 歌名一樣，或「繁簡體不一樣」的一樣：播放器給「虛拟」，Apple 台灣區叫「虛擬」、美國區叫「虚拟」。
 // 長度一樣、而且至少一半的字位置相同就算同一首（中文歌名的繁簡差異通常只有幾個字）
@@ -714,7 +720,6 @@ async function lookupArt(m) {
         const buf = Buffer.from(await r.arrayBuffer());
         const art = `data:${r.headers.get("content-type") || "image/jpeg"};base64,${buf.toString("base64")}`;
         artCache.set(m.key, art);
-        if (artCache.size > 60) artCache.delete(artCache.keys().next().value);
         log("media art from itunes", m.key);
         if (mediaArt?.key !== m.key) handleMediaArt({ key: m.key, art });
         return;
@@ -898,8 +903,12 @@ function syncPods() {
   helperSend(`pods ${shownKind("battery") ? "on" : "off"}`);
   // 音樂小組件有顯示才去讀「正在播放」（沒顯示就不讀，省資源）
   const music = shownKind("music");
-  if (!music) media = null;
-  helperSend(`media ${music ? "on" : "off"}`);
+  if (!music) {
+    media = mediaArt = spNow = null;
+    clearTimeout(artLookupTimer);
+    artCache.clear();
+  }
+  helperSend(`media ${music && !widgetsPaused ? "on" : "off"}`);
   if (music && !musicShown) spPoll(500);
   musicShown = music;
 }
@@ -980,7 +989,7 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
     settings.fontWeight = fontWeightOf(patch.fontWeight);
     sendToKind(null, "glass:font", settings.fontWeight); // 只換字體，不用整個重來（拖滑桿時才順）
   }
-  if (["glass", "dark", "light"].includes(patch.popupStyle)) settings.popupStyle = patch.popupStyle;
+  if (POPUP_THEMES.includes(patch.popupStyle)) settings.popupStyle = patch.popupStyle;
   if (BG_STYLES.includes(patch.background)) {
     settings.background = patch.background;
     sendToKind(null, "glass:background", bgPayload());
@@ -1352,7 +1361,7 @@ ipcMain.handle("google:calendars", async () => {
   catch (e) { return { error: e.message, loginExpired: !!e.loginExpired }; }
 });
 ipcMain.handle("google:choose", (_e, id, on) => { google.chooseCalendar(String(id), !!on); return calendar.refresh(); });
-ipcMain.on("popup:close", () => { clearTimeout(popupTimer); popupDevice = null; popup?.setIgnoreMouseEvents(true, { forward: true }); schedulePopupKill(); }); // 瀏海收回去了
+ipcMain.on("popup:close", () => { clearTimeout(popupTimer); popupDevice = behindShot = popupCapturing = null; popup?.setIgnoreMouseEvents(true, { forward: true }); schedulePopupKill(); }); // 瀏海收回去了
 
 /* ───────── 智慧家庭：Philips Hue（本機 Bridge） ───────── */
 const hue = createHue(settings, saveSettings, log);

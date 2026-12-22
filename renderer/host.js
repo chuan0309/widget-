@@ -40,7 +40,7 @@ const setTint = (v) => document.body.style.setProperty("--t", String(Math.min(10
 setTint(30);
 api.onTint?.(setTint);
 // 背景：自動（跟著 Windows 深淺色）／透明玻璃／深色／淺色／不同色調
-// 不同色調＝玻璃＋桌布主色；透明和不同色調在 Windows 淺色模式時變成白霧＋黑字
+// 不同色調＝玻璃＋桌布主色；透明模式依桌布亮度換字色
 let bgStyle = "glass";
 const setBackground = (b) => {
   const style = typeof b === "string" ? b : b?.style || "glass";
@@ -121,7 +121,8 @@ function computeWallRect(area, scale) {
 
 function layoutBackdrop(inst, x = inst.x, y = inst.y) {
   const st = inst.backdrop.style;
-  if (!wall) { st.display = "none"; return; }
+  inst.el.classList.toggle("no-wall", !wall);
+  if (!wall) { st.display = "none"; updateInk(inst, x, y); return; }
   st.display = "";
   if (wall.mode === "color") { st.background = wall.color; updateInk(inst, x, y); return; }
   if (!wallRect) return;
@@ -169,7 +170,9 @@ function loadWallLum() {
     return;
   }
   const img = new Image();
+  const url = wall.url;
   img.onload = () => {
+    if (wall?.url !== url) return;
     const W = 120, H = Math.max(1, Math.round((W * img.height) / img.width));
     const c = document.createElement("canvas");
     c.width = W; c.height = H;
@@ -211,7 +214,7 @@ function tintOf([r, g, b], light) {
   const s = Math.round(Math.min(0.6, Math.max(0.18, s0)) * 100);
   return light ? `hsl(${h} ${s}% 88% / 0.82)` : `hsl(${h} ${s}% 24% / 0.8)`;
 }
-// ★ 亮度門檻：超過 0.62 換黑字、低於 0.55 換回白字（中間不動，拖來拖去不會一直閃）
+// 明暗門檻錯開，拖過接近中灰的區域時不反覆換色。
 function updateInk(inst, x = inst.x, y = inst.y) {
   cardLum.rgb = null;
   const l = cardLum(inst, x, y);
@@ -223,21 +226,18 @@ function updateInk(inst, x = inst.x, y = inst.y) {
   const solid = kind === "calendar" || kind === "pinterest", forceGlass = (kind === "battery" || kind === "home") && !bc.contains("bg-glass");
   inst.el.classList.toggle("solid-dark", solid && !light);
   inst.el.classList.toggle("solid-light", solid && light);
-  // 電量跟 iPhone 一樣：淺色模式也是白字，只是玻璃淡一點
-  const battLight = kind === "battery" && light;
-  inst.el.classList.toggle("glass-force", forceGlass || battLight);
-  inst.el.classList.toggle("batt-light", battLight);
-  if (solid) { inst.el.classList.remove("on-light"); return; }
-  if (battLight) { inst.el.classList.remove("on-light"); return; }
-  if (forceGlass && light) { inst.el.classList.add("on-light"); return; }
-  if (bc.contains("tinted")) inst.el.style.setProperty("--tint-bg", tintOf(cardLum.rgb || (wallLum?.flat != null ? String(wall.color).match(/\d+/g).map(Number) : [60, 70, 90]), bc.contains("sys-light")));
-  // Windows 淺色模式：透明／不同色調一律白霧黑字；不同色調在深色模式一律白字
-  if (bc.contains("sys-light") && bc.contains("bg-glass")) { inst.el.classList.add("on-light"); return; }
-  if (bc.contains("tinted")) { inst.el.classList.remove("on-light"); return; }
-  if (l == null) return;
-  const on = inst.el.classList.contains("on-light");
-  if (!on && l > 0.62) inst.el.classList.add("on-light");
-  else if (on && l < 0.55) inst.el.classList.remove("on-light");
+  const tinted = bc.contains("tinted");
+  const lens = !solid && !tinted && (bc.contains("bg-glass") || forceGlass);
+  const classes = inst.el.classList;
+  classes.toggle("glass-force", forceGlass);
+  classes.toggle("lens", lens);
+  if (kind === "home") classes.toggle("bright-wall", l != null && l > .73);
+  if (tinted && !solid) {
+    const rgb = cardLum.rgb || (wallLum?.flat != null ? String(wall.color).match(/\d+/g).map(Number) : [60, 70, 90]);
+    inst.el.style.setProperty("--tint-bg", tintOf(rgb, light));
+  }
+  const threshold = classes.contains("on-light") ? .46 : .53;
+  classes.toggle("on-light", lens ? l != null && l > threshold : tinted && !solid && light);
 }
 
 api.onHostInit?.((d) => {
@@ -254,7 +254,7 @@ api.onHostInit?.((d) => {
   }
   wall = d.wall;
   wallRect = computeWallRect(d.area, d.scale);
-  if (wall?.url !== loadWallLum.url || wall?.mode === "color") { loadWallLum.url = wall?.url; loadWallLum(); }
+  if (!wall || wall.url !== loadWallLum.url || wall.mode === "color") { loadWallLum.url = wall?.url; loadWallLum(); }
   if (d.tint != null) setTint(d.tint);
   if (d.background) setBackground(d.background);
   if (d.fontWeight != null) setFont(d.fontWeight);
@@ -312,6 +312,10 @@ function createInstance(item) {
     mountPane(item.kinds[0], el);
   }
 
+  const singleKind = inst.kinds.length === 1 && inst.kinds[0];
+  if (singleKind === "home" || singleKind === "battery") {
+    el.classList.add("glass-panel", singleKind + "-card");
+  }
   placeInstance(inst);
   document.body.append(el);
   setTimeout(() => el.classList.remove("enter"), 700); // 入場動畫只播一次
@@ -339,11 +343,20 @@ api.onHostLayout?.((items) => {
       if (old.x !== item.x || old.y !== item.y) { old.x = item.x; old.y = item.y; placeInstance(old); }
       continue;
     }
-    if (old) destroyInstance(old);
+    if (old) { destroyInstance(old); instances.delete(item.key); }
     if (!item.kinds.some((k) => WIDGETS[k])) continue;
     try { instances.set(item.key, createInstance(item)); } catch (err) { console.error(item.key, err); }
   }
   for (const [key, inst] of instances) if (!keep.has(key)) { destroyInstance(inst); instances.delete(key); }
+  if (!hasPane("music")) {
+    store.media = store.spot = null;
+    artColor.clear();
+  }
+  if (!hasPane("pinterest")) {
+    clearTimeout(loadPins.retry);
+    store.pins = null;
+  }
+  syncSecondTimer();
   untangle();
 });
 
@@ -477,7 +490,8 @@ function updatePaused() {
   paused = p;
   document.body.classList.toggle("paused", p);
   if (p) api.freeMemory?.();
-  if (!p) { tick(); refresh(...Object.keys(WIDGETS)); loadWeather(); }
+  syncSecondTimer();
+  if (!p) { refresh(...Object.keys(WIDGETS)); loadWeather(); }
 }
 document.addEventListener("visibilitychange", updatePaused);
 api.onPaused?.((p) => { mainPaused = p; updatePaused(); });
@@ -534,6 +548,10 @@ WIDGETS.clock = {
     const now = new Date();
     if (inst.size === "l") return WIDGETS.clock.world(pane, now);
     setHands(pane.querySelector(".analog"), now.getHours(), now.getMinutes(), now.getSeconds());
+    const minute = Math.floor(now.getTime() / 60000);
+    if (pane.__minute === minute && pane.__offset === now.getTimezoneOffset()) return;
+    pane.__minute = minute;
+    pane.__offset = now.getTimezoneOffset();
     const set = (sel, text) => { const el = pane.querySelector(sel); if (el.textContent !== text) el.textContent = text; };
     set(".digital", hhmm(now));
     set(".cm-week", WEEK[now.getDay()]);
@@ -552,8 +570,16 @@ WIDGETS.clock = {
       pane.innerHTML = `<div class="world">${cities.map((c) => `<div class="wc">${faceHTML()}<b>${esc(c.name)}</b><small></small></div>`).join("")}</div>`;
     }
     pane.querySelectorAll(".wc").forEach((cell, i) => {
-      const z = zoned(cities[i].tz, now);
-      setHands(cell.querySelector(".analog"), z.hour, z.minute, z.second);
+      const minute = Math.floor(now.getTime() / 60000);
+      if (cell.__minute === minute && cell.__offset === now.getTimezoneOffset()) {
+        setHands(cell.__face, cell.__zone.hour, cell.__zone.minute, now.getSeconds());
+        return;
+      }
+      const z = cell.__zone = zoned(cities[i].tz, now);
+      cell.__face = cell.querySelector(".analog");
+      cell.__minute = minute;
+      cell.__offset = now.getTimezoneOffset();
+      setHands(cell.__face, z.hour, z.minute, z.second);
       cell.classList.toggle("night", z.hour < 6 || z.hour >= 18);
       const note = zoneNote(z, now);
       const small = cell.querySelector("small");
@@ -561,8 +587,30 @@ WIDGETS.clock = {
     });
   },
 };
-function tick() { if (!paused) refresh("clock"); }
-setInterval(tick, 1000);
+// 秒針和播放進度共用一個計時器；沒有需要每秒更新的內容就停掉。
+function hasPane(kind) {
+  for (const inst of instances.values()) if (inst.panes.has(kind)) return true;
+  return false;
+}
+let secondTimer = null;
+function syncSecondTimer() {
+  const needed = !paused && (hasPane("clock") || (store.media?.playing && hasPane("music")));
+  if (needed && secondTimer === null) secondTimer = setInterval(tick, 1000);
+  if (!needed && secondTimer !== null) {
+    clearInterval(secondTimer);
+    secondTimer = null;
+  }
+}
+function tick() {
+  if (paused) return;
+  const m = store.media;
+  for (const inst of instances.values()) {
+    const clock = inst.panes.get("clock");
+    if (clock) renderPane("clock", clock, inst);
+    const music = inst.panes.get("music");
+    if (music && m?.playing) muProgress(music, m);
+  }
+}
 
 /* ───────── 天氣 ───────── */
 function weatherLook(code) {
@@ -604,7 +652,7 @@ const wIcon = (code, night = false) => wxIcon(wxKind(code), night);
 
 let weatherAt = 0;
 async function loadWeather(force = false) {
-  const needed = [...instances.values()].some((i) => i.panes.has("weather"));
+  const needed = hasPane("weather");
   if (!needed || paused || (!force && Date.now() - weatherAt < 20 * 60 * 1000)) return;
   weatherAt = Date.now();
   const { city } = await api.getState();
@@ -725,7 +773,7 @@ const aqiPos = (v) => Math.min(100, Math.max(0, (v / 500) * 100));
 
 let aqiAt = 0;
 async function loadAqi(force = false) {
-  const needed = [...instances.values()].some((i) => i.panes.has("aqi"));
+  const needed = hasPane("aqi");
   if (!needed || paused || (!force && Date.now() - aqiAt < 30 * 60 * 1000)) return;
   aqiAt = Date.now();
   const city = store.city || (await api.getState()).city;
@@ -790,7 +838,7 @@ const AQI_DOTS = `<svg class="aq-dots" viewBox="0 0 16 16" aria-hidden="true">${
 /* ───────── 公車到站（臺北市公車動態網，主程式抓） ───────── */
 let busAt = 0, busBusy = false;
 async function loadBus(force = false) {
-  const needed = [...instances.values()].some((i) => i.panes.has("bus"));
+  const needed = hasPane("bus");
   if (!needed || paused || busBusy || (!force && Date.now() - busAt < 30 * 1000)) return;
   busBusy = true; busAt = Date.now();
   try {
@@ -894,11 +942,11 @@ const battGlyph = (it) => it.battery == null ? "" :
   `<span class="bglyph ${it.charging ? "charging" : it.battery <= 20 ? "low" : ""}"><i style="width:${Math.max(6, it.battery)}%"></i>${it.charging ? `<svg viewBox="-1 -1 14 20"><path d="${BOLT_PATH}"/></svg>` : ""}</span>`;
 
 // 版型：大＝清單 8 台；中＝4 台以內全圓環（% 在下面），超過就 8 台開口圓弧；
-// 小＝看管理程式選的樣式：開口圓弧 4 台（預設）／iOS 全圓 4 台／只放 1 台
+// 小＝看管理程式選的樣式：開口圓弧 4 台／iOS 全圓 4 台（預設）／只放 1 台
 function battLayout(inst, count) {
   if (inst.size === "l") return { kind: "list", per: 8 };
   if (inst.size === "m") return count <= 4 ? { kind: "rings", per: 4 } : { kind: "arcs8", per: 8 };
-  const style = store.batteryPrefs.small || "arc";
+  const style = store.batteryPrefs.small || "ios";
   if (style === "one") return { kind: "one", per: 1 };
   return { kind: style === "ios" ? "ios" : "arcs4", per: 4 };
 }
@@ -938,7 +986,7 @@ WIDGETS.battery = {
       body = `<div class="batt-one" title="${tip(it)}">${battRing(it, { size: 118, sw: 10, open: true, pct: true, ic: 0.34 })}<b>${esc(it.name)}</b></div>`;
     } else {
       const ios = kind === "ios";
-      body = show.map((it) => `<div class="batt-cell" title="${tip(it)}">${battRing(it, ios ? { size: 62, sw: 6 } : { size: 60, sw: 5.5, open: true, pct: true })}</div>`).join("");
+      body = show.map((it) => `<div class="batt-cell" title="${tip(it)}">${battRing(it, ios ? { size: 67, sw: 6.2, ic: .46 } : { size: 60, sw: 5.5, open: true, pct: true })}</div>`).join("");
     }
     const dots = pages > 1 ? `<div class="dots">${Array.from({ length: pages }, (_, i) => `<i class="${i === inst.battPage ? "on" : ""}"></i>`).join("")}</div>` : "";
     setHTML(pane, `<div class="batt b-${kind}" style="--rows:${per}">${body}</div>${dots}`);
@@ -991,6 +1039,7 @@ function muColor(m) {
       r += d[i] * k; gr += d[i + 1] * k; b += d[i + 2] * k; w += k;
     }
     const [h, s, l] = rgbToHsl(r / w, gr / w, b / w);
+    if (!artColor.has(m.art)) return;
     artColor.set(m.art, { h, s: Math.min(s, 0.55), l: Math.min(Math.max(l, 0.2), 0.34) });
     refresh("music");
   };
@@ -1021,6 +1070,7 @@ WIDGETS.music = {
         if (m.playing) m.pos = muPos(m);
         m.playing = !m.playing;
         m.upd = Date.now();
+        syncSecondTimer();
         refresh("music");
       }
     });
@@ -1106,22 +1156,26 @@ function muProgress(pane, m) {
   if (a && a.textContent !== t0) a.textContent = t0;
   if (b && b.textContent !== t1) b.textContent = t1;
 }
-setInterval(() => {
-  const m = store.media;
-  if (paused || !m || m.none || !m.playing) return;
-  for (const inst of instances.values()) { const pane = inst.panes.get("music"); if (pane) muProgress(pane, m); }
-}, 1000);
 store.spot = null;
 async function loadSpotFav(force = false) {
-  if (![...instances.values()].some((i) => i.panes.has("music"))) return;
-  try { store.spot = await api.spotifyFav?.(force); } catch {}
+  if (!hasPane("music")) return;
+  const before = store.spot;
+  try {
+    const d = await api.spotifyFav?.(force);
+    if (hasPane("music") && store.spot === before) store.spot = d;
+  } catch {}
   refresh("music");
 }
 setInterval(() => { if (!paused) loadSpotFav(); }, 30 * 60000); // 主程式那邊 30 分鐘才真的重抓一次
 
 async function loadMedia() {
-  if (![...instances.values()].some((i) => i.panes.has("music"))) return;
-  try { store.media = await api.mediaGet?.(); } catch {}
+  if (!hasPane("music")) return;
+  const before = store.media;
+  try {
+    const m = await api.mediaGet?.();
+    if (hasPane("music") && store.media === before) store.media = m;
+  } catch {}
+  syncSecondTimer();
   refresh("music");
 }
 
@@ -1129,7 +1183,7 @@ async function loadMedia() {
 store.home = null;
 let homeAt = 0, homeBusy = false, homeAgain = false;
 async function loadHome(force = false) {
-  const needed = [...instances.values()].some((i) => i.panes.has("home"));
+  const needed = hasPane("home");
   if (!needed || paused || (!force && Date.now() - homeAt < 8000)) return;
   // 一次只讀一個：冷氣這類設備要讀好幾秒，同時讀兩次的話，比較慢回來的「舊結果」會蓋掉新的
   // （按了冷氣、手機改了，畫面卻跳回原本的樣子）。讀的中間又有變動，就等這次讀完再讀一次
@@ -1168,8 +1222,15 @@ function homeItems(d) {
   return (d.items || []).filter((it) => !p.hidden?.[it.id]).sort((a, b) => rank(a) - rank(b));
 }
 // 方塊：左上角圖示，下面兩行「房間／名稱」（照 iPhone「家庭」小工具）
-const homeIcon = (it) => homeIconHTML(homeIconName(it, store.home?.prefs?.icons));
-const homeTop = (it) => it.reachable === false ? "沒有回應" : it.kind === "room" ? it.name : it.kind === "ac" && !it.on ? "關閉" : it.kind === "fan" && it.on && it.pct ? `風速 ${it.pct}%` : it.room || "";
+function homeIcon(it) {
+  const name = homeIconName(it, store.home?.prefs?.icons);
+  if (name !== "bulb") return homeIconHTML(name);
+  return `<svg class="hm-bulb" viewBox="0 0 20 20" aria-hidden="true">
+    <path d="M3 6a5.25 5.25 0 1 1 10.5 0c0 2.3-1.5 3.5-1.5 6.3v1.1a.8.8 0 0 1-.8.8H5.3a.8.8 0 0 1-.8-.8v-1.1C4.5 9.5 3 8.3 3 6Z"/>
+    <rect x="4.5" y="15.2" width="7.5" height="1.4" rx=".7"/><path d="M6 17.6h4.5a2.5 2.5 0 0 1-4.5 0Z"/>
+  </svg>`;
+}
+const homeTop = (it) => it.reachable === false ? "沒有回應" : it.kind === "room" ? it.name : it.kind === "ac" && !it.on ? it.room || "關閉" : it.kind === "fan" && it.on && it.pct ? `風速 ${it.pct}%` : it.room || "";
 const homeName = (it) => it.kind === "room" ? "燈光" : it.name;
 // 大尺寸清單的第三行：亮度／冷氣目標溫度／開關（跟 iPhone 一樣）
 const homeState = (it) => {
@@ -2149,8 +2210,10 @@ WIDGETS.pinterest = {
   },
 };
 async function loadPins() {
-  if (![...instances.values()].some((i) => i.panes.has("pinterest"))) return;
-  store.pins = await api.getPins();
+  if (!hasPane("pinterest")) return;
+  const pins = await api.getPins();
+  if (!hasPane("pinterest")) return;
+  store.pins = pins;
   refresh("pinterest");
   // 抓不到（例如還沒連上網路）：2 分鐘後再試，不用等 30 分鐘
   clearTimeout(loadPins.retry);
@@ -2172,8 +2235,13 @@ api.onPinsChanged?.(loadPins);
 })();
 api.onDevices((list) => { store.devices = list; refresh("battery"); });
 api.onBatteryPrefs?.((p) => { store.batteryPrefs = p; refresh("battery"); });
-api.onMedia?.((m) => { store.media = m; refresh("music"); });
-api.onSpotifyFav?.((d) => { store.spot = d; refresh("music"); });
+api.onMedia?.((m) => {
+  if (!hasPane("music")) return;
+  store.media = m;
+  syncSecondTimer();
+  refresh("music");
+});
+api.onSpotifyFav?.((d) => { if (!hasPane("music")) return; store.spot = d; refresh("music"); });
 api.onCalUpdate?.((d) => { store.cal = d; refresh("calendar"); });
 // 筆電才顯示自己的電池；桌機（沒有電池時 Chromium 回報 100%、充電中、0 秒充飽）不顯示
 navigator.getBattery?.().then((b) => {
