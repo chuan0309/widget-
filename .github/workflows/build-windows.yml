@@ -53,6 +53,10 @@ jobs:
           Write-Host ($out -join "`n")
           if (-not ($out | Where-Object { $_ -match '^(bt|hb) ' })) { throw 'helper.ps1 did not report anything' }
 
+      - name: TEMP memory probe
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/mem-probe.ps1
+
       - name: Set version
         id: version
         shell: bash

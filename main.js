@@ -585,6 +585,7 @@ const pendingHelper = []; // 小幫手還沒準備好時先排隊
 // 小幫手卡住（例如讀某個藍牙裝置一直沒回應）時，小組件會一直顯示舊的裝置清單。
 // 小幫手每 8 秒會回報一次「還活著」；超過 60 秒沒聽到就重開它
 let helperAlive = 0;
+let helperMem = null; // { mb, priv }：小幫手每次心跳回報自己用了多少記憶體
 setInterval(() => {
   if (!helper || Date.now() - helperAlive < 60000) return;
   log("helper silent for 60 s, restarting");
@@ -612,7 +613,8 @@ function startHelper() {
       const kind = line.slice(0, sp);
       if (!reported.has(kind)) { reported.add(kind); log("helper first", kind, Array.isArray(data) ? data.length : "?"); }
       helperAlive = Date.now();
-      if (kind === "bt" && Array.isArray(data)) handleDevices(data);
+      if (kind === "hb" && data.priv) helperMem = data;
+      else if (kind === "bt" && Array.isArray(data)) handleDevices(data);
       else if (kind === "pods" && data && typeof data === "object") handlePods(data);
       else if (kind === "media" && data && typeof data === "object") handleMedia(data);
       else if (kind === "mart" && data && typeof data === "object") handleMediaArt(data);
@@ -1443,15 +1445,12 @@ if (!app.requestSingleInstanceLock()) {
     const memLog = () => {
       const { webContents } = require("electron");
       const pages = new Map(webContents.getAllWebContents().map((w) => [w.getOSProcessId(), path.basename(String(w.getURL()).split("?")[0]) || "page"]));
-      const procs = app.getAppMetrics().map((m) => ({ type: m.type === "Tab" ? pages.get(m.pid) || "Tab" : m.type === "Utility" ? m.serviceName || m.name || "Utility" : m.type, mb: Math.round((m.memory?.workingSetSize || 0) / 1024) }));
-      const done = () => log("memory", { totalMB: procs.reduce((a, p) => a + p.mb, 0), procs });
-      // 小幫手（PowerShell）不是 Electron 的程序，getAppMetrics 看不到，另外用 tasklist 查
-      if (process.platform !== "win32" || !helper?.pid) return done();
-      execFile("tasklist", ["/fi", `PID eq ${helper.pid}`, "/fo", "csv", "/nh"], { windowsHide: true }, (err, out) => {
-        const kb = Number(String(out || "").split('","').pop()?.replace(/[^0-9]/g, ""));
-        if (!err && kb > 0) procs.push({ type: "helper.ps1", mb: Math.round(kb / 1024) });
-        done();
-      });
+      const mb = (kb) => Math.round((kb || 0) / 1024);
+      // mb：當下佔用的實體記憶體；priv：真正屬於這個程序的記憶體（只有 Windows 有，比較優化前後要看這個）
+      const procs = app.getAppMetrics().map((m) => ({ type: m.type === "Tab" ? pages.get(m.pid) || "Tab" : m.type === "Utility" ? m.serviceName || m.name || "Utility" : m.type, mb: mb(m.memory?.workingSetSize), priv: mb(m.memory?.privateBytes) }));
+      if (helper && helperMem) procs.push({ type: "helper.ps1", ...helperMem }); // 小幫手不是 Electron 的程序，用它心跳裡回報的
+      const sum = (k) => procs.reduce((a, p) => a + p[k], 0);
+      log("memory", { totalMB: sum("mb"), privateMB: sum("priv"), procs });
     };
     setTimeout(memLog, 20000);
     setTimeout(memLog, 60000); // 第二次：小幫手開了 30 秒會整理一次記憶體，看整理後剩多少
