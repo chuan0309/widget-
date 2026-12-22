@@ -39,19 +39,6 @@ public static class DesktopPin {
     SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
   }
 }
-
-// Memory: give back what the PnP/WMI queries left behind (PowerShell keeps it otherwise)
-public static class MemTrim {
-  [DllImport("psapi.dll")]
-  static extern bool EmptyWorkingSet(IntPtr process);
-
-  public static void Trim() {
-    GC.Collect();
-    GC.WaitForPendingFinalizers();
-    GC.Collect();
-    EmptyWorkingSet(System.Diagnostics.Process.GetCurrentProcess().Handle);
-  }
-}
 '@
 
 # ===== DualSense battery =====
@@ -348,8 +335,6 @@ public static class StdinPump {
 # ===== Main loop =====
 $last = @{ bt = ''; pods = '' }
 $due = @{ bt = [datetime]::MinValue }
-# Free memory 30 s after start (module loading is done by then), then every 2 minutes
-$trimDue = (Get-Date).AddSeconds(30)
 function Emit([string]$kind, [string]$json) {
   if ($json -and $json -ne $last[$kind]) {
     [Console]::Out.WriteLine("$kind $json")
@@ -591,11 +576,10 @@ while ($true) {
     # Heartbeat: main.js restarts this helper if it stops hearing from it (stuck on a device call)
     # It carries our own memory use (MB): ps1 is not an Electron process, so main.js can't see it
     $me = [System.Diagnostics.Process]::GetCurrentProcess()
-    [Console]::Out.WriteLine('hb {{"mb":{0},"priv":{1}}}' -f [int]($me.WorkingSet64 / 1MB), [int]($me.PrivateMemorySize64 / 1MB)); [Console]::Out.Flush()
+    [Console]::Out.WriteLine(('hb {{"mb":{0},"priv":{1}}}' -f [int]($me.WorkingSet64 / 1MB), [int]($me.PrivateMemorySize64 / 1MB))); [Console]::Out.Flush()
     $me.Dispose()
     $due.bt = (Get-Date).AddSeconds($POLL_SECONDS)
   }
-  if ($now -ge $trimDue) { try { [MemTrim]::Trim() } catch {}; $trimDue = (Get-Date).AddMinutes(2) }
   try { Update-Pods } catch {}
   if ($mediaWanted -and $now -ge $mediaDue) { try { Update-Media } catch {}; $mediaDue = (Get-Date).AddSeconds(1) }
   # Wake on stdin/EOF or the next poll. BLE events are queued separately.

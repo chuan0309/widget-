@@ -1,5 +1,5 @@
 const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeTheme, nativeImage, shell, net, powerMonitor, session, desktopCapturer } = require("electron");
-const { spawn, execFile } = require("child_process");
+const { spawn } = require("child_process");
 const path = require("path");
 const os = require("os");
 const fs = require("fs");
@@ -1453,7 +1453,6 @@ if (!app.requestSingleInstanceLock()) {
       log("memory", { totalMB: sum("mb"), privateMB: sum("priv"), procs });
     };
     setTimeout(memLog, 20000);
-    setTimeout(memLog, 60000); // 第二次：小幫手開了 30 秒會整理一次記憶體，看整理後剩多少
     setInterval(memLog, 30 * 60000);
     nativeTheme.themeSource = "dark"; // 讓毛玻璃是深色，白字才看得清楚
     readSysLight();
