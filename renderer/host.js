@@ -39,17 +39,20 @@ function setHTML(el, html) {
 const setTint = (v) => document.body.style.setProperty("--t", String(Math.min(100, Math.max(0, Number(v))) / 100));
 setTint(30);
 api.onTint?.(setTint);
-// 背景：自動（跟著 Windows 深淺色）／透明玻璃／深色／淺色／不同色調
+// 背景：全彩（跟著 Windows 深淺色）／透明 Clear／原色玻璃／深色／淺色／不同色調
 // 不同色調＝玻璃＋桌布主色；透明模式依桌布亮度換字色
 let bgStyle = "glass";
 const setBackground = (b) => {
   const style = typeof b === "string" ? b : b?.style || "glass";
-  const light = typeof b === "object" && !!b?.light;
+  const override = style === "clear" && ["light", "dark"].includes(b?.clearTone);
+  const light = override ? b.clearTone === "light" : !!b?.light;
+  if (bgStyle === "clear" && style !== "clear") ClearLens.reset();
   bgStyle = style;
   const cls = style === "auto" ? (light ? "light" : "dark") : ["dark", "light"].includes(style) ? style : "glass";
   const bc = document.body.classList;
   bc.remove("bg-glass", "bg-dark", "bg-light");
   bc.add(`bg-${cls}`);
+  bc.toggle("clear-mode", style === "clear");
   bc.toggle("tinted", style === "tinted");
   bc.toggle("sys-light", light);
   if (typeof instances !== "undefined") for (const inst of instances.values()) updateInk(inst);
@@ -219,11 +222,11 @@ function updateInk(inst, x = inst.x, y = inst.y) {
   cardLum.rgb = null;
   const l = cardLum(inst, x, y);
   const bc = document.body.classList;
-  // 跟 iPhone 一樣，有些小組件有自己的樣子：
-  // 日曆、Pinterest 相片永遠是實心（深色模式黑、淺色模式白）；電量和家庭永遠是玻璃；其他照設定
+  // 單色模式讓日曆與相片也沿用桌布玻璃。
   const light = bc.contains("bg-light") || bc.contains("sys-light") && !bc.contains("bg-dark");
   const kind = inst.kinds[0];
-  const solid = kind === "calendar" || kind === "pinterest", forceGlass = (kind === "battery" || kind === "home") && !bc.contains("bg-glass");
+  const solid = bgStyle !== "clear" && (kind === "calendar" || kind === "pinterest");
+  const forceGlass = (kind === "battery" || kind === "home") && !bc.contains("bg-glass");
   inst.el.classList.toggle("solid-dark", solid && !light);
   inst.el.classList.toggle("solid-light", solid && light);
   const tinted = bc.contains("tinted");
@@ -231,10 +234,24 @@ function updateInk(inst, x = inst.x, y = inst.y) {
   const classes = inst.el.classList;
   classes.toggle("glass-force", forceGlass);
   classes.toggle("lens", lens);
-  if (kind === "home") classes.toggle("bright-wall", l != null && l > .73);
+  if (kind === "home" && bgStyle !== "clear") classes.toggle("bright-wall", l != null && l > .73);
   if (tinted && !solid) {
     const rgb = cardLum.rgb || (wallLum?.flat != null ? String(wall.color).match(/\d+/g).map(Number) : [60, 70, 90]);
     inst.el.style.setProperty("--tint-bg", tintOf(rgb, light));
+  }
+  if (bgStyle === "clear") {
+    const threshold = classes.contains("on-light") ? .40 : .47;
+    classes.toggle("on-light", light && l != null && l > threshold);
+    classes.toggle("bright-wall", l != null && l > .64);
+    const [w, h] = SIZES[inst.size];
+    const radius = classes.contains("glass-panel") ? 35 : 23;
+    const effect = wall?.url && wall.mode !== "color" && typeof SVGFEDisplacementMapElement !== "undefined"
+      ? ClearLens.filter(w, h, radius, BLEED) : "";
+    if (effect !== inst.rim) {
+      inst.rim = effect;
+      inst.backdrop.style.setProperty("--rim-filter", effect);
+    }
+    return;
   }
   const threshold = classes.contains("on-light") ? .46 : .53;
   classes.toggle("on-light", lens ? l != null && l > threshold : tinted && !solid && light);
@@ -245,6 +262,7 @@ api.onHostInit?.((d) => {
   hostRect = d.host;
   // 換了螢幕：格子重算，已經在桌面上的小組件跟著改大小（重新對齊交給接著來的 host:layout）
   if (resized) {
+    ClearLens.reset();
     computeGrid();
     for (const inst of instances.values()) {
       const [w, h] = SIZES[inst.size];

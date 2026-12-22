@@ -503,8 +503,27 @@ button.setup-msg { border: 0; background: none; color: inherit; font: inherit; c
 .hm { height: 100%; padding: var(--gap); display: grid; gap: var(--gap); grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(2, 1fr); }
 .hm-s { grid-template-columns: repeat(2, 1fr); }
 .hm-l { grid-template-rows: repeat(4, 1fr); }
+/* 桌面單色玻璃沿用現有桌布取樣和亮暗判斷。 */
+body.clear-mode .card.lens .pane:is(.weather, .bus, .music, .pinterest) {
+  background: transparent;
+  --fg: inherit; --ink: inherit; --ink-soft: inherit; color: var(--ink);
+}
+body.clear-mode .card.lens .bs-ev + .bs-ev { border-color: rgb(var(--fg) / .16); }
+body.clear-mode .card.lens :is(.bs-txt b, .bs-min, .cal-week, .cal-v.week, .wt-rain, .aq-name, .cal-ev b, .cal-ev small) { color: var(--ink); }
+body.clear-mode .card.lens .cal-ev { --c: var(--ink) !important; }
+body.clear-mode .card.lens :is(.wt-bar i, .aq-bar) { background: rgb(var(--fg) / .68) !important; }
+body.clear-mode .card.lens :is(.pn-photo, .mu-art, .mu-tile, .weather svg, .clock, .mu-note) { filter: grayscale(1); }
+body.clear-mode .pn-photo.on, body.clear-mode .mu-art, body.clear-mode .mu-tile { opacity: .82; }
+body.clear-mode .cal-month-head b { color: var(--ink); }
+body.clear-mode .cal-grid .today::before, body.clear-mode .cal-grid .has::after { background: var(--ink); }
+body.clear-mode .cal-grid .today { color: #202633; }
+body.clear-mode .on-light .cal-grid .today { color: #fff; }
+body.clear-mode .card.lens :is(.mu-line, .mu-bar) { background: rgb(var(--fg) / .23); }
+body.clear-mode .card.lens :is(.mu-line, .mu-bar) i { background: var(--ink); }
+
 /* 家庭：外框和按鈕共用圓角曲線，8px 留白形成等寬的十字間距。 */
 .card.glass-panel {
+  --r: 35px;
   --r-inner: 24px;
 }
 body .card.glass-panel.lens:not(.dragging) { box-shadow: 0 1px 2px rgb(12 30 51 / .07); }
@@ -760,3 +779,23 @@ svg.updown { width: 8px; height: 12px; flex-shrink: 0; fill: none; stroke: curre
 .ev-link:hover, .ev-loc:hover { text-decoration: underline; }
 .ev-meet, .ev-open { align-self: stretch; margin-top: 0; }
 .ev-notes > *::before { display: none; }
+
+/* Clear only refracts the wallpaper. Keep controls and hit areas stationary. */
+body.clear-mode .card.lens > .backdrop {
+  transform: none;
+  filter: var(--clear-blur) var(--rim-filter, );
+}
+body.clear-mode .card.lens.dragging > .backdrop { filter: var(--clear-blur); }
+body.clear-mode .card.lens::before { box-shadow: var(--clear-edge); }
+body.clear-mode .card.lens::after { background: var(--clear-face); }
+body.clear-mode .card.lens:not(.dragging) { box-shadow: 0 1px 2px rgb(8 18 36 / .14), 0 5px 15px rgb(8 18 36 / .10); }
+body.clear-mode .card.lens .batt {
+  --green: var(--ink); --red: var(--ink);
+  --batt-glyph: var(--ink); --batt-track: rgb(var(--fg) / .20);
+}
+body.clear-mode .card.lens .hm-tile:not(.on, .adjust) {
+  color: var(--ink); background: rgb(var(--fg) / .13);
+}
+body.clear-mode .card.lens .hm-tile:not(.on, .adjust) .hm-text small { color: var(--ink-soft); }
+body.clear-mode .hm-tile.on:not(.adjust) { background: rgb(255 255 255 / .9); }
+body.clear-mode .hm-tile.on .hm-ico svg { fill: currentColor; }
