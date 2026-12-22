@@ -53,6 +53,16 @@ jobs:
           Write-Host ($out -join "`n")
           if (-not ($out | Where-Object { $_ -match '^hb \{"mb":\d+,"priv":\d+\}' })) { throw 'helper.ps1 sent no heartbeat' }
 
+      # 背景小幫手（C#）：編譯，再跟舊的 PowerShell 版比對，同樣的資料兩邊結果要一模一樣
+      - name: Build helper
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File helper/build.ps1 -WithTests
+
+      - name: Compare helper with helper.ps1
+        shell: powershell
+        timeout-minutes: 4
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/helper-parity.ps1
+
       - name: Set version
         id: version
         shell: bash
@@ -110,6 +120,7 @@ jobs:
           $text = Get-Content $log -Raw
           Write-Host $text
           if ($text -match 'host console 3') { throw 'the widget page has a script error' }
+          if ($text -notmatch 'helper started exe' -or $text -notmatch '"type":"helper","mb":\d+' -or $text -match 'helper (exit|falls back)') { throw 'the C# helper did not run properly' }
           if ($text -notmatch '"cards":[1-9]') { throw 'no widgets were drawn' }
 
       - name: Upload for download
