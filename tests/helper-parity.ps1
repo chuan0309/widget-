@@ -110,7 +110,7 @@ foreach ($k in 'ps', 'cs') {
 }
 $fakeSp.p.Kill(); $fakeSp.p.WaitForExit(); Write-Host "--- fake Spotify`n$($fakeSp.out.Result) $($fakeSp.err.Result)"
 if (@($res.cs -match '^hb \{"mb":\d+,"priv":\d+\}$').Count -lt 2) { throw 'glass-helper.exe sent no heartbeat' }
-foreach ($kind in 'bt', 'mart', 'media') {
+foreach ($kind in 'bt', 'media') {
   $o, $n = foreach ($k in 'ps', 'cs') {
     $l = @($res[$k] -match "^$kind ")[0]
     if (-not $l) { throw "$k sent no '$kind'" }
@@ -119,6 +119,11 @@ foreach ($kind in 'bt', 'mart', 'media') {
   }
   Same "$kind" $o $n
 }
+# Album art: helper.ps1 cannot read this one (its AsStreamForRead call fails), so check the picture itself
+$png = [regex]::Match((Get-Content (Join-Path $PSScriptRoot 'fake-player.cs') -Raw), 'FromBase64String\("([^"]+)"').Groups[1].Value
+$art = @($res.cs -match '^mart ')
+if ($art.Count -ne 1) { throw "album art sent $($art.Count) times" }
+Same 'album art' "data:image/png;base64,$png" (ConvertFrom-Json $art[0].Substring(5)).art
 if (($res.cs -match '^media ')[0] -notmatch '"playing":true') { throw 'the pretend Spotify session was not seen' }
 if ($fakeSp.out.Result -notmatch 'button Next' -or $fakeSp.out.Result -notmatch 'button Pause') { throw 'buttons did not arrive' }
 Write-Host 'helper parity OK'
