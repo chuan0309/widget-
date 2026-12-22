@@ -733,7 +733,7 @@ WIDGETS.weather = {
     if (inst.size === "s") {
       setHTML(pane, `<div class="wt">
         <div class="wt-top"><div class="wt-city">${esc(data.place || city.name)}</div><span class="wt-icon">${bigIcon}</span></div>
-        <div class="wt-temp">${Math.round(cur.temperature_2m)}°</div>
+        <div class="wt-temp">${Math.round(cur.temperature_2m)}<span class="degree">°</span></div>
         <div class="wt-desc"><span>${desc}</span><small>${range}</small></div></div>`);
       return;
     }
@@ -764,7 +764,7 @@ WIDGETS.weather = {
     }
     setHTML(pane, `<div class="wt">
       <div class="wt-top">
-        <div><div class="wt-city">${esc(data.place || city.name)}</div><div class="wt-temp">${Math.round(cur.temperature_2m)}°</div></div>
+        <div><div class="wt-city">${esc(data.place || city.name)}</div><div class="wt-temp">${Math.round(cur.temperature_2m)}<span class="degree">°</span></div></div>
         <div class="wt-desc right"><span class="wt-icon">${bigIcon}</span><span>${desc}</span><small>${range}</small></div>
       </div>
       <div class="wt-hours">${hours}</div>${days}</div>`);
