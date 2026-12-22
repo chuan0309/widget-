@@ -75,7 +75,7 @@ foreach ($cls in 'System', 'Net', 'HIDClass', 'AudioEndpoint', 'Bluetooth', 'BTH
     $keys = '{540B947E-8B40-45BC-A8A2-6A0B894CBDA2} 5', '{4340A6C5-93FA-4706-972C-7B648008A5A7} 2'
     foreach ($q in Get-PnpDeviceProperty -InstanceId $all[0..([math]::Min(19, $all.Count - 1))].InstanceId -KeyName $keys) {
       $d = $new | Where-Object { -not $_.working -and $_.id -eq $q.InstanceId } | Select-Object -First 1
-      Same "$($q.InstanceId) $($q.KeyName)" "$($q.Data)" "$(if ($q.KeyName -eq $keys[0]) { $d.present } else { $d.status })"
+      Same "$($q.InstanceId) $($q.KeyName)" "$($q.Data)" "$(if ($q.KeyName -match 'IsPresent') { $d.present } else { $d.status })"
     }
   }
   Write-Host "${cls}: $($all.Count) devices identical to Get-PnpDevice"
