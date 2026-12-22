@@ -197,16 +197,19 @@ function cardLum(inst, x, y) {
   const { data, W, H } = wallLum;
   const u0 = Math.floor(((x - wallRect.x) / wallRect.w) * W), u1 = Math.ceil(((x + w - wallRect.x) / wallRect.w) * W);
   const v0 = Math.floor(((y - wallRect.y) / wallRect.h) * H), v1 = Math.ceil(((y + h - wallRect.y) / wallRect.h) * H);
-  let sum = 0, n = 0, R = 0, G = 0, B = 0, sw = 0;
+  let sum = 0, squares = 0, n = 0, R = 0, G = 0, B = 0, sw = 0;
   for (let v = Math.max(0, v0); v < Math.min(H, v1); v++) for (let u = Math.max(0, u0); u < Math.min(W, u1); u++) {
     const i = (v * W + u) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
-    sum += luma(r, g, b); n++;
+    const brightness = luma(r, g, b);
+    sum += brightness; squares += brightness * brightness; n++;
     // 主色：越鮮豔的像素佔越多份量（不然灰灰的大樓會把藍天蓋掉）
     const wgt = 0.15 + (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
     R += r * wgt; G += g * wgt; B += b * wgt; sw += wgt;
   }
   if (!n) return null;
   cardLum.rgb = [R / sw, G / sw, B / sw];
+  // 沿用桌布取樣，估算同一張卡片內的明暗差，不額外讀取像素。
+  cardLum.variance = Math.max(0, squares / n - (sum / n) ** 2);
   return sum / n;
 }
 // 不同色調：把桌布主色調成深色模式的深色／淺色模式的淡色
@@ -223,6 +226,7 @@ function tintOf([r, g, b], light) {
 // 明暗門檻錯開，拖過接近中灰的區域時不反覆換色。
 function updateInk(inst, x = inst.x, y = inst.y) {
   cardLum.rgb = null;
+  cardLum.variance = 0;
   const l = cardLum(inst, x, y);
   const bc = document.body.classList;
   // 單色模式讓日曆與相片也沿用桌布玻璃。
@@ -243,6 +247,7 @@ function updateInk(inst, x = inst.x, y = inst.y) {
     inst.el.style.setProperty("--tint-bg", tintOf(rgb, light));
   }
   if (bgStyle === "clear") {
+    classes.toggle("mixed-wall", cardLum.variance > (classes.contains("mixed-wall") ? .016 : .025));
     const threshold = classes.contains("on-light") ? .40 : .47;
     classes.toggle("on-light", light && l != null && l > threshold);
     classes.toggle("bright-wall", l != null && l > .64);
@@ -648,13 +653,6 @@ function hourLabel(h) {
   const part = h < 6 ? "凌晨" : h < 12 ? "上午" : h === 12 ? "中午" : h < 18 ? "下午" : "晚上";
   return `${part}${h % 12 || 12}時`;
 }
-// 溫度條的顏色：冷的偏藍綠、熱的偏橘紅（像 Apple 天氣）
-function tempColor(t) {
-  // 照 iPhone 天氣的顏色：零下藍、10 度青綠、20 度黃、28 度以上橘
-  const stops = [[-5, "#4f9be8"], [0, "#5ab4e8"], [5, "#6cc6dc"], [10, "#78d0c2"], [15, "#a2d38a"], [19, "#dccf4a"], [23, "#f3c23c"], [27, "#f39c37"], [32, "#ef6f39"]];
-  for (const [v, c] of stops) if (t <= v) return c;
-  return "#ff453a";
-}
 // 天氣背景：像 Apple 天氣一樣，依天氣、白天晚上、日出日落換天空的顏色
 function skyClass(code, isDay, data) {
   const night = isDay === 0;
@@ -735,8 +733,9 @@ WIDGETS.weather = {
     const range = `最高 ${Math.round(data.daily.temperature_2m_max[0])}° 最低 ${Math.round(data.daily.temperature_2m_min[0])}°`;
     if (inst.size === "s") {
       setHTML(pane, `<div class="wt">
-        <div class="wt-top"><div class="wt-city">${esc(data.place || city.name)}</div><span class="wt-icon">${bigIcon}</span></div>
+        <div class="wt-city">${esc(data.place || city.name)}</div>
         <div class="wt-temp">${Math.round(cur.temperature_2m)}<span class="degree">°</span></div>
+        <span class="wt-icon">${bigIcon}</span>
         <div class="wt-desc"><span>${desc}</span><small>${range}</small></div></div>`);
       return;
     }
@@ -748,21 +747,22 @@ WIDGETS.weather = {
     }).join("");
     let days = "";
     if (inst.size === "l") {
-      const min = Math.min(...data.daily.temperature_2m_min), max = Math.max(...data.daily.temperature_2m_max);
-      days = `<div class="wt-days">${data.daily.time.slice(0, 5).map((t, i) => {
+      const { dates, pos, gradient, wide } = forecastScale(data.daily);
+      days = `<div class="wt-days${wide ? " wide" : ""}" style="--forecast:${gradient}">${dates.map((t, i) => {
         const a = data.daily.temperature_2m_min[i], b = data.daily.temperature_2m_max[i];
-        const pos = (v) => ((v - min) / (max - min || 1)) * 100;
-        const left = pos(a), width = pos(b) - pos(a);
-        // 今天：白點標出現在幾度（跟 iPhone 一樣）
-        const dot = i === 0 ? `<b class="wt-now" style="left:${Math.min(100, Math.max(0, pos(cur.temperature_2m)))}%"></b>` : "";
+        const valid = Number.isFinite(a) && Number.isFinite(b) && b >= a;
+        const width = valid ? Math.max(pos(b) - pos(a), 4) : 0;
+        const left = valid ? Math.max(0, Math.min(100 - width, (pos(a) + pos(b) - width) / 2)) : 0;
+        const dot = i === 0 && valid && Number.isFinite(cur.temperature_2m)
+          ? `<b class="wt-now" style="left:${Math.min(100, Math.max(0, pos(cur.temperature_2m)))}%"></b>` : "";
         const rain = data.daily.precipitation_probability_max?.[i];
         // 跟 iPhone 一樣 30% 以上才標；圖示是下雨的話 10% 以上也標，免得有雨傘沒數字
         const wet = ["rainy", "storm"].includes(weatherLook(data.daily.weather_code[i])[1]);
         const rainTag = rain != null && (rain >= 30 || (wet && rain >= 10)) ? `<small class="wt-rain">${rain}%</small>` : "";
         const night = i === 0 && cur.is_day === 0;
-        return `<div class="wt-day"><span>${i === 0 ? "今天" : "週" + WEEK_SHORT[new Date(t).getDay()]}</span>
-          <span class="wt-dicon">${wIcon(data.daily.weather_code[i], night)}${rainTag}</span><span class="lo">${Math.round(a)}°</span>
-          <span class="wt-bar"><i style="left:${left}%;width:${Math.max(width, 4)}%;background:linear-gradient(90deg,${tempColor(a)},${tempColor(b)})"></i>${dot}</span><span class="hi">${Math.round(b)}°</span></div>`;
+        return `<div class="wt-day"><span>${i === 0 ? "今天" : "週" + WEEK_SHORT[new Date(typeof t === "string" && t.length === 10 ? t + "T12:00:00" : t).getDay()]}</span>
+          <span class="wt-dicon">${wIcon(data.daily.weather_code[i], night)}${rainTag}</span><span class="lo">${valid ? Math.round(a) + "°" : "–"}</span>
+          <span class="wt-bar"><i style="clip-path:inset(0 ${100 - left - width}% 0 ${left}% round 3px)"></i>${dot}</span><span class="hi">${valid ? Math.round(b) + "°" : "–"}</span></div>`;
       }).join("")}</div>`;
     }
     setHTML(pane, `<div class="wt">
@@ -1751,43 +1751,39 @@ WIDGETS.calendar = {
       return;
     }
     const events = upcoming(cal.events, now);
-    const todayEv = events.filter((e) => e.start < dayStart(new Date(now.getTime() + 864e5)).getTime());
     const l = lunar(now);
-    // 像 iPhone：大大的日期，旁邊直排農曆和紅色星期
-    const vert = (text, cls) => `<span class="cal-v ${cls}">${[...text].map((c) => `<i>${c}</i>`).join("")}</span>`;
-    const todayBlock = inst.size === "m"
-      ? `<div class="cal-today">
-          <div class="cal-top"><span class="cal-day">${now.getDate()}</span>${l.day ? vert(l.day, "lunar") : ""}${vert("週" + WEEK_SHORT[now.getDay()], "week")}</div>
-          ${todayEv.length === 0 ? `<span class="cal-empty">今天沒有行程</span>` : ""}</div>`
-      : `<div class="cal-today">
-          <span class="cal-week">${WEEK[now.getDay()]}</span><span class="cal-day">${now.getDate()}</span>
-          <span class="cal-lunar">${l.day ? "農曆" + l.month + l.day : ""}</span></div>`;
+    const lunarDate = l.day ? "農曆" + l.month + l.day : "";
+    const todayBlock = `<div class="cal-today">
+      <span class="cal-week">${WEEK[now.getDay()]}</span><span class="cal-day">${now.getDate()}</span>
+      ${lunarDate ? `<span class="cal-lunar">${lunarDate}</span>` : ""}</div>`;
     if (inst.size === "s") {
       const next = events[0];
       const when = next && !sameDay(new Date(Math.max(next.start, now.getTime())), now)
         ? `<div class="cal-head">${new Date(next.start).getMonth() + 1}月${new Date(next.start).getDate()}日</div>` : "";
       setHTML(pane, `<div class="cal">${todayBlock}${next
-        ? `<div class="cal-list" style="margin-top:auto;flex:none">${when}${evHTML(next)}</div>`
+        ? `<div class="cal-list">${when}${evHTML(next)}</div>`
         : `<span class="cal-empty">沒有接下來的行程</span>`}</div>`);
       return;
     }
     if (inst.size === "m") {
-      setHTML(pane, `<div class="cal">${todayBlock}<div class="cal-list">${events.length ? groupedList(events, 2, now) : `<span class="cal-empty" style="margin:auto">接下來沒有行程</span>`}</div></div>`);
+      setHTML(pane, `<div class="cal">${todayBlock}<div class="cal-list">${events.length ? groupedList(events, 2, now) : `<span class="cal-empty">接下來沒有行程</span>`}</div></div>`);
       return;
     }
     const first = new Date(now.getFullYear(), now.getMonth(), 1);
     const startGrid = new Date(first); startGrid.setDate(1 - first.getDay());
     const hasEvent = new Set(cal.events.map((e) => dayStart(new Date(e.start)).getTime()));
     let grid = WEEK_SHORT.map((w) => `<span class="wd">${w}</span>`).join("");
-    for (let i = 0; i < 42; i++) {
+    // 完整週列，遇到六週的月份也保留相同的行程空間。
+    const count = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const weekRows = Math.ceil((first.getDay() + count) / 7);
+    for (let i = 0; i < weekRows * 7; i++) {
       const d = new Date(startGrid); d.setDate(startGrid.getDate() + i);
-      if (i >= 35 && d.getMonth() !== now.getMonth()) break;
       const cls = [d.getMonth() !== now.getMonth() ? "other" : "", sameDay(d, now) ? "today" : "", hasEvent.has(d.getTime()) ? "has" : "", i % 7 === 0 || i % 7 === 6 ? "we" : ""].join(" ");
       grid += `<span class="${cls}" data-day="${d.getTime()}">${d.getDate()}</span>`;
     }
     setHTML(pane, `<div class="cal">
-      <div class="cal-month-head"><b>${now.getMonth() + 1}月</b><small>${WEEK[now.getDay()]}${l.day ? "・農曆" + l.month + l.day : ""}</small></div>
-      <div class="cal-grid">${grid}</div>
+      <div class="cal-month-head"><b>${now.getMonth() + 1}月</b><small>${WEEK[now.getDay()]}${lunarDate ? "・" + lunarDate : ""}</small></div>
+      <div class="cal-grid" style="--weeks:${weekRows}">${grid}</div>
       <div class="cal-list">${events.length ? groupedList(events, 2, now) : `<span class="cal-empty">接下來沒有行程</span>`}</div></div>`);
   },
 };
