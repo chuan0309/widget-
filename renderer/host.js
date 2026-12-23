@@ -963,32 +963,38 @@ function batteryList() {
 }
 // 電量圓環（照 Mac「電池」小工具）：SVG 畫，圓頭；open＝下面開一個缺口、百分比放在缺口裡
 const BOLT_PATH = "M7.2 0 0 10.2h4.6L3.6 18 12 7.2H7.1z";
+const RING_BOLT_PATH = "M6.97 -5.58C7.24 -6.07 6.51 -6.42 6.21 -6.01L1.17 .36Q.55 1.23 1.6 1.23H4.28L2.63 5.64C2.45 6.13 3.03 6.45 3.4 5.97L8.72 -.46Q9.3 -1.3 8.25 -1.3H5.36Z";
 let battMaskId = 0;
-function battRing(it, { size = 58, sw = 5.5, open = false, pct = false, ic = 0.42 } = {}) {
+function battRing(it, { size = 58, sw = 5.5, open = false, pct = false, ic = 0.42, ios = false, maskId } = {}) {
   const r = (size - sw) / 2, C = 2 * Math.PI * r, c = size / 2;
   const bw = size * 0.2, bh = size * 0.28;    // 閃電大小
   let rot = open ? 135 : -90;                 // 從左下（開口）或正上方開始順時針
   let L = open ? C * 0.75 : C;                // 開口圓弧：270°，缺口 90° 在正下方
-  let mask = "";
-  if (it.charging && !open) {
-    // 跟 iPhone 一樣：圓環在正上方留一個缺口，閃電放在缺口裡
+  let cutout = "", ringBolt = "";
+  if (it.charging && ios) {
+    // 四格全圓沿著閃電輪廓挖空，保留電量弧原本的起點和長度。
+    const shape = `<path transform="translate(${c - 5} ${sw / 2})" d="${RING_BOLT_PATH}"`;
+    cutout = `${shape} fill="black" stroke="black" stroke-width="2.4" stroke-linejoin="round"/>`;
+    ringBolt = `${shape} fill="${it.battery >= 100 ? "var(--green)" : "white"}"/>`;
+  } else if (it.charging && !open) {
+    // 中型全圓保留上方缺口
     const gap = bw + sw + 3;
     rot += (gap / C) * 180;
     L = C - gap;
   } else if (it.charging) {
     // 開口圓弧的正上方在弧線中間，用遮罩挖一塊給閃電
-    const id = `bm${++battMaskId}`;
-    mask = `<defs><mask id="${id}"><rect width="${size}" height="${size}" fill="#fff"/><rect x="${(c - bw / 2 - 2.5).toFixed(1)}" y="-4" width="${(bw + 5).toFixed(1)}" height="${(sw + 8).toFixed(1)}" rx="2" fill="#000"/></mask></defs>`;
-    mask = { defs: mask, attr: ` mask="url(#${id})"` };
+    cutout = `<rect x="${(c - bw / 2 - 2.5).toFixed(1)}" y="-4" width="${(bw + 5).toFixed(1)}" height="${(bh + 8).toFixed(1)}" rx="2" fill="black"/>`;
   }
   const p = it.battery ?? 0;
   const color = it.battery == null ? "var(--batt-unknown)" : it.battery <= 20 && !it.charging ? "var(--red)" : "var(--green)";
   const arc = (len, stroke, cls = "") => `<circle class="${cls}" cx="${c}" cy="${c}" r="${r.toFixed(2)}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" transform="rotate(${rot.toFixed(2)} ${c} ${c})"/>`;
   const fill = it.battery == null ? "" : arc(Math.max(0.01, (L * p) / 100), color, "fill");
   const label = pct ? `<span class="bpct" style="font-size:${size > 100 ? 20 : 11.5}px">${it.battery != null ? it.battery + "%" : "—"}</span>` : "";
-  const bolt = it.charging ? `<svg class="bbolt${p >= 100 ? " full" : ""}" viewBox="-1 -1 14 20" style="width:${bw.toFixed(1)}px;height:${bh.toFixed(1)}px;top:${(sw / 2).toFixed(1)}px"><path d="${BOLT_PATH}"/></svg>` : "";
-  const g = mask ? `${mask.defs}<g${mask.attr}>` : "<g>";
-  return `<div class="bring${open ? " open" : ""}" style="--s:${size}px;--ic:${(size * ic).toFixed(1)}px"><svg class="bsvg" width="${size}" height="${size}">${g}${arc(L, "var(--batt-track)")}${fill}</g></svg>${deviceIcon(it.type)}${bolt}${label}</div>`;
+  const bolt = it.charging && !ringBolt ? `<svg class="bbolt${p >= 100 ? " full" : ""}" viewBox="-1 -1 14 20" style="width:${bw.toFixed(1)}px;height:${bh.toFixed(1)}px;top:${(sw / 2).toFixed(1)}px"><path d="${BOLT_PATH}"/></svg>` : "";
+  const g = cutout
+    ? `<defs><mask id="${maskId}"><rect width="100%" height="100%" fill="white"/>${cutout}</mask></defs><g mask="url(#${maskId})">`
+    : "<g>";
+  return `<div class="bring${open ? " open" : ""}" style="--s:${size}px;--ic:${(size * ic).toFixed(1)}px"><svg class="bsvg" width="${size}" height="${size}">${g}${arc(L, "var(--batt-track)")}${fill}</g>${ringBolt}</svg>${deviceIcon(it.type)}${bolt}${label}</div>`;
 }
 // 橫的小電池（大尺寸清單用）
 const battGlyph = (it) => it.battery == null ? "" :
@@ -1026,6 +1032,8 @@ WIDGETS.battery = {
     if (inst.battPage >= pages) inst.battPage = 0;
     const show = list.slice(inst.battPage * per, (inst.battPage + 1) * per);
     const tip = (it) => esc(it.name) + (it.battery != null ? ` ${it.battery}%` : "");
+    // 不同小工具的遮罩不能共用 ID。同一格重畫時沿用 ID，讓 setHTML 略過未變的內容。
+    const maskPrefix = pane.__battMask ??= `bm${++battMaskId}-`;
     let body;
     if (kind === "list") {
       body = show.map((it) => `<div class="batt-row" title="${esc(it.name)}"><span class="bicon">${deviceIcon(it.type)}</span>
@@ -1036,10 +1044,11 @@ WIDGETS.battery = {
       body = show.map((it) => `<div class="batt-cell" title="${tip(it)}">${battRing(it, { size: 64, sw: 6 })}<span class="bbig">${it.battery != null ? it.battery + "%" : "—"}</span></div>`).join("");
     } else if (kind === "one") {
       const it = show[0];
-      body = `<div class="batt-one" title="${tip(it)}">${battRing(it, { size: 118, sw: 10, open: true, pct: true, ic: 0.34 })}<b>${esc(it.name)}</b></div>`;
+      body = `<div class="batt-one" title="${tip(it)}">${battRing(it, { maskId: maskPrefix + 0, size: 118, sw: 10, open: true, pct: true, ic: 0.34 })}<b>${esc(it.name)}</b></div>`;
     } else {
       const ios = kind === "ios";
-      body = show.map((it) => `<div class="batt-cell" title="${tip(it)}">${battRing(it, ios ? { size: 67, sw: 6.2, ic: .46 } : { size: 60, sw: 5.5, open: true, pct: true })}</div>`).join("");
+      const options = ios ? { size: 67, sw: 6.2, ic: .46, ios } : { size: 60, sw: 5.5, open: true, pct: true };
+      body = show.map((it, index) => `<div class="batt-cell" title="${tip(it)}">${battRing(it, { ...options, maskId: maskPrefix + index })}</div>`).join("");
     }
     const dots = pages > 1 ? `<div class="dots">${Array.from({ length: pages }, (_, i) => `<i class="${i === inst.battPage ? "on" : ""}"></i>`).join("")}</div>` : "";
     setHTML(pane, `<div class="batt b-${kind}" style="--rows:${per}">${body}</div>${dots}`);
