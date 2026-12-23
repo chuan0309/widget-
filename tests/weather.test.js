@@ -34,3 +34,34 @@ test("day and night symbols provide a single-color option for Clear", () => {
     }
   }
 });
+
+function hoursAt(now, times) {
+  const current = { temperature_2m: 23, weather_code: 3, is_day: 1 };
+  const hourly = { time: times, temperature_2m: times.map((_, i) => 25 + i), weather_code: [61, 3, 2, 1, 0], is_day: [1, 1, 1, 1, 0] };
+  return weather.forecastHours({ current, hourly }, now.getTime());
+}
+
+test("at 11:30 a forecast that starts at noon keeps noon and uses current conditions first", () => {
+  const times = [12, 13, 14, 15, 16].map(h => new Date(2026, 11, 23, h).toISOString());
+  const slots = hoursAt(new Date(2026, 11, 23, 11, 30), times);
+  assert.deepEqual(Array.from(slots, s => s.time?.getHours()), [undefined, 12, 13, 14, 15]);
+  assert.deepEqual(Array.from(slots, s => s.temperature), [23, 25, 26, 27, 28]);
+  assert.equal(slots[0].code, 3);
+  assert.equal(slots[1].code, 61);
+});
+
+test("exact hour, duplicates and gaps keep their original forecast data", () => {
+  const times = ["2026-12-23T11:00", "2026-12-23T12:00", "2026-12-23T13:00", "2026-12-23T13:00", "2026-12-23T16:00"];
+  const slots = hoursAt(new Date(2026, 11, 23, 12), times);
+  assert.deepEqual(Array.from(slots, s => s.time?.getHours()), [undefined, 13, 16]);
+  assert.equal(slots[2].night, true);
+  assert.equal(slots[2].temperature, 29);
+});
+
+test("midnight is included and expired or missing forecasts never wrap to the past", () => {
+  const times = ["invalid", null, "2026-12-24T00:00", "2026-12-24T01:00"];
+  const slots = hoursAt(new Date(2026, 11, 23, 23, 30), times);
+  assert.deepEqual(Array.from(slots, s => s.time?.getHours()), [undefined, 0, 1]);
+  assert.equal(hoursAt(new Date(2026, 11, 24, 5), times).length, 1);
+  assert.equal(hoursAt(new Date(2026, 11, 24, 5), []).length, 1);
+});

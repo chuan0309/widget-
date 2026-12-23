@@ -91,3 +91,19 @@ function forecastScale(daily) {
     : (TEMP_STOPS.find(([t]) => t >= min) || TEMP_STOPS.at(-1))[1];
   return { dates, pos, gradient, wide: min <= -9.5 || max >= 99.5 };
 }
+
+// 氣象署的第一筆可能已經是下一個整點，不能把它拿來當「現在」。
+// 保留實際預報時間，資料缺漏時不複製或推算溫度。
+function forecastHours({ current, hourly }, now) {
+  const slots = [{ time: null, temperature: current.temperature_2m, code: current.weather_code, night: current.is_day === 0 }];
+  let last = now;
+  for (let i = 0; i < (hourly?.time?.length ?? 0) && slots.length < 5; i++) {
+    const raw = hourly.time[i];
+    if (raw == null) continue;
+    const time = new Date(raw);
+    if (!(time.getTime() > last)) continue;
+    last = time.getTime();
+    slots.push({ time, temperature: hourly.temperature_2m?.[i], code: hourly.weather_code?.[i], night: hourly.is_day?.[i] === 0 });
+  }
+  return slots;
+}

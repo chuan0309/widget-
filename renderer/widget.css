@@ -137,7 +137,7 @@
 
 /* ───────── 公車 ───────── */
 /* 白底（跟淺色的日曆一樣），不管桌布亮暗都固定白色 */
-.pane.bus { background: #fff; --fg: 0 0 0; --ink: #000; --ink-soft: rgb(60 60 67 / 0.62); color: #000; text-shadow: none; }
+.pane.bus { background: #fff; --fg: 0 0 0; --ink: #000; --ink-soft: rgb(60 60 67 / .76); color: #000; text-shadow: none; }
 .bs { height: 100%; padding: 13px 18px; display: flex; flex-direction: column; gap: 5px; }
 .bs-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .bs-head b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; color: var(--ink); }
@@ -270,7 +270,7 @@ body.bg-light .bglyph svg { --bolt-cut: #fff; }
 /* ───────── 音樂（正在播放） ───────── */
 /* 背景是專輯封面的主色（像 iPhone 的 Spotify 小工具）；還沒算出顏色前先用深灰 */
 .pane.music:not(.mu-empty) {
-  --fg: 255 255 255; --ink: #fff; --ink-soft: rgba(255, 255, 255, 0.68); color: #fff;
+  --fg: 255 255 255; --ink: #fff; --ink-soft: rgb(255 255 255 / .82); color: #fff;
   background: linear-gradient(160deg, color-mix(in srgb, var(--mu-bg, #2c2c30) 88%, #fff), var(--mu-bg, #2c2c30) 55%, color-mix(in srgb, var(--mu-bg, #2c2c30) 80%, #000));
   transition: background 0.6s;
 }
@@ -350,7 +350,7 @@ body.bg-light .bglyph svg { --bolt-cut: #fff; }
 .mu-s .mu-text b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
 /* 沒在播放＋有登入 Spotify：常聽的封面格子 */
-.pane.music.mu-fav { --fg: 255 255 255; --ink: #fff; --ink-soft: rgba(255, 255, 255, 0.68); color: #fff; }
+.pane.music.mu-fav { --fg: 255 255 255; --ink: #fff; --ink-soft: rgb(255 255 255 / .82); color: #fff; }
 .mu-favs { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
 .mu-fhead { display: flex; align-items: center; justify-content: space-between; height: 22px; flex-shrink: 0; }
 .mu-fhead b { font-size: 13px; font-weight: 700; color: var(--ink-soft); }
@@ -517,6 +517,12 @@ body:not(.clear-mode) .stack-dots:is([data-kind="weather"], [data-kind="music"])
 }
 .pane :is(.bs-txt small, .bs-head small, .cal-ev small, .wc small, .wt-desc small, .aq-pol small, .mu-time) {
   font-weight: var(--caption-weight);
+}
+/* 全彩小字不疊陰影。保留字重滑桿，讓站名、目的地與分鐘單位更清楚。 */
+body:not(.clear-mode) .card .pane:is(.bus, .music) { text-shadow: none; }
+.pane.bus :is(.bs-head b, .bs-txt b, .bs-min b, .bs-min small, .bs-txt small) { letter-spacing: normal; }
+.pane.bus :is(.bs-txt small, .bs-min small, .bs-head small), .pane.music .mu-text small {
+  font-weight: var(--body-weight);
 }
 .pane :is(.wt-hour span, .wt-day .hi, .wt-desc > span) { font-weight: max(300, calc(var(--title-weight) - 50)); }
 .pane .cal-grid .today { font-weight: var(--title-weight); }
@@ -846,3 +852,14 @@ body.clear-mode .card.lens .hm-tile:not(.on, .adjust) {
 body.clear-mode .card.lens .hm-tile:not(.on, .adjust) .hm-text small { color: var(--ink-soft); }
 body.clear-mode .hm-tile.on:not(.adjust) { background: rgb(255 255 255 / .9); }
 body.clear-mode .hm-tile.on .hm-ico svg { fill: currentColor; }
+
+/* 暗色桌布的邊緣補上反光，保持內容和中央的透光度。 */
+body .card.glass-panel.lens.dark-rim::before {
+  box-shadow: inset 0 0 0 .7px rgb(245 248 255 / .21),
+    inset 1px 1.4px 1px -.4px rgb(255 255 255 / .72),
+    inset -1px -1.3px 1px -.4px rgb(255 255 255 / .49),
+    inset 0 0 6px rgb(255 255 255 / .11);
+}
+body .card.glass-panel.lens.dark-rim:not(.dragging) > .backdrop {
+  filter: blur(calc(1.2px + var(--t) * 4px)) saturate(1.1) var(--rim-filter, );
+}
