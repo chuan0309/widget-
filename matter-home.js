@@ -13,8 +13,13 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
   let controller = null;
   let starting = null;
   const nodes = new Map(); // nodeId(string) → PairedNode
+  const connecting = new Map();
+  const modePower = new Map(); // 只有 Thermostat 的橋接設備以 SystemMode 表示開關
   let changeTimer = null;
-  const changed = () => { clearTimeout(changeTimer); changeTimer = setTimeout(onChange, 300); };
+  const changed = () => {
+    // 同一批回報只重讀一次，連續回報也不能一直推遲刷新。
+    changeTimer ??= setTimeout(() => { changeTimer = null; onChange(); }, 200);
+  };
   const lastMode = new Map(); // 冷氣上次的模式（關掉再開時回到這個）
   // 上次讀成功的樣子：Wi-Fi 設備偶爾一兩次沒回應很正常，這時候先顯示上次的，連續 3 次都讀不到才當作離線
   // （以前一讀失敗那格就變暗，看起來像冷氣被關掉，下一次又亮回來）
@@ -89,20 +94,51 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
     }
   }
 
+  async function openNode(nodeId, key) {
+    const n = await (await start()).getNode(nodeId);
+    // initialized 也包含從磁碟恢復的資料。控制器關閉了 autoConnect，
+    // 即便已有本機資料，也必須連線才能收到其他控制器的變更。
+    n.events.attributeChanged.on(({ path, value }) => {
+      if (nodes.get(key) !== n) return;
+      const id = `m${key}-${path.endpointId}`;
+      if (path.attributeName === "systemMode" && modePower.has(id) && Number.isInteger(value)) {
+        if (value) lastMode.set(id, value);
+        const report = { id, mode: value, on: value !== 0 };
+        modePower.set(id, report);
+        const old = lastGood.get(id);
+        if (old) lastGood.set(id, { ...old, ...report, reachable: true });
+        onChange(report);
+      } else if (["systemMode", "onOff", "occupiedCoolingSetpoint", "occupiedHeatingSetpoint",
+        "localTemperature", "fanMode", "percentSetting", "reachable"].includes(path.attributeName)) {
+        changed();
+      }
+    });
+    n.events.initializedFromRemote.on(() => {
+      if (nodes.get(key) === n) changed();
+    });
+    n.connect({ autoSubscribe: true, subscribeMinIntervalFloorSeconds: 1 });
+    nodes.set(key, n);
+    return n;
+  }
+
   async function node(nodeId) {
     const key = String(nodeId);
     let n = nodes.get(key);
-    if (!n) {
-      n = await (await start()).getNode(nodeId);
-      nodes.set(key, n);
+    if (!n || n.isClosed) {
+      if (!connecting.has(key)) {
+        connecting.set(key, openNode(nodeId, key).finally(() => connecting.delete(key)));
+      }
+      n = await connecting.get(key);
     }
     if (!n.initialized) {
-      // 設備（或手機）改了狀態，訂閱會馬上通知；收到就請小組件重讀
-      n.connect({ attributeChangedCallback: () => changed() });
-      await Promise.race([
-        new Promise((r) => n.events.initialized.once(r)),
-        new Promise((_, rej) => setTimeout(() => rej(new Error("設備沒有回應")), 20000)),
-      ]);
+      await new Promise((resolve, reject) => {
+        const ready = () => { clearTimeout(timer); n.events.initialized.off(ready); resolve(); };
+        const timer = setTimeout(() => {
+          n.events.initialized.off(ready);
+          reject(new Error("設備沒有回應"));
+        }, 20000);
+        n.events.initialized.on(ready);
+      });
     }
     return n;
   }
@@ -198,14 +234,22 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
         const base = { id: `m${id}-${ep.getNumber()}`, name: (await nameOf(ep, n)) || nodeLabel || KIND_NAMES[kind], room: "", reachable: true };
         try {
           if (t) {
-            const mode = await t.getSystemModeAttribute(true);
-            if (mode) lastMode.set(base.id, mode);
-            const on = o ? await o.getOnOffAttribute(true) : mode !== 0;
+            if (o) modePower.delete(base.id);
+            else if (!modePower.has(base.id)) modePower.set(base.id, null);
+            const before = modePower.get(base.id);
+            let mode = await t.getSystemModeAttribute(true);
+            if (!Number.isInteger(mode)) throw new Error("冷氣未回報模式");
+            const power = o ? await o.getOnOffAttribute(true) : null;
             const local = await t.getLocalTemperatureAttribute(true).catch(() => null);
             const cool = await t.getOccupiedCoolingSetpointAttribute(true).catch(() => null);
             const heat = await t.getOccupiedHeatingSetpointAttribute(true).catch(() => null);
+            const modes = await acModes(t, base.id);
+            // 抓取溫度期間可能已收到新模式，避免把過期的電源狀態寫回離線快取。
+            const latest = modePower.get(base.id);
+            if (latest && latest !== before) mode = latest.mode;
+            if (mode) lastMode.set(base.id, mode);
             const sp = mode === 4 ? heat ?? cool : cool ?? heat; // 暖氣看暖氣的設定溫度
-            items.push({ ...base, kind: "ac", on: !!on, mode, temp: local != null ? local / 100 : null, setpoint: sp != null ? sp / 100 : null, modes: await acModes(t, base.id) });
+            items.push({ ...base, kind: "ac", on: o ? !!power : mode !== 0, mode, temp: local != null ? local / 100 : null, setpoint: sp != null ? sp / 100 : null, modes });
           } else if (f) {
             const pct = await f.getPercentSettingAttribute(true).catch(() => null);
             const fm = await f.getFanModeAttribute(true);
@@ -279,17 +323,30 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
     }
   }
 
+  function clearNodes() {
+    clearTimeout(changeTimer);
+    changeTimer = null;
+    nodes.clear();
+    modePower.clear();
+    lastGood.clear();
+    fails.clear();
+    lastMode.clear();
+    modeCache.clear();
+    badModes.clear();
+    logged.clear();
+  }
+
   async function unpairAll() {
     const c = await start();
     for (const id of c.getCommissionedNodes()) {
       try { await (await node(id)).decommission(); } catch (e) { log("matter decommission failed", e.message); }
     }
-    nodes.clear();
+    clearNodes();
   }
 
   async function close() {
     for (const n of nodes.values()) { try { n.close(); } catch {} }
-    nodes.clear();
+    clearNodes();
     if (controller) { try { await controller.close(); } catch {} controller = null; }
   }
 
