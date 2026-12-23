@@ -3,6 +3,7 @@ const { spawn } = require("child_process");
 const path = require("path");
 const os = require("os");
 const fs = require("fs");
+const net4 = require("net"); // Electron 也有一個 net，這個是 Node 的
 const { createPinterestApi } = require("./pinterest-api");
 const { autoUpdater } = require("electron-updater");
 const wallpaper = require("./wallpaper");
@@ -12,7 +13,7 @@ const ArtCache = require("./art-cache");
 const { createSpotify } = require("./spotify");
 const { createCwa } = require("./cwa");
 const { createBus } = require("./bus");
-const { createPhonePush } = require("./phone-push");
+const { createPhonePush, KINDS: PHONE_KINDS } = require("./phone-push");
 const { createHue } = require("./hue");
 const { createMatterHome } = require("./matter-home");
 
@@ -76,7 +77,7 @@ const DEFAULTS = {
   batteryWidget: { hidden: {}, order: [] }, // 電量小組件：哪些裝置不要顯示、排列順序
   weatherSource: "openmeteo", // 天氣資料：openmeteo（免註冊）／cwa（中央氣象署，要授權碼）
   cwa: { key: "" },
-  phonePush: { on: false, token: "" }, // iPhone 捷徑：充電器接上／拔掉時直接通知電腦
+  phonePush: { on: false, token: "" }, // 捷徑：iPhone、iPad、Apple Watch 直接把電量傳給電腦
   // 大時鐘：世界時鐘的 4 個城市
   worldClocks: [
     { name: "台北", tz: "Asia/Taipei" }, { name: "東京", tz: "Asia/Tokyo" },
@@ -638,6 +639,7 @@ function startHelper() {
       else if (kind === "pods" && data && typeof data === "object") handlePods(data);
       else if (kind === "media" && data && typeof data === "object") handleMedia(data);
       else if (kind === "mart" && data && typeof data === "object") handleMediaArt(data);
+      else if (kind === "arp" && data) { arpWaiting.get(data.ip)?.(data.mac); arpWaiting.delete(data.ip); }
     }
   });
   helper.stderr.on("data", (d) => log("helper stderr", String(d).slice(0, 500)));
@@ -653,6 +655,30 @@ function startHelper() {
   };
   proc.on("exit", gone);
   proc.on("error", (e) => { if (!proc.pid) gone(e.message); }); // 根本打不開（例如被防毒軟體擋住）
+}
+
+// 這個區域網路 IP 現在有沒有人在用？→ { alive, mac }
+// 問 ARP（「這個 IP 是誰？」）最準，手機螢幕關著通常也會回答；只有 C# 小幫手會問，
+// 用 PowerShell 備用版時改成連連看 iPhone／iPad 固定開著的連接埠（連得上或被拒絕都代表在）
+const arpWaiting = new Map(); // ip → 收到答案時要叫誰
+async function probeLan(ip) {
+  if (net4.isIPv4(ip) && helper?.spawnfile === HELPER_EXE) {
+    const mac = await new Promise((resolve) => {
+      const prev = arpWaiting.get(ip); // 手錶常常借 iPhone 的網路，兩台會是同一個 IP
+      arpWaiting.set(ip, (m) => { prev?.(m); resolve(m); });
+      if (!prev) helperSend(`arp ${ip}`);
+      setTimeout(() => resolve(undefined), 10000);
+    });
+    if (mac !== undefined) return { alive: !!mac, mac };
+    arpWaiting.delete(ip);
+  }
+  return new Promise((resolve) => {
+    const s = net4.connect({ host: ip, port: 62078, timeout: 3000 });
+    const done = (alive) => { s.destroy(); resolve({ alive, mac: null }); };
+    s.on("connect", () => done(true));
+    s.on("timeout", () => done(false));
+    s.on("error", (e) => done(e.code === "ECONNREFUSED"));
+  });
 }
 
 function helperSend(line) {
@@ -829,6 +855,23 @@ function podsDevices(now, list) {
   return out;
 }
 
+// 捷徑傳來的（有開才有）：藍牙連著的就補上比較新的電量和充電狀態；沒連藍牙但人還在家的也要顯示，離開家就不顯示
+function mergePushed(list, pushed) {
+  for (const p of pushed) {
+    const bt = list.find((d) => d.connected && p.re.test(d.name));
+    if (bt) {
+      bt.battery = p.freshLevel ?? bt.battery ?? p.level;
+      if (p.freshCharging != null) bt.charging = p.freshCharging;
+    } else if (p.present) {
+      const now = { connected: true, passive: true, battery: p.level, charging: !!p.charging };
+      // 這次開程式後連過藍牙的話沿用那一台（名字、排序、隱藏設定才會一樣）
+      const known = list.filter((d) => p.re.test(d.name) && lastSeen.has(d.id)).sort((a, b) => lastSeen.get(b.id) - lastSeen.get(a.id))[0];
+      if (known) Object.assign(known, now);
+      else list.push({ id: `push-${p.kind}`, name: p.name, cod: null, le: true, ...now });
+    }
+  }
+}
+
 function handleDevices(raw) {
   rawDevices = mergeSameDevice(raw);
   evaluateDevices();
@@ -840,19 +883,14 @@ function evaluateDevices() {
     if (d.connected) lastSeen.set(d.id, now);
     if (d.battery != null) lastBattery.set(d.id, d.battery);
   }
-  const pushed = phonePush.current(); // iPhone 捷徑傳來的充電狀態（有開才有）
   const next = rawDevices.map((d) => {
     const connected = d.connected || now - (lastSeen.get(d.id) ?? -Infinity) < DISCONNECT_GRACE;
-    const out = { ...d, connected, battery: d.battery ?? (connected ? lastBattery.get(d.id) ?? null : null) };
-    if (pushed && /iphone/i.test(d.name)) {
-      if (pushed.level != null) out.battery = pushed.level;
-      if (pushed.charging != null) out.charging = pushed.charging;
-    }
-    return out;
+    return { ...d, connected, battery: d.battery ?? (connected ? lastBattery.get(d.id) ?? null : null) };
   });
+  mergePushed(next, phonePush.list());
   next.push(...podsDevices(now, next));
 
-  const wasConnected = new Set(devices.filter((d) => d.connected).map((d) => d.id));
+  const wasConnected = new Set(devices.filter((d) => d.connected && !d.passive).map((d) => d.id));
   devices = next;
   const json = JSON.stringify(devices);
   if (json !== lastBroadcast) { lastBroadcast = json; broadcast("devices", devices); }
@@ -865,7 +903,7 @@ function evaluateDevices() {
   firstSnapshot = false;
   const bt = settings.bluetooth;
   for (const d of next) {
-    if (d.passive) continue; // 廣播讀到的 AirPods 不跳連線／低電量通知（它們沒連這台電腦）
+    if (d.passive) continue; // 廣播讀到的 AirPods、捷徑回報的裝置不跳連線／低電量通知（它們沒用藍牙連這台電腦）
     const muted = !!bt.muted[d.id]; // 在管理程式裡關掉這台的通知
     // 真的新連上的裝置 → 跳通知（開程式前就連著的不跳）
     if (!first && d.connected && !wasConnected.has(d.id)) {
@@ -1224,13 +1262,20 @@ ipcMain.on("open-pin", (_e, link) => {
 /* ───────── IPC ───────── */
 // 中央氣象署：選了它而且有授權碼才用；回傳 null 代表用 Open-Meteo
 const cwa = createCwa(settings, saveSettings, log);
-// iPhone 捷徑：一收到就馬上更新電量小組件；接上充電器時也跳一下瀏海通知
-const phonePush = createPhonePush(settings, saveSettings, (st) => {
-  evaluateDevices();
-  const phone = devices.find((d) => d.connected && /iphone/i.test(d.name));
-  if (st.charging && settings.bluetooth.notifyConnect) showPopup(phone ? { ...phone, charging: true, battery: st.level ?? phone.battery } : { id: "iphone-push", name: "iPhone", connected: true, battery: st.level, charging: true });
-  else if (phone && popupDevice?.id === phone.id && popupReady && popup && !popup.isDestroyed()) popup.webContents.send("popup:device", popupPayload(phone));
-}, log);
+// 捷徑：一收到就馬上更新電量小組件；接上充電器時也跳一下瀏海通知
+const refreshPhones = () => { if (!firstSnapshot) evaluateDevices(); }; // 藍牙清單第一次到之前先不算（不然會亂跳連線通知）
+const phonePush = createPhonePush(settings, saveSettings, {
+  log,
+  probe: probeLan,
+  onPresence: refreshPhones,
+  onReport(kind, st) {
+    refreshPhones();
+    const { name, re } = PHONE_KINDS[kind];
+    const dev = devices.find((d) => d.connected && re.test(d.name));
+    if (st.charging && settings.bluetooth.notifyConnect) showPopup(dev ? { ...dev, charging: true, battery: st.level ?? dev.battery } : { id: `push-${kind}`, name, connected: true, battery: st.level, charging: true });
+    else if (dev && popupDevice?.id === dev.id && popupReady && popup && !popup.isDestroyed()) popup.webContents.send("popup:device", popupPayload(dev));
+  },
+});
 ipcMain.handle("phone:info", () => phonePush.info());
 ipcMain.handle("phone:set", (_e, on) => { phonePush.setOn(on); return phonePush.info(); });
 ipcMain.handle("phone:new-token", () => { phonePush.newToken(); return phonePush.info(); });

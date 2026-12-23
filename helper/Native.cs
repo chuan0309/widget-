@@ -25,6 +25,19 @@ static class DesktopPin {
   }
 }
 
+// Is someone using this LAN address right now? Asks on the network (ARP), not the cache.
+static class Arp {
+  [DllImport("iphlpapi.dll")] static extern int SendARP(uint dest, uint src, byte[] mac, ref int len);
+
+  // MAC address, or null when nobody answers (takes about 3 s then)
+  public static string Mac(System.Net.IPAddress ip) {
+    var mac = new byte[8];
+    int len = mac.Length;
+    if (SendARP(BitConverter.ToUInt32(ip.GetAddressBytes(), 0), 0, mac, ref len) != 0 || len < 6) return null;
+    return BitConverter.ToString(mac, 0, 6);
+  }
+}
+
 // The same device list as Get-PnpDevice / Get-PnpDeviceProperty, straight from SetupAPI
 // (those cmdlets go through WMI, which is slow and needs PowerShell)
 static class Pnp {

@@ -3,7 +3,8 @@
 //
 // Prints "<kind> <json>" whenever something changes: bt, pods, media, mart; and "hb" every 8 s
 // (heartbeat with our own memory use in MB; main.js restarts us if it stops).
-// Reads from stdin: "pin <hwnd>", "pods on|off", "media on|off", "media toggle|play|pause|next|prev".
+// Reads from stdin: "pin <hwnd>", "pods on|off", "media on|off", "media toggle|play|pause|next|prev",
+// "arp <ipv4>" (only here, not in helper.ps1): answers with arp {"ip":…,"mac":… or null}.
 // It only reads system state, except for pin and the media buttons.
 using System;
 using System.Collections.Concurrent;
@@ -11,6 +12,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
@@ -22,6 +24,7 @@ static class Program {
   static StreamWriter stdout, stderr;
   static readonly Dictionary<string, string> last = new Dictionary<string, string>();
 
+  static readonly ConcurrentQueue<string> answers = new ConcurrentQueue<string>(); // from other threads; only the loop writes to stdout
   static readonly ConcurrentQueue<string> lines = new ConcurrentQueue<string>();
   static readonly AutoResetEvent wake = new AutoResetEvent(false);
   static volatile bool closed;
@@ -72,8 +75,18 @@ static class Program {
         string[] w = line.Trim().Split(' ');
         if (w.Length != 2) continue;
         long hwnd;
+        IPAddress ip;
         if (w[0] == "pin" && long.TryParse(w[1], out hwnd)) { try { DesktopPin.Pin(hwnd); } catch { } }
-        else if (w[0] == "pods") Try("pods", () => SetPods(w[1] == "on"));
+        else if (w[0] == "arp" && IPAddress.TryParse(w[1], out ip) && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork) {
+          string asked = w[1];
+          IPAddress target = ip;
+          ThreadPool.QueueUserWorkItem(_ => { // waits up to 3 s when nobody is there
+            string mac = null;
+            try { mac = Arp.Mac(target); } catch { }
+            answers.Enqueue("arp " + Json.Obj("ip", asked, "mac", mac));
+            wake.Set();
+          });
+        } else if (w[0] == "pods") Try("pods", () => SetPods(w[1] == "on"));
         else if (w[0] == "media" && (w[1] == "on" || w[1] == "off")) {
           if (mediaOn == (w[1] == "on")) continue;
           mediaOn = !mediaOn;
@@ -86,6 +99,7 @@ static class Program {
           mediaDue = DateTime.MinValue; // report the new state right away
         }
       }
+      while (answers.TryDequeue(out line)) stdout.WriteLine(line);
       if (closed && lines.IsEmpty) return;
 
       if (DateTime.UtcNow >= btDue) {

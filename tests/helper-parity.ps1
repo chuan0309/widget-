@@ -96,9 +96,11 @@ Start-Sleep 2
 $ps = Start-Piped 'powershell.exe' "-NoProfile -ExecutionPolicy Bypass -File `"$root\helper.ps1`""
 $cs = Start-Piped $exe ''
 foreach ($h in $ps, $cs) { $h.p.StandardInput.WriteLine(''); foreach ($l in 'pods on', 'media on') { $h.p.StandardInput.WriteLine($l) } }
-Start-Sleep 14
+Start-Sleep 11
+$gw = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Sort-Object RouteMetric | Select-Object -First 1).NextHop
+foreach ($ip in $gw, '203.0.113.9', 'nonsense') { $cs.p.StandardInput.WriteLine("arp $ip") }
 $cs.p.StandardInput.WriteLine('media next'); Start-Sleep 1
-$ps.p.StandardInput.WriteLine('media pause'); Start-Sleep 1
+$ps.p.StandardInput.WriteLine('media pause'); Start-Sleep 4
 $cs.p.StandardInput.WriteLine('pods off')
 $res = @{}
 foreach ($k in 'ps', 'cs') {
@@ -126,4 +128,6 @@ if ($art.Count -ne 1) { throw "album art sent $($art.Count) times" }
 Same 'album art' "data:image/png;base64,$png" (ConvertFrom-Json $art[0].Substring(5)).art
 if (($res.cs -match '^media ')[0] -notmatch '"playing":true') { throw 'the pretend Spotify session was not seen' }
 if ($fakeSp.out.Result -notmatch 'button Next' -or $fakeSp.out.Result -notmatch 'button Pause') { throw 'buttons did not arrive' }
+if (-not ($res.cs -match ('^arp \{"ip":"' + [regex]::Escape($gw) + '","mac":"([0-9A-F]{2}-){5}[0-9A-F]{2}"\}$'))) { throw 'arp did not find the gateway' }
+if (@($res.cs -match '^arp ').Count -ne 2) { throw 'arp should answer the two real addresses only' }
 Write-Host 'helper parity OK'

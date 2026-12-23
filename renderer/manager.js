@@ -734,18 +734,27 @@ function renderWorldClocks() {
   }));
 }
 
-/* ───────── iPhone 充電即時顯示（捷徑） ───────── */
-const PH_STATUS = { on: "開著，等 iPhone 傳過來", starting: "啟動中…", off: "關閉", busy: "連接埠被別的程式用了，重開電腦再試", error: "開不起來，看一下 debug.log" };
+/* ───────── iPhone、iPad、Apple Watch 電量（捷徑） ───────── */
+const PH_STATUS = { on: "還沒收到過", starting: "啟動中…", off: "關閉", busy: "連接埠被別的程式用了，重開電腦再試", error: "開不起來，看一下 debug.log" };
 function renderPhone(info) {
   if (!info) return;
   $("phOn").checked = info.on;
-  $("phBox").hidden = $("phSteps").hidden = !info.on;
+  const kind = $("phKind").value, dev = info.devices[kind], last = dev.last, watch = kind === "watch";
+  $("phBox").hidden = !info.on;
+  $("phSteps").hidden = !info.on || watch;
+  $("phStepsWatch").hidden = !info.on || !watch;
   let st = PH_STATUS[info.status] || info.status;
-  if (info.last) st = `上次收到：${new Date(info.last.at).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" })}（${info.last.charging ? "充電中" : "沒在充電"}${info.last.level != null ? `，${info.last.level}%` : ""}）`;
+  if (last && info.status === "on") {
+    const t = new Date(last.at), today = t.toDateString() === new Date().toDateString();
+    st = [`上次收到 ${t.toLocaleString("zh-TW", { ...(today ? {} : { month: "numeric", day: "numeric" }), hour: "2-digit", minute: "2-digit" })}`,
+      last.level != null && `${last.level}%`, last.charging && "充電中", last.present ? "在家" : "不在家，先不顯示"].filter(Boolean).join("・");
+  }
   if (info.on && !info.ips.length) st = "找不到這台電腦的 Wi-Fi 位址，先連上 Wi-Fi";
   $("phStatus").textContent = st;
-  $("phPlug").textContent = info.plugUrl;
-  $("phUnplug").textContent = info.unplugUrl;
+  $("phPlugName").textContent = watch ? "手錶回報電量的網址" : "接上充電器時的網址";
+  $("phPlug").textContent = dev.plugUrl;
+  $("phUnplug").textContent = dev.unplugUrl;
+  $("phUnplugRow").hidden = watch;
   // 網址用名字（glass-widgets.local），連家裡哪個 Wi-Fi 都一樣；萬一名字找不到，才改用 IP
   $("phBackup").textContent = info.ipBase
     ? `網址開頭的 http://${info.name}:${info.port} 換成 ${info.ipBase}（不過電腦換 Wi-Fi 後 IP 可能會變）`
@@ -755,7 +764,8 @@ const phRefresh = () => window.api.phoneInfo?.().then(renderPhone);
 phRefresh();
 setInterval(() => !$("phBox").hidden && phRefresh(), 5000);
 $("phOn").addEventListener("change", async (e) => { renderPhone(await window.api.phoneSet(e.target.checked)); setTimeout(phRefresh, 800); });
-$("phToken").addEventListener("click", async () => { renderPhone(await window.api.phoneNewToken()); toast("已換新密碼，iPhone 上的網址也要更新"); });
+$("phKind").addEventListener("change", phRefresh);
+$("phToken").addEventListener("click", async () => { renderPhone(await window.api.phoneNewToken()); toast("已換新密碼，每台裝置上的網址都要更新"); });
 for (const b of document.querySelectorAll("[data-copy]")) b.addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($(b.dataset.copy).textContent); toast("已複製"); } catch { toast("複製失敗"); }
 });
