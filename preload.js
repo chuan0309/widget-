@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld("api", {
   onBatteryPrefs: (cb) => ipcRenderer.on("battery:prefs", (_e, p) => cb(p)),
   phoneInfo: () => ipcRenderer.invoke("phone:info"),
   phoneSet: (on) => ipcRenderer.invoke("phone:set", !!on),
+  phonePic: (kind) => ipcRenderer.invoke("phone:pic", kind),
+  phonePicClear: (kind) => ipcRenderer.invoke("phone:pic-clear", kind),
   phoneNewToken: () => ipcRenderer.invoke("phone:new-token"),
   homeGet: () => ipcRenderer.invoke("home:get"),
   homeSet: (id, on) => ipcRenderer.invoke("home:set", id, on),

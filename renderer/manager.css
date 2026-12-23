@@ -414,3 +414,5 @@ body.sorting, body.sorting * { cursor: grabbing !important; }
   box-shadow: var(--clear-edge), var(--lens-shadow);
 }
 .tint-preview.clear-mode .tp-ring { border-color: currentColor; }
+
+#phPic { width: 40px; height: 40px; object-fit: contain; flex-shrink: 0; }
