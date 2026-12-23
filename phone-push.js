@@ -1,6 +1,8 @@
-// iPhone 充電即時通知：iPhone「捷徑」App 的自動化（充電器接上／拔掉）直接通知這台電腦
+// iPhone、iPad、Apple Watch 的電量：「捷徑」App（充電器接上／拔掉的自動化，或手動執行）直接通知這台電腦
 // - 藍牙只會給電量數字，沒有「是不是在充電」；只能等電量變多才猜得到，所以會慢好幾分鐘
 // - 捷徑的「充電器」自動化在接上的那一刻就會跑，發一個網址給電腦，電腦馬上知道
+// - 沒插拔充電器時捷徑不會傳東西，離開家時也不會，光看「多久沒消息」分不出來；所以電腦每分鐘
+//   自己看一下那個 IP 還在不在（probe），連續 10 次都不在才當作離開家，小組件上就拿掉
 // - 只接受同一個區域網路（家裡 Wi-Fi）來的、而且帶著正確密碼（token）的請求
 
 const http = require("http");
@@ -125,9 +127,24 @@ function createMdns(log) {
   };
 }
 
-function createPhonePush(settings, saveSettings, onUpdate, log = () => {}) {
+// 網址裡的 d=…；沒寫的是 iPhone（以前設定好的捷徑不用改）
+const KINDS = {
+  iphone: { name: "iPhone", re: /iphone/i },
+  ipad: { name: "iPad", re: /ipad/i },
+  watch: { name: "Apple Watch", re: /apple ?watch/i },
+};
+const MISS_MAX = 10;              // 連續幾次（一分鐘一次）找不到才算離開；iPhone 螢幕關著時偶爾會不回應
+const HOUR = 3600e3;
+const NO_PROBE_MS = 12 * HOUR;    // 從來沒找到過（例如路由器擋住）就沒辦法判斷，改成 12 小時沒回報才拿掉
+const FORGET_MS = 14 * 24 * HOUR; // 兩個星期沒回報就忘掉這台
+
+// probe(ip) → { alive, mac }；onReport(kind, state)：收到回報；onPresence()：有裝置離開或回來了
+function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, log = () => {}, now = Date.now }) {
   const S = () => (settings.phonePush ||= { on: false, token: "" });
-  let server = null, state = null, status = "off";
+  // kind → { charging, level, at, ip, mac, ok }；ok＝這個 IP 曾經找到過。存起來，重開程式後不用等下次回報
+  const saved = () => (S().devices ||= {});
+  const misses = {}; // 重開程式後先當作不在，馬上去找，找到才顯示
+  let server = null, status = "off", timer = null, ticking = false;
   const mdns = createMdns(log);
 
   const token = () => {
@@ -135,62 +152,112 @@ function createPhonePush(settings, saveSettings, onUpdate, log = () => {}) {
     return S().token;
   };
 
+  function present(kind) {
+    const st = saved()[kind];
+    if (!S().on || !st) return false;
+    const age = now() - st.at;
+    if (kind === "watch" && age > NO_PROBE_MS) return false; // 手錶是手動回報的，太舊的電量沒有參考價值
+    return st.ok ? (misses[kind] ?? MISS_MAX) < MISS_MAX : age < NO_PROBE_MS;
+  }
+  const shown = () => Object.keys(KINDS).filter(present).join();
+
+  async function tick() {
+    if (ticking || !S().on) return;
+    ticking = true;
+    try {
+      const before = tick.shown ?? shown();
+      await Promise.all(Object.entries(saved()).map(async ([kind, st]) => {
+        if (now() - st.at > FORGET_MS) { delete saved()[kind]; saveSettings(); return; }
+        const r = await probe(st.ip).catch(() => ({ alive: false }));
+        if (saved()[kind] !== st) return; // 找的時候剛好又回報了，用新的
+        // MAC 不一樣：手機走了，同一個 IP 被別台拿去用
+        if (r.alive && !(st.mac && r.mac && st.mac !== r.mac)) {
+          misses[kind] = 0;
+          if (!st.ok || (r.mac && !st.mac)) { st.ok = true; st.mac ||= r.mac || null; saveSettings(); }
+        } else misses[kind] = Math.min(MISS_MAX, (misses[kind] ?? MISS_MAX) + 1);
+      }));
+      const after = shown();
+      tick.shown = after;
+      if (after !== before) { log("phones at home", after || "none"); onPresence(); }
+    } finally { ticking = false; }
+  }
+
   function handle(req, res) {
     const url = new URL(req.url, "http://x");
     const send = (code, text) => { res.writeHead(code, { "Content-Type": "text/plain; charset=utf-8" }); res.end(text); };
-    if (!isLan(req.socket.remoteAddress)) return send(403, "no");
+    const ip = String(req.socket.remoteAddress).replace(/^::ffff:/, "");
+    if (!isLan(ip)) return send(403, "no");
     if (url.pathname !== "/phone") return send(404, "?");
     const t = url.searchParams.get("t") || "";
     const want = token();
     if (t.length !== want.length || !crypto.timingSafeEqual(Buffer.from(t), Buffer.from(want))) return send(403, "密碼不對");
+    const kind = (url.searchParams.get("d") || "iphone").toLowerCase();
+    if (!Object.hasOwn(KINDS, kind)) return send(400, "不認識的裝置");
+    const old = saved()[kind];
     const c = url.searchParams.get("charging");
     // 電量：捷徑的「電池電量」可能是 63、63.0 或 0.63
     let level = Number(String(url.searchParams.get("level") || "").replace(/[^\d.]/g, ""));
     if (Number.isFinite(level) && level > 0 && level <= 1 && String(url.searchParams.get("level")).includes(".")) level *= 100;
-    state = {
-      charging: c == null ? state?.charging ?? null : /^(1|true|yes|on)$/i.test(c),
-      level: Number.isFinite(level) && level > 0 && level <= 100 ? Math.round(level) : state?.level ?? null,
-      at: Date.now(),
+    const st = saved()[kind] = {
+      charging: c == null ? old?.charging ?? null : /^(1|true|yes|on)$/i.test(c),
+      level: Number.isFinite(level) && level > 0 && level <= 100 ? Math.round(level) : old?.level ?? null,
+      at: now(), ip, mac: null, ok: old?.ip === ip && old.ok,
     };
-    log("phone push", state.charging, state.level);
-    onUpdate(state);
+    misses[kind] = 0;
+    saveSettings();
+    log("phone push", kind, st.charging, st.level);
+    tick.shown = shown();
+    onReport(kind, st);
     send(200, "ok");
+    setTimeout(tick, 1500); // 趁它剛連上，先記住它在網路上的樣子
   }
 
   function start() {
     if (server) return;
     status = "starting";
     server = http.createServer(handle);
-    server.on("error", (e) => { log("phone push error", e.code || e.message); status = e.code === "EADDRINUSE" ? "busy" : "error"; server = null; });
+    server.on("error", (e) => { log("phone push error", e.code || e.message); status = e.code === "EADDRINUSE" ? "busy" : "error"; server = null; clearInterval(timer); });
     server.listen(PORT, "0.0.0.0", () => { status = "on"; log("phone push listening", PORT); });
     mdns.start();
+    timer = setInterval(tick, 60000);
+    setTimeout(tick, 3000);
   }
-  function stop() { if (server) server.close(); server = null; status = "off"; mdns.stop(); }
+  function stop() { if (server) server.close(); server = null; status = "off"; mdns.stop(); clearInterval(timer); }
 
   function apply() { if (S().on) start(); else stop(); }
 
   return {
-    apply,
-    setOn(on) { S().on = !!on; saveSettings(); apply(); },
+    apply, tick,
+    setOn(on) { S().on = !!on; saveSettings(); apply(); onPresence(); },
     newToken() { S().token = ""; token(); },
-    // 給管理程式看的：開了沒、網址
+    // 給管理程式看的：開了沒、每種裝置的網址和上次回報
     info() {
       const ips = lanAddresses();
-      const base = `http://${NAME}:${PORT}/phone?t=${token()}`;
-      // 備用：iPhone 找不到名字時，改用目前的 IP（換 Wi-Fi 後可能會變）
-      return { on: !!S().on, status, ips, port: PORT, plugUrl: `${base}&charging=1&level=`, unplugUrl: `${base}&charging=0&level=`,
-        name: NAME, ipBase: ips[0] ? `http://${ips[0]}:${PORT}` : "", last: state };
+      const devices = {};
+      for (const kind of Object.keys(KINDS)) {
+        const base = `http://${NAME}:${PORT}/phone?t=${token()}${kind === "iphone" ? "" : `&d=${kind}`}`;
+        const st = saved()[kind];
+        devices[kind] = {
+          // 手錶沒有「充電器」自動化，只有手動回報電量
+          plugUrl: kind === "watch" ? `${base}&level=` : `${base}&charging=1&level=`,
+          unplugUrl: kind === "watch" ? "" : `${base}&charging=0&level=`,
+          last: st ? { at: st.at, level: st.level, charging: st.charging, present: present(kind) } : null,
+        };
+      }
+      // 備用：找不到名字時，改用目前的 IP（換 Wi-Fi 後可能會變）
+      return { on: !!S().on, status, ips, port: PORT, name: NAME, ipBase: ips[0] ? `http://${ips[0]}:${PORT}` : "", devices };
     },
-    // 捷徑傳來的狀態：充電狀態 12 小時內有效（拔掉時捷徑會再通知），電量 15 分鐘內比藍牙新
-    current() {
-      if (!state) return null;
-      const age = Date.now() - state.at;
-      return {
-        charging: age < 12 * 3600e3 ? state.charging : null,
-        level: age < 15 * 60e3 ? state.level : null,
-      };
+    // 每台回報過的裝置。present：還在家；level、charging：最後一次回報的；
+    // freshLevel：15 分鐘內的電量（比藍牙新）；freshCharging：12 小時內的充電狀態（拔掉時捷徑會再通知）
+    list() {
+      if (!S().on) return [];
+      return Object.entries(saved()).map(([kind, st]) => ({
+        kind, ...KINDS[kind], present: present(kind), level: st.level, charging: st.charging,
+        freshLevel: now() - st.at < 15 * 60e3 ? st.level : null,
+        freshCharging: now() - st.at < 12 * HOUR ? st.charging : null,
+      }));
     },
   };
 }
 
-module.exports = { createPhonePush };
+module.exports = { createPhonePush, KINDS };
