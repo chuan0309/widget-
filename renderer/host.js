@@ -258,10 +258,12 @@ function updateInk(inst, x = inst.x, y = inst.y) {
 
   // 電池與家庭的全彩玻璃共用 Clear 位移圖。只折射桌布，純色背景略過。
   const panel = classes.contains("glass-panel");
+  const darkRim = panel && lens && l != null && l < (classes.contains("dark-rim") ? .34 : .28);
+  classes.toggle("dark-rim", darkRim);
   const refract = lens && (bgStyle === "clear" || panel) && wall?.url && wall.mode !== "color"
     && typeof SVGFEDisplacementMapElement !== "undefined";
   const [w, h] = SIZES[inst.size];
-  const effect = refract ? ClearLens.filter(w, h, panel ? 35 : 23, BLEED) : "";
+  const effect = refract ? ClearLens.filter(w, h, panel ? 35 : 23, BLEED, darkRim) : "";
   if (effect !== inst.rim) {
     inst.rim = effect;
     inst.backdrop.style.setProperty("--rim-filter", effect);
@@ -289,7 +291,7 @@ api.onHostInit?.((d) => {
   if (d.fontWeight != null) setFont(d);
   if (d.pinInterval) store.pinInterval = d.pinInterval;
   if (Array.isArray(d.worldClocks)) { store.worldClocks = d.worldClocks; refresh("clock"); }
-  for (const inst of instances.values()) layoutBackdrop(inst);
+  for (const inst of instances.values()) placeInstance(inst);
 });
 
 /* ───────── 小組件實例 ───────── */
@@ -367,9 +369,14 @@ function createInstance(item) {
   return inst;
 }
 
+// 格線和持久化位置仍用 CSS px。只在繪製時對齊實體像素，避免 125% / 150%
+// 縮放下，合成器對整張卡片的文字再次取樣。桌布也使用同一個繪製原點。
 function placeInstance(inst) {
-  inst.el.style.transform = `translate(${inst.x}px, ${inst.y}px)`;
-  layoutBackdrop(inst);
+  const ratio = window.devicePixelRatio || 1;
+  const x = Math.round(inst.x * ratio) / ratio;
+  const y = Math.round(inst.y * ratio) / ratio;
+  inst.el.style.transform = `translate(${x}px, ${y}px)`;
+  layoutBackdrop(inst, x, y);
 }
 
 function destroyInstance(inst) {
@@ -731,7 +738,13 @@ async function fillRain(data, city) {
     });
   } catch { /* 補不到就算了 */ }
 }
-setInterval(() => loadWeather(), 60 * 1000);
+// 使用原有的分鐘計時器更新跨整點的欄位，不增加天氣請求。
+let weatherHour = -1;
+setInterval(() => {
+  if (paused || !hasPane("weather")) return;
+  if (store.weather && weatherHour !== Math.floor(Date.now() / 3600000)) refresh("weather");
+  loadWeather();
+}, 60 * 1000);
 api.onWeatherRefresh?.(() => loadWeather(true));
 
 WIDGETS.weather = {
@@ -743,8 +756,10 @@ WIDGETS.weather = {
       loadWeather();
       return;
     }
+    const now = Date.now();
+    weatherHour = Math.floor(now / 3600000);
     const cur = data.current;
-    let [desc, iconName, color] = weatherLook(cur.weather_code);
+    let [desc] = weatherLook(cur.weather_code);
     if (cur.is_day === 0 && cur.weather_code === 0) desc = "晴朗";
     const bigIcon = wIcon(cur.weather_code, cur.is_day === 0);
     if (cur.desc) desc = esc(cur.desc); // 氣象署的說法（例如「多雲時晴」）
@@ -758,12 +773,10 @@ WIDGETS.weather = {
         <div class="wt-desc"><span>${desc}</span><small>${range}</small></div></div>`);
       return;
     }
-    const nowIdx = Math.max(0, data.hourly.time.findIndex((t) => new Date(t) > new Date()) - 1);
-    const hours = data.hourly.time.slice(nowIdx, nowIdx + 5).map((t, i) => {
-      const k = nowIdx + i;
-      return `<div class="wt-hour"><small>${i === 0 ? "現在" : hourLabel(new Date(t).getHours())}</small>
-        ${wIcon(data.hourly.weather_code[k], data.hourly.is_day?.[k] === 0)}<span>${Math.round(data.hourly.temperature_2m[k])}°</span></div>`;
-    }).join("");
+    const hours = forecastHours(data, now).map(({ time, temperature, code, night }) =>
+      `<div class="wt-hour"><small>${time == null ? "現在" : hourLabel(time.getHours())}</small>
+        ${Number.isFinite(code) ? wIcon(code, night) : '<svg aria-hidden="true"></svg>'}<span>${Number.isFinite(temperature) ? Math.round(temperature) + "°" : "–"}</span></div>`
+    ).join("");
     let days = "";
     if (inst.size === "l") {
       const { dates, pos, gradient, wide } = forecastScale(data.daily);
