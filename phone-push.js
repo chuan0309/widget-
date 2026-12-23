@@ -1,4 +1,4 @@
-// iPhone、iPad、Apple Watch 的電量：「捷徑」App（充電器接上／拔掉的自動化，或手動執行）直接通知這台電腦
+// iPhone、iPad 的電量：「捷徑」App（充電器接上／拔掉的自動化，或手動執行）直接通知這台電腦
 // - 藍牙只會給電量數字，沒有「是不是在充電」；只能等電量變多才猜得到，所以會慢好幾分鐘
 // - 捷徑的「充電器」自動化在接上的那一刻就會跑，發一個網址給電腦，電腦馬上知道
 // - 沒插拔充電器時捷徑不會傳東西，離開家時也不會，光看「多久沒消息」分不出來；所以電腦每分鐘
@@ -131,22 +131,49 @@ function createMdns(log) {
 const KINDS = {
   iphone: { name: "iPhone", re: /iphone/i },
   ipad: { name: "iPad", re: /ipad/i },
-  watch: { name: "Apple Watch", re: /apple ?watch/i },
 };
 const MISS_MAX = 10;              // 連續幾次（一分鐘一次）找不到才算離開；iPhone 螢幕關著時偶爾會不回應
 const HOUR = 3600e3;
 const NO_PROBE_MS = 12 * HOUR;    // 從來沒找到過（例如路由器擋住）就沒辦法判斷，改成 12 小時沒回報才拿掉
-const WATCH_CHARGE_MS = 2 * HOUR;  // 手錶是手動回報，拿下充電座時不會通知；兩小時一定充飽了，不再顯示充電中
+const DUPLICATE_MS = 3000;
+// MAC 可跨 DHCP 位址變更辨識同一台，查不到才使用區網 IP。兩者都不取代網址密碼。
+const sameSource = (a, b) => a.mac && b.mac ? a.mac === b.mac : !!a.ip && a.ip === b.ip;
 const FORGET_MS = 14 * 24 * HOUR; // 兩個星期沒回報就忘掉這台
 
 // probe(ip) → { alive, mac }；onReport(kind, state, chargerEvent)：收到回報；onPresence()：有裝置離開或回來了
-function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, log = () => {}, now = Date.now, loopbackOnly = false }) {
+function createPhonePush(settings, saveSettings, { onReport, onPresence, onConflict = () => {}, probe, log = () => {}, now = Date.now, loopbackOnly = false }) {
   const S = () => (settings.phonePush ||= { on: false, token: "" });
   // kind → { charging, level, at, ip, mac, ok }；ok＝這個 IP 曾經找到過。存起來，重開程式後不用等下次回報
   const saved = () => (S().devices ||= {});
   // 使用者按了「移除」的裝置：不顯示，之後捷徑再傳來也不理，直到按「加回來」
   const removed = () => (S().removed ||= {});
-  const charging = (kind, st) => (kind === "watch" && now() - st.at > WATCH_CHARGE_MS ? false : st.charging);
+  const conflicts = {};
+  function warn(kind, owner) {
+    const message = owner
+      ? `同一來源已綁定 ${KINDS[owner].name}，已忽略 ${KINDS[kind].name} 回報。請檢查兩個充電自動化的網址。若裝置選錯，先解除 ${KINDS[owner].name} 的綁定。`
+      : `${KINDS[kind].name} 已綁定其他來源。若已換機或更換網路，請解除綁定，再從正確的裝置回報。`;
+    if (conflicts[kind]?.message !== message) {
+      conflicts[kind] = { message, owner };
+      onConflict(message);
+    }
+    return message;
+  }
+  // 舊版的連續重複回報保留先到的那筆。若相隔很久，則沿用較新的紀錄。
+  function migrate() {
+    const d = saved();
+    let changed = Object.hasOwn(d, "watch") || Object.hasOwn(removed(), "watch");
+    delete d.watch;
+    delete removed().watch;
+    if (d.iphone && d.ipad && sameSource(d.iphone, d.ipad)) {
+      const delta = d.ipad.at - d.iphone.at;
+      const owner = (Math.abs(delta) < DUPLICATE_MS ? delta >= 0 : delta < 0) ? "iphone" : "ipad";
+      const extra = owner === "iphone" ? "ipad" : "iphone";
+      delete d[extra];
+      warn(extra, owner);
+      changed = true;
+    }
+    if (changed) saveSettings();
+  }
   const misses = {}; // 重開程式後先當作不在，馬上去找，找到才顯示
   let server = null, status = "off", timer = null, ticking = false;
   const mdns = createMdns(log);
@@ -160,7 +187,6 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
     const st = saved()[kind];
     if (!S().on || !st) return false;
     const age = now() - st.at;
-    if (kind === "watch" && age > NO_PROBE_MS) return false; // 手錶是手動回報的，太舊的電量沒有參考價值
     return st.ok ? (misses[kind] ?? MISS_MAX) < MISS_MAX : age < NO_PROBE_MS;
   }
   const shown = () => Object.keys(KINDS).filter(present).join();
@@ -186,6 +212,20 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
     } finally { ticking = false; }
   }
 
+  // 備用連線檢查可能等好幾秒。回報先用 IP 比對，定時檢查仍可補上 MAC。
+  async function identify(ip) {
+    let timeout;
+    try {
+      return await Promise.race([probe(ip), new Promise(resolve => {
+        timeout = setTimeout(() => resolve({}), 900);
+      })]);
+    } catch { return {}; }
+    finally { clearTimeout(timeout); }
+  }
+
+  let queue = Promise.resolve();
+  const versions = { iphone: 0, ipad: 0 };
+  function invalidate() { for (const k of Object.keys(versions)) versions[k]++; }
   function handle(req, res) {
     const send = (code, text) => { res.writeHead(code, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }); res.end(text); };
     let url;
@@ -196,29 +236,46 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
     const t = Buffer.from(url.searchParams.get("t") || "");
     const want = Buffer.from(token());
     if (t.length !== want.length || !crypto.timingSafeEqual(t, want)) return send(403, "密碼不對");
-    const kind = (url.searchParams.get("d") || "iphone").toLowerCase();
+    if (url.searchParams.getAll("d").length > 1) return send(400, "請只指定一種裝置");
+    const kind = (url.searchParams.get("d") ?? "iphone").toLowerCase();
+    if (kind === "watch") return send(410, "已停止支援手錶捷徑");
     if (!Object.hasOwn(KINDS, kind)) return send(400, "不認識的裝置");
     if (removed()[kind]) return send(200, "這台已經從電腦上移除，要顯示的話到 Glass Widgets 按「加回來」");
-    const old = saved()[kind];
     const c = url.searchParams.get("charging");
+    if (c != null && !/^(1|true|yes|on|0|false|no|off)$/i.test(c)) return send(400, "充電狀態錯誤");
     // 電量：捷徑的「電池電量」可能是 63、63.0 或 0.63
     const raw = (url.searchParams.get("level") || "").trim().replace(",", ".");
     if ((!raw && c == null) || (raw && !/^\d+(?:\.\d+)?\s*%?$/.test(raw))) return send(400, "請附上電池電量");
-    let level = raw ? parseFloat(raw) : old?.level ?? null;
+    let level = raw ? parseFloat(raw) : null;
     if (level > 100) return send(400, "電量超出範圍");
     if (level <= 1 && raw.includes(".") && !raw.includes("%")) level *= 100;
-    const st = saved()[kind] = {
-      charging: c == null ? (old ? charging(kind, old) : null) : /^(1|true|yes|on)$/i.test(c),
-      level: level == null ? null : Math.round(level),
-      at: now(), ip, mac: null, ok: old?.ip === ip && old.ok,
-    };
-    misses[kind] = 0;
-    saveSettings();
-    log("phone push", kind, st.charging, st.level);
-    tick.shown = shown();
-    onReport(kind, st, c != null);
-    send(200, "ok");
-    setTimeout(tick, 1500); // 趁它剛連上，先記住它在網路上的樣子
+    // 先驗證再查網路。依抵達順序處理，避免兩個同時到的捷徑在查詢期間互相搶綁。
+    const version = versions[kind];
+    const source = identify(ip);
+    queue = queue.then(async () => {
+      const { mac, alive } = await source;
+      if (version !== versions[kind] || !S().on || removed()[kind]) return send(409, "設定已變更，請重新回報");
+      const other = kind === "iphone" ? "ipad" : "iphone";
+      const old = saved()[kind], peer = saved()[other];
+      const from = { ip, mac };
+      if (peer && sameSource(peer, from)) return send(409, warn(kind, other));
+      if (old && !sameSource(old, from)) return send(409, warn(kind, null));
+      delete conflicts[kind];
+      const charging = c == null ? old?.charging ?? null : /^(1|true|yes|on)$/i.test(c);
+      const at = now();
+      const repeated = old && old.charging === charging && at - old.at < DUPLICATE_MS && old.ip === ip;
+      const battery = level == null ? old?.level ?? null : Math.round(level);
+      if (repeated && old.level === battery && (!mac || old.mac)) return send(200, "ok");
+      const st = saved()[kind] = {
+        charging, level: battery, at, ip, mac: mac || old?.mac || null, ok: !!(alive || old?.ok),
+      };
+      misses[kind] = 0;
+      saveSettings();
+      log("phone push", kind, st.charging, st.level);
+      tick.shown = shown();
+      onReport(kind, st, c != null && !repeated);
+      send(200, "ok");
+    }).catch(() => send(500, "無法儲存電量"));
   }
 
   function start() {
@@ -237,19 +294,30 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
   }
   function stop() { if (server) server.close(); server = null; status = "off"; mdns.stop(); clearInterval(timer); }
 
-  function apply() { if (S().on) start(); else stop(); }
+  function apply() { migrate(); if (S().on) start(); else stop(); }
+
+  function unbind(kind) {
+    if (!Object.hasOwn(KINDS, kind)) return;
+    versions[kind]++;
+    delete saved()[kind];
+    delete misses[kind];
+    for (const [key, conflict] of Object.entries(conflicts)) {
+      if (key === kind || conflict.owner === kind) delete conflicts[key];
+    }
+    tick.shown = shown();
+    saveSettings();
+    onPresence();
+  }
 
   return {
-    apply, tick,
-    setOn(on) { S().on = !!on; saveSettings(); apply(); onPresence(); },
+    apply, tick, unbind,
+    setOn(on) { invalidate(); S().on = !!on; saveSettings(); apply(); onPresence(); },
     setRemoved(kind, on) {
       if (!Object.hasOwn(KINDS, kind)) return;
-      if (on) { removed()[kind] = true; delete saved()[kind]; } else delete removed()[kind];
-      tick.shown = shown();
-      saveSettings();
-      onPresence();
+      if (on) removed()[kind] = true; else delete removed()[kind];
+      unbind(kind);
     },
-    newToken() { S().token = ""; token(); },
+    newToken() { invalidate(); S().token = ""; token(); },
     // 給管理程式看的：開了沒、每種裝置的網址和上次回報
     info() {
       const ips = lanAddresses();
@@ -263,7 +331,8 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
           levelUrl: `${base}&level=`,
           plugUrl: `${base}&charging=1&level=`,
           unplugUrl: `${base}&charging=0&level=`,
-          last: st ? { at: st.at, level: st.level, charging: charging(kind, st), present: present(kind) } : null,
+          last: st ? { at: st.at, level: st.level, charging: st.charging, present: present(kind) } : null,
+          conflict: conflicts[kind]?.message || "",
           removed: !!removed()[kind],
         };
       }
@@ -277,9 +346,9 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
       return Object.entries(saved()).map(([kind, st]) => {
         const age = now() - st.at;
         return {
-          kind, ...KINDS[kind], present: present(kind), level: st.level, charging: charging(kind, st), at: st.at,
+          kind, ...KINDS[kind], present: present(kind), level: st.level, charging: st.charging, at: st.at,
           freshLevel: age < 15 * 60e3 ? st.level : null,
-          freshCharging: age < 12 * HOUR ? charging(kind, st) : null,
+          freshCharging: age < 12 * HOUR ? st.charging : null,
         };
       });
     },
