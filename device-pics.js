@@ -1,4 +1,4 @@
-// 使用者自己選的裝置圖片（iPhone、iPad、Apple Watch），代替通知裡畫的插圖
+// 使用者自己選的裝置圖片（iPhone、iPad），代替通知裡畫的插圖
 // 縮小後只存在這台電腦的設定資料夾，不會上傳
 const fs = require("fs");
 const path = require("path");

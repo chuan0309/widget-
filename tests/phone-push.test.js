@@ -7,12 +7,13 @@ const { createPhonePush, KINDS } = require("../phone-push");
 const MIN = 60e3, HOUR = 60 * MIN;
 // 用真的 HTTP 打進去；時間和「還在不在」是假的
 async function setup(t, devices) {
-  const env = { t: 1e12, home: true, mac: "AA", presence: 0, reports: [] };
+  const env = { t: 1e12, home: true, mac: "AA", presence: 0, reports: [], warnings: [], events: [] };
   const settings = { phonePush: { on: true, token: "secret123456", ...(devices && { devices }) } };
   const pp = createPhonePush(settings, () => {}, {
     loopbackOnly: true,
-    now: () => env.t, probe: async () => ({ alive: env.home, mac: env.home ? env.mac : null }),
-    onPresence: () => env.presence++, onReport: (k, st) => env.reports.push([k, st.level, st.charging]),
+    now: () => env.t, probe: async () => env.probe ? env.probe() : { alive: env.home, mac: env.home ? env.mac : null },
+    onConflict: message => env.warnings.push(message),
+    onPresence: () => env.presence++, onReport(k, st, event) { env.reports.push([k, st.level, st.charging]); env.events.push(event); },
   });
   pp.apply();
   t.after(() => { settings.phonePush.on = false; pp.apply(); });
@@ -27,13 +28,14 @@ async function setup(t, devices) {
 test("each device has its own url; old iPhone urls still work", async (t) => {
   const { get, shown, env, pp } = await setup(t);
   assert.equal(await get("&charging=1&level=63"), 200);
+  env.mac = "BB";
   assert.equal(await get("&d=ipad&charging=0&level=0.41"), 200);
-  assert.equal(await get("&d=watch&level=88"), 200);
+  assert.equal(await get("&d=watch&level=88"), 410);
   assert.equal(await get("&d=toaster&level=5"), 400);
   assert.equal(await get("&d=constructor&level=5"), 400);
   assert.equal((await fetch(`http://127.0.0.1:${pp.info().port}/phone?t=wrong`)).status, 403);
-  assert.equal(shown(), "iphone 63,ipad 41,watch 88");
-  assert.deepEqual(env.reports, [["iphone", 63, true], ["ipad", 41, false], ["watch", 88, null]]);
+  assert.equal(shown(), "iphone 63,ipad 41");
+  assert.deepEqual(env.reports, [["iphone", 63, true], ["ipad", 41, false]]);
   assert.match(pp.info().devices.ipad.plugUrl, /&d=ipad&charging=1&level=$/);
   assert.doesNotMatch(pp.info().devices.iphone.plugUrl, /&d=/);
 });
@@ -78,7 +80,7 @@ test("a network where probing never works falls back to 12 hours", async (t) => 
   assert.equal(shown(), "");
 });
 
-test("after a restart a saved device shows only once it is found; old watch readings expire", async (t) => {
+test("after a restart a saved device shows only once it is found; old watch readings are removed", async (t) => {
   const st = { charging: false, level: 70, at: 1e12 - 13 * HOUR, ip: "192.168.1.5", mac: "AA", ok: true };
   const { shown, minutes, env } = await setup(t, { iphone: { ...st }, watch: { ...st } });
   assert.equal(shown(), "");
@@ -106,33 +108,145 @@ test("main.js merges pushed devices with Bluetooth ones", () => {
   assert.equal(run([], { present: false }).length, 0);
 });
 
-test("the watch can report charging, which expires because taking it off the charger is silent", async (t) => {
-  const { get, minutes, pp, env } = await setup(t);
-  await get("&d=watch&charging=1&level=55");
-  assert.deepEqual(env.reports, [["watch", 55, true]]); // 會跳瀏海通知
-  await minutes(110);
-  assert.equal(pp.list()[0].charging, true);
-  await minutes(15);
-  assert.equal(pp.list()[0].charging, false);
-  assert.equal(pp.list()[0].present, true);
-  assert.match(pp.info().devices.watch.plugUrl, /&d=watch&charging=1&level=$/);
-});
-
 test("a removed device disappears at once and stays away until it is added back", async (t) => {
   const { get, shown, pp, env } = await setup(t);
   await get("&charging=0&level=80");
-  await get("&d=watch&charging=1&level=80");
+  env.mac = "BB";
+  await get("&d=ipad&charging=1&level=80");
   const before = env.presence;
-  pp.setRemoved("watch", true);
+  pp.setRemoved("ipad", true);
   assert.equal(shown(), "iphone 80");
   assert.equal(env.presence, before + 1);
-  assert.equal(await get("&d=watch&charging=1&level=70"), 200); // 舊捷徑又跑了
+  assert.equal(await get("&d=ipad&charging=1&level=70"), 200); // 舊捷徑又跑了
   assert.equal(shown(), "iphone 80");
   assert.equal(env.reports.length, 2);
-  assert.equal(pp.info().devices.watch.removed, true);
-  pp.setRemoved("watch", false);
+  assert.equal(pp.info().devices.ipad.removed, true);
+  pp.setRemoved("ipad", false);
   assert.equal(shown(), "iphone 80");
-  await get("&d=watch&charging=0&level=55");
-  assert.equal(shown(), "iphone 80,watch 55");
+  await get("&d=ipad&charging=0&level=55");
+  assert.equal(shown(), "iphone 80,ipad 55");
   pp.setRemoved("__proto__", true);
+});
+
+test("paired shortcuts on the same phone cannot replace its charging notification", async t => {
+  const { get, shown, env, pp } = await setup(t);
+  assert.equal(await get("&charging=1&level=69"), 200);
+  env.t += 344;
+  assert.equal(await get("&d=ipad&charging=1&level=69"), 409);
+  assert.equal(await get("&charging=1&level=69"), 200);
+  assert.match(pp.info().devices.ipad.conflict, /iPhone/);
+  env.t += 35000;
+  assert.equal(await get("&charging=0&level=69"), 200);
+  env.t += 5;
+  assert.equal(await get("&d=ipad&charging=0&level=69"), 409);
+  assert.equal(shown(), "iphone 69");
+  assert.equal(env.warnings.length, 1);
+  assert.deepEqual(env.reports, [["iphone", 69, true], ["iphone", 69, false]]);
+  assert.equal(pp.info().devices.ipad.last, null);
+});
+
+test("independent devices may report identical values, and wrong URLs cannot overwrite either", async t => {
+  const { pp, get, env, shown } = await setup(t);
+  await get("&charging=1&level=51");
+  env.mac = "BB";
+  await get("&d=ipad&charging=1&level=51");
+  assert.deepEqual(env.events, [true, true]);
+  assert.equal(await get("&charging=0&level=42"), 409);
+  assert.equal(shown(), "iphone 51,ipad 51");
+  assert.equal(pp.info().devices.iphone.last.charging, true);
+  env.mac = "AA";
+  assert.equal(await get("&d=ipad&level=55"), 409);
+  await get("&charging=1&level=52");
+  await get("&charging=0&level=52");
+  assert.deepEqual(env.events, [true, true, false, true]);
+  assert.equal(shown(), "iphone 52,ipad 51");
+});
+
+test("upgrade removes Watch and fixes the same-source duplicate without changing the token", async t => {
+  const st = { charging: false, level: 66, at: 1e12, ip: "192.168.0.12", mac: "AA", ok: true };
+  const { pp, settings, get, env, shown } = await setup(t, { iphone: st, ipad: { ...st, at: st.at+1 }, watch: { ...st } });
+  assert.deepEqual(Object.keys(settings.phonePush.devices), ["iphone"]);
+  assert.deepEqual(Object.keys(pp.info().devices), ["iphone", "ipad"]);
+  assert.equal(await get("&d=watch&charging=1&level=80"), 410);
+  assert.equal(await get("&d=ipad&d=iphone&level=80"), 400);
+  assert.equal(await get("&d=&level=80"), 400);
+  assert.equal(await get("&charging=oops&level=80"), 400);
+  assert.equal(await get("&level=70"), 200); // DHCP changed; MAC stayed the same
+  env.mac = "BB";
+  assert.equal(await get("&d=ipad&level=40"), 200);
+  assert.equal(shown(), "iphone 70,ipad 40");
+  assert.equal(pp.info().devices.ipad.conflict, "");
+});
+
+test("wrong source needs explicit rebind and missing MAC uses IP", async t => {
+  const { pp, get, env, shown } = await setup(t);
+  await get("&level=31");
+  env.mac = "BB";
+  assert.equal(await get("&level=80"), 409);
+  assert.equal(shown(), "iphone 31");
+  pp.unbind("iphone");
+  assert.equal(shown(), "");
+  env.mac = null;
+  assert.equal(await get("&d=ipad&level=80"), 200);
+  assert.equal(await get("&level=82"), 409);
+  assert.equal(shown(), "ipad 80");
+});
+
+test("unbinding cancels in-flight reports", async t => {
+  const { pp, get, env, shown } = await setup(t);
+  let release, started;
+  const ready = new Promise(r => { started = r; });
+  env.probe = () => new Promise(r => { release = r; started(); });
+  const request = get("&level=60");
+  await ready;
+  pp.unbind("iphone");
+  release({ alive: true, mac: "AA" });
+  assert.equal(await request, 409);
+  assert.equal(shown(), "");
+});
+
+test("concurrent reports commit in arrival order even if the first lookup is slower", async t => {
+  const { env, get, shown } = await setup(t);
+  let release, start, second;
+  const ready = new Promise(r => { start = r; });
+  const next = new Promise(r => { second = r; });
+  env.probe = () => new Promise(r => { release = r; start(); });
+  const first = get("&charging=1&level=45");
+  await ready;
+  env.probe = () => { second(); return { alive: true, mac: "AA" }; };
+  const late = get("&d=ipad&charging=1&level=45");
+  await next;
+  release({ alive: true, mac: "AA" });
+  assert.deepEqual(await Promise.all([first, late]), [200, 409]);
+  assert.equal(shown(), "iphone 45");
+});
+
+test("manager switches URLs synchronously, shows conflicts and unbinds only the selected device", async t => {
+  const { pp, get } = await setup(t);
+  await get("&level=67");
+  await get("&d=ipad&level=67");
+  const source = fs.readFileSync(require.resolve("../renderer/manager.js"), "utf8");
+  const html = fs.readFileSync(require.resolve("../renderer/manager.html"), "utf8");
+  assert.doesNotMatch(html, /phStepsWatch|value="watch"/);
+  const controls = {};
+  for (const [, id] of html.matchAll(/id="(ph\w+)"/g)) {
+    controls[id] = { dataset: {}, addEventListener(event, fn) { this[event] = fn; } };
+  }
+  controls.phKind.value = "iphone";
+  const api = { phoneInfo: async () => pp.info(), phoneUnbind: async kind => { pp.unbind(kind); return pp.info(); } };
+  const ctx = { window: { api }, $: id => controls[id], setInterval() {}, toast() {} };
+  vm.runInNewContext(source.slice(source.indexOf("const PH_STATUS"), source.indexOf('$("phPicPick").addEventListener')), ctx);
+  ctx.renderPhone(pp.info());
+  assert.equal(controls.phWarning.hidden, false);
+  assert.equal(controls.phUnbind.disabled, false);
+  controls.phKind.value = "ipad";
+  controls.phKind.change();
+  assert.match(controls.phPlug.textContent, /d=ipad/);
+  assert.equal(controls.phUnbind.disabled, true);
+  controls.phKind.value = "iphone";
+  controls.phKind.change();
+  assert.doesNotMatch(controls.phUnplug.textContent, /d=ipad/);
+  await controls.phUnbind.click();
+  assert.equal(controls.phWarning.hidden, true);
+  assert.equal(pp.info().devices.iphone.last, null);
 });

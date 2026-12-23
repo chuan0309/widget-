@@ -734,16 +734,22 @@ function renderWorldClocks() {
   }));
 }
 
-/* ───────── iPhone、iPad、Apple Watch 電量（捷徑） ───────── */
+/* ───────── iPhone、iPad 電量（捷徑） ───────── */
 const PH_STATUS = { on: "還沒收到過", starting: "啟動中…", off: "關閉", busy: "連接埠被別的程式用了，重開電腦再試", error: "開不起來，看一下 debug.log" };
-const KIND_NAME = { iphone: "iPhone", ipad: "iPad", watch: "Apple Watch" };
+const KIND_NAME = { iphone: "iPhone", ipad: "iPad" };
+let lastPhoneInfo;
 function renderPhone(info) {
   if (!info) return;
+  lastPhoneInfo = info;
   $("phOn").checked = info.on;
-  const kind = $("phKind").value, dev = info.devices[kind], last = dev.last, watch = kind === "watch";
+  const kind = $("phKind").value, dev = info.devices[kind], last = dev.last;
   $("phBox").hidden = !info.on;
-  $("phSteps").hidden = !info.on || watch;
-  $("phStepsWatch").hidden = !info.on || !watch;
+  $("phSteps").hidden = !info.on;
+  const warning = Object.values(info.devices).map(d => d.conflict).filter(Boolean).join(" ");
+  $("phWarning").hidden = !warning;
+  $("phConflict").textContent = warning;
+  $("phBinding").textContent = KIND_NAME[kind] + (last ? " 已綁定" : " 尚未綁定");
+  $("phUnbind").disabled = !last;
   let st = PH_STATUS[info.status] || info.status;
   if (last && info.status === "on") {
     const t = new Date(last.at), today = t.toDateString() === new Date().toDateString();
@@ -752,16 +758,16 @@ function renderPhone(info) {
   }
   if (dev.removed) st = "已移除，不會顯示在小組件上";
   $("phRemoveName").textContent = dev.removed ? `${KIND_NAME[kind]} 已移除` : `不顯示 ${KIND_NAME[kind]}`;
-  $("phRemoveNote").textContent = dev.removed ? "捷徑傳來的電量都不會理它" : `馬上從小組件拿掉，之後捷徑再傳來也不會出現${watch ? "" : "（有用藍牙連這台電腦的話還是會顯示）"}`;
+  $("phRemoveNote").textContent = dev.removed ? "已忽略這台的捷徑回報" : "移除後會忽略這台的捷徑回報，藍牙連線仍會顯示。";
   $("phRemove").textContent = dev.removed ? "加回來" : "移除";
   $("phRemove").dataset.on = dev.removed ? "" : "1";
   if (info.on && !info.ips.length) st = "找不到這台電腦的 Wi-Fi 位址，先連上 Wi-Fi";
   $("phStatus").textContent = st;
   $("phLevel").textContent = dev.levelUrl;
-  $("phPlugName").textContent = watch ? "手錶充電中的網址" : "接上充電器時的網址";
+  $("phPlugName").textContent = KIND_NAME[kind] + " 接上充電器時的網址";
   $("phPlug").textContent = dev.plugUrl;
   $("phUnplug").textContent = dev.unplugUrl;
-  $("phUnplugName").textContent = watch ? "手錶沒在充電的網址" : "拔掉充電器時的網址";
+  $("phUnplugName").textContent = KIND_NAME[kind] + " 拔掉充電器時的網址";
   $("phPic").hidden = $("phPicClear").hidden = !dev.pic;
   if (dev.pic && $("phPic").src !== dev.pic) $("phPic").src = dev.pic;
   // 網址用名字（glass-widgets.local），連家裡哪個 Wi-Fi 都一樣；萬一名字找不到，才改用 IP
@@ -773,7 +779,15 @@ const phRefresh = () => window.api.phoneInfo?.().then(renderPhone);
 phRefresh();
 setInterval(() => !$("phBox").hidden && phRefresh(), 5000);
 $("phOn").addEventListener("change", async (e) => { renderPhone(await window.api.phoneSet(e.target.checked)); setTimeout(phRefresh, 800); });
-$("phKind").addEventListener("change", phRefresh);
+$("phKind").addEventListener("change", () => {
+  renderPhone(lastPhoneInfo);
+  phRefresh();
+});
+$("phUnbind").addEventListener("click", async () => {
+  const kind = $("phKind").value;
+  renderPhone(await window.api.phoneUnbind(kind));
+  toast(`已解除 ${KIND_NAME[kind]} 綁定，等下次回報`);
+});
 $("phRemove").addEventListener("click", async (e) => {
   const kind = $("phKind").value, on = !!e.target.dataset.on;
   renderPhone(await window.api.phoneRemove(kind, on));
