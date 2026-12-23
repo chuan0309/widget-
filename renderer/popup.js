@@ -11,10 +11,15 @@ function render(device) {
   $("name").textContent = device.name; // 直接用 Windows 裡的名稱
   const charging = device.charging === true;
   $("sub").textContent = low ? "電量偏低，記得充電" : charging ? "充電中" : "已連線";
-  // 白色立體產品插圖（重新放進去，入場動畫才會每次都播）
-  // 在管理程式選了自己的圖片就用那張
-  $("dev").innerHTML = device.pic ? `<img class="art" alt="">` : deviceArtFor(device.name, deviceType(device.name, device.cod));
-  if (device.pic) $("dev").firstChild.src = device.pic;
+  // 同一次通知的電量更新沿用現有圖稿，避免反覆建立 SVG、重播入場動畫。
+  const dev = $("dev");
+  const art = device.pic || deviceArtFor(device.name, deviceType(device.name, device.cod));
+  if (dev.dataset.deviceId !== String(device.id) || dev.currentArt !== art) {
+    dev.dataset.deviceId = String(device.id);
+    dev.currentArt = art;
+    dev.innerHTML = device.pic ? `<img class="art" alt="">` : art;
+    if (device.pic) dev.firstChild.src = device.pic;
+  }
   const glass = device.theme === "glass" || device.theme === "smoke";
   const body = document.body;
   body.classList.toggle("light", device.theme === "light");

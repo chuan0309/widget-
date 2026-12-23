@@ -137,6 +137,7 @@
         <div id="phBox" hidden>
           <div class="row"><span class="row-text"><b>要設定哪一台</b><small id="phStatus"></small></span>
             <select id="phKind" class="select"><option value="iphone">iPhone</option><option value="ipad">iPad</option><option value="watch">Apple Watch（測試版）</option></select></div>
+          <div class="row"><span class="row-text"><b>只更新電量</b><small class="mono" id="phLevel"></small></span><button class="btn small" data-copy="phLevel">複製</button></div>
           <div class="row"><span class="row-text"><b id="phPlugName">接上充電器時的網址</b><small class="mono" id="phPlug"></small></span><button class="btn small" data-copy="phPlug">複製</button></div>
           <div class="row"><span class="row-text"><b id="phUnplugName">拔掉充電器時的網址</b><small class="mono" id="phUnplug"></small></span><button class="btn small" data-copy="phUnplug">複製</button></div>
           <div class="row"><img id="phPic" alt="" hidden /><span class="row-text"><b>通知裡的圖片</b><small>可以換成自己的 PNG 或 JPG，去背的 PNG 最好看。圖片只存在這台電腦。</small></span><button class="btn small ghost" id="phPicClear" hidden>用內建的</button><button class="btn small" id="phPicPick">選圖片</button></div>
@@ -151,7 +152,7 @@
         <li>按「新增空白自動化」→ 加入動作「取得電池電量」→ 再加入「取得 URL 內容」。</li>
         <li>把上面「接上充電器時的網址」貼到 URL 欄，然後在網址最後面點一下，插入變數「電池電量」（網址最後是 level= 加上電池電量）。</li>
         <li>再做一個一樣的自動化，但是選「已中斷連接」，網址貼「拔掉充電器時的網址」。</li>
-        <li>完成！插上充電線，電量小組件馬上就會出現閃電。</li>
+        <li>不用插拔充電線也能更新。另建捷徑，使用「只更新電量」網址，在 level= 後插入電量變數。可以手動執行，或設成打開常用 App、電量達到指定值時自動執行。</li>
       </ol>
       <ol class="hint ph-steps" id="phStepsWatch" hidden>
         <li>手錶放上、拿下充電座都不會自動通知電腦，每次都要在手錶上自己點一下捷徑才會更新。「取得電池電量」也可能拿到 iPhone 的電量，不準的話建議按上面的「移除」。超過 12 小時沒回報就不顯示。</li>

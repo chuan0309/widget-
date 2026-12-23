@@ -139,8 +139,8 @@ const NO_PROBE_MS = 12 * HOUR;    // 從來沒找到過（例如路由器擋住�
 const WATCH_CHARGE_MS = 2 * HOUR;  // 手錶是手動回報，拿下充電座時不會通知；兩小時一定充飽了，不再顯示充電中
 const FORGET_MS = 14 * 24 * HOUR; // 兩個星期沒回報就忘掉這台
 
-// probe(ip) → { alive, mac }；onReport(kind, state)：收到回報；onPresence()：有裝置離開或回來了
-function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, log = () => {}, now = Date.now }) {
+// probe(ip) → { alive, mac }；onReport(kind, state, chargerEvent)：收到回報；onPresence()：有裝置離開或回來了
+function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, log = () => {}, now = Date.now, loopbackOnly = false }) {
   const S = () => (settings.phonePush ||= { on: false, token: "" });
   // kind → { charging, level, at, ip, mac, ok }；ok＝這個 IP 曾經找到過。存起來，重開程式後不用等下次回報
   const saved = () => (S().devices ||= {});
@@ -187,32 +187,36 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
   }
 
   function handle(req, res) {
-    const url = new URL(req.url, "http://x");
-    const send = (code, text) => { res.writeHead(code, { "Content-Type": "text/plain; charset=utf-8" }); res.end(text); };
+    const send = (code, text) => { res.writeHead(code, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }); res.end(text); };
+    let url;
+    try { url = new URL(req.url, "http://x"); } catch { return send(400, "網址錯誤"); }
     const ip = String(req.socket.remoteAddress).replace(/^::ffff:/, "");
-    if (!isLan(ip)) return send(403, "no");
+    if (!S().on || !isLan(ip)) return send(403, "no");
     if (url.pathname !== "/phone") return send(404, "?");
-    const t = url.searchParams.get("t") || "";
-    const want = token();
-    if (t.length !== want.length || !crypto.timingSafeEqual(Buffer.from(t), Buffer.from(want))) return send(403, "密碼不對");
+    const t = Buffer.from(url.searchParams.get("t") || "");
+    const want = Buffer.from(token());
+    if (t.length !== want.length || !crypto.timingSafeEqual(t, want)) return send(403, "密碼不對");
     const kind = (url.searchParams.get("d") || "iphone").toLowerCase();
     if (!Object.hasOwn(KINDS, kind)) return send(400, "不認識的裝置");
     if (removed()[kind]) return send(200, "這台已經從電腦上移除，要顯示的話到 Glass Widgets 按「加回來」");
     const old = saved()[kind];
     const c = url.searchParams.get("charging");
     // 電量：捷徑的「電池電量」可能是 63、63.0 或 0.63
-    let level = Number(String(url.searchParams.get("level") || "").replace(/[^\d.]/g, ""));
-    if (Number.isFinite(level) && level > 0 && level <= 1 && String(url.searchParams.get("level")).includes(".")) level *= 100;
+    const raw = (url.searchParams.get("level") || "").trim().replace(",", ".");
+    if ((!raw && c == null) || (raw && !/^\d+(?:\.\d+)?\s*%?$/.test(raw))) return send(400, "請附上電池電量");
+    let level = raw ? parseFloat(raw) : old?.level ?? null;
+    if (level > 100) return send(400, "電量超出範圍");
+    if (level <= 1 && raw.includes(".") && !raw.includes("%")) level *= 100;
     const st = saved()[kind] = {
-      charging: c == null ? old?.charging ?? null : /^(1|true|yes|on)$/i.test(c),
-      level: Number.isFinite(level) && level > 0 && level <= 100 ? Math.round(level) : old?.level ?? null,
+      charging: c == null ? (old ? charging(kind, old) : null) : /^(1|true|yes|on)$/i.test(c),
+      level: level == null ? null : Math.round(level),
       at: now(), ip, mac: null, ok: old?.ip === ip && old.ok,
     };
     misses[kind] = 0;
     saveSettings();
     log("phone push", kind, st.charging, st.level);
     tick.shown = shown();
-    onReport(kind, st);
+    onReport(kind, st, c != null);
     send(200, "ok");
     setTimeout(tick, 1500); // 趁它剛連上，先記住它在網路上的樣子
   }
@@ -222,8 +226,12 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
     status = "starting";
     server = http.createServer(handle);
     server.on("error", (e) => { log("phone push error", e.code || e.message); status = e.code === "EADDRINUSE" ? "busy" : "error"; server = null; clearInterval(timer); });
-    server.listen(PORT, "0.0.0.0", () => { status = "on"; log("phone push listening", PORT); });
-    mdns.start();
+    // 測試只在本機使用臨時埠，不佔用已安裝程式的埠，也不廣播 mDNS。
+    server.listen(loopbackOnly ? 0 : PORT, loopbackOnly ? "127.0.0.1" : "0.0.0.0", () => {
+      status = "on";
+      log("phone push listening", server?.address()?.port);
+    });
+    if (!loopbackOnly) mdns.start();
     timer = setInterval(tick, 60000);
     setTimeout(tick, 3000);
   }
@@ -245,11 +253,14 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
     // 給管理程式看的：開了沒、每種裝置的網址和上次回報
     info() {
       const ips = lanAddresses();
+      const host = loopbackOnly ? "127.0.0.1" : NAME;
+      const port = server?.address()?.port ?? PORT;
       const devices = {};
       for (const kind of Object.keys(KINDS)) {
-        const base = `http://${NAME}:${PORT}/phone?t=${token()}${kind === "iphone" ? "" : `&d=${kind}`}`;
+        const base = `http://${host}:${port}/phone?t=${token()}${kind === "iphone" ? "" : `&d=${kind}`}`;
         const st = saved()[kind];
         devices[kind] = {
+          levelUrl: `${base}&level=`,
           plugUrl: `${base}&charging=1&level=`,
           unplugUrl: `${base}&charging=0&level=`,
           last: st ? { at: st.at, level: st.level, charging: charging(kind, st), present: present(kind) } : null,
@@ -257,7 +268,7 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
         };
       }
       // 備用：找不到名字時，改用目前的 IP（換 Wi-Fi 後可能會變）
-      return { on: !!S().on, status, ips, port: PORT, name: NAME, ipBase: ips[0] ? `http://${ips[0]}:${PORT}` : "", devices };
+      return { on: !!S().on, status, ips, port, name: host, ipBase: ips[0] ? `http://${ips[0]}:${port}` : "", devices };
     },
     // 每台回報過的裝置。present：還在家；level、charging：最後一次回報的；
     // freshLevel：15 分鐘內的電量（比藍牙新）；freshCharging：12 小時內的充電狀態（拔掉時捷徑會再通知）
@@ -266,7 +277,7 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
       return Object.entries(saved()).map(([kind, st]) => {
         const age = now() - st.at;
         return {
-          kind, ...KINDS[kind], present: present(kind), level: st.level, charging: charging(kind, st),
+          kind, ...KINDS[kind], present: present(kind), level: st.level, charging: charging(kind, st), at: st.at,
           freshLevel: age < 15 * 60e3 ? st.level : null,
           freshCharging: age < 12 * HOUR ? charging(kind, st) : null,
         };

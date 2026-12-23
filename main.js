@@ -861,10 +861,11 @@ function mergePushed(list, pushed) {
   for (const p of pushed) {
     const bt = list.find((d) => d.connected && p.re.test(d.name));
     if (bt) {
+      if (p.freshLevel != null || bt.battery == null) bt.reportedAt = p.at;
       bt.battery = p.freshLevel ?? bt.battery ?? p.level;
       if (p.freshCharging != null) bt.charging = p.freshCharging;
     } else if (p.present) {
-      const now = { connected: true, passive: true, battery: p.level, charging: !!p.charging };
+      const now = { connected: true, passive: true, battery: p.level, charging: !!p.charging, reportedAt: p.at };
       // 這次開程式後連過藍牙的話沿用那一台（名字、排序、隱藏設定才會一樣）
       const known = list.filter((d) => p.re.test(d.name) && lastSeen.has(d.id)).sort((a, b) => lastSeen.get(b.id) - lastSeen.get(a.id))[0];
       if (known) Object.assign(known, now);
@@ -1269,12 +1270,16 @@ const phonePush = createPhonePush(settings, saveSettings, {
   log,
   probe: probeLan,
   onPresence: refreshPhones,
-  onReport(kind, st) {
+  onReport(kind, st, chargerEvent) {
     refreshPhones();
     const { name, re } = PHONE_KINDS[kind];
     const dev = devices.find((d) => d.connected && re.test(d.name));
-    if (st.charging && settings.bluetooth.notifyConnect) showPopup(dev ? { ...dev, charging: true, battery: st.level ?? dev.battery } : { id: `push-${kind}`, name, connected: true, battery: st.level, charging: true });
-    else if (dev && popupDevice?.id === dev.id && popupReady && popup && !popup.isDestroyed()) popup.webContents.send("popup:device", popupPayload(dev));
+    const id = dev?.id ?? `push-${kind}`;
+    if (chargerEvent && st.charging && settings.bluetooth.notifyConnect && !settings.bluetooth.muted[id]) {
+      showPopup({ id, name, connected: true, ...dev, charging: true, battery: st.level ?? dev?.battery });
+    } else if (dev && popupDevice?.id === dev.id && popupReady && popup && !popup.isDestroyed()) {
+      popup.webContents.send("popup:device", popupPayload(dev));
+    }
   },
 });
 const devicePics = createDevicePics(path.join(app.getPath("userData"), "device-pics"), PHONE_KINDS);

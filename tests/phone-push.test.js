@@ -10,6 +10,7 @@ async function setup(t, devices) {
   const env = { t: 1e12, home: true, mac: "AA", presence: 0, reports: [] };
   const settings = { phonePush: { on: true, token: "secret123456", ...(devices && { devices }) } };
   const pp = createPhonePush(settings, () => {}, {
+    loopbackOnly: true,
     now: () => env.t, probe: async () => ({ alive: env.home, mac: env.home ? env.mac : null }),
     onPresence: () => env.presence++, onReport: (k, st) => env.reports.push([k, st.level, st.charging]),
   });
@@ -17,7 +18,7 @@ async function setup(t, devices) {
   t.after(() => { settings.phonePush.on = false; pp.apply(); });
   while (pp.info().status === "starting") await new Promise((r) => setTimeout(r, 5));
   assert.equal(pp.info().status, "on");
-  const get = (q) => fetch(`http://127.0.0.1:47833/phone?t=secret123456${q}`).then((r) => r.status);
+  const get = (q) => fetch(`http://127.0.0.1:${pp.info().port}/phone?t=secret123456${q}`).then((r) => r.status);
   const minutes = async (n) => { for (let i = 0; i < n; i++) { env.t += MIN; await pp.tick(); } };
   const shown = () => pp.list().filter((d) => d.present).map((d) => `${d.kind} ${d.level}`).join();
   return { env, settings, pp, get, minutes, shown };
@@ -30,11 +31,21 @@ test("each device has its own url; old iPhone urls still work", async (t) => {
   assert.equal(await get("&d=watch&level=88"), 200);
   assert.equal(await get("&d=toaster&level=5"), 400);
   assert.equal(await get("&d=constructor&level=5"), 400);
-  assert.equal((await fetch("http://127.0.0.1:47833/phone?t=wrong")).status, 403);
+  assert.equal((await fetch(`http://127.0.0.1:${pp.info().port}/phone?t=wrong`)).status, 403);
   assert.equal(shown(), "iphone 63,ipad 41,watch 88");
   assert.deepEqual(env.reports, [["iphone", 63, true], ["ipad", 41, false], ["watch", 88, null]]);
   assert.match(pp.info().devices.ipad.plugUrl, /&d=ipad&charging=1&level=$/);
   assert.doesNotMatch(pp.info().devices.iphone.plugUrl, /&d=/);
+});
+
+test("manual iPad updates include zero and leave saved charger state intact", async (t) => {
+  const { pp, get, shown } = await setup(t);
+  await get("&d=ipad&charging=1&level=8");
+  const { levelUrl } = pp.info().devices.ipad;
+  assert.equal((await fetch(levelUrl + "0")).status, 200);
+  assert.equal(pp.info().devices.ipad.last.charging, true);
+  assert.equal((await fetch(levelUrl + "-2")).status, 400);
+  assert.equal(shown(), "ipad 0");
 });
 
 test("staying home without touching the charger never hides it; leaving does; coming back shows it", async (t) => {
