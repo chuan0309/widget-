@@ -6,7 +6,7 @@ const path = require("path");
 const { ServerNode, Environment, Endpoint } = require("@matter/main");
 const { AggregatorEndpoint } = require("@matter/main/endpoints");
 const { BridgedDeviceBasicInformationServer } = require("@matter/main/behaviors");
-const { RoomAirConditionerDevice, FanDevice } = require("@matter/main/devices");
+const { RoomAirConditionerDevice, FanDevice, ThermostatDevice } = require("@matter/main/devices");
 const { ThermostatServer } = require("@matter/main/behaviors");
 const { createMatterHome } = require("../matter-home");
 
@@ -35,22 +35,56 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     thermostat: { localTemperature: 2700, occupiedCoolingSetpoint: 2400, occupiedHeatingSetpoint: 2000, systemMode: 3, controlSequenceOfOperation: 4, minSetpointDeadBand: 0 },
   });
   await bridge.add(bridgedAc);
+  // 手機常透過橋接器操作沒有 OnOff 叢集的溫控器。
+  const thermostat = new Endpoint(ThermostatDevice.with(BridgedDeviceBasicInformationServer, ThermostatServer.with("Cooling", "Heating", "AutoMode")), {
+    id: "thermostat",
+    bridgedDeviceBasicInformation: { nodeLabel: "Phone AC", reachable: true },
+    thermostat: { localTemperature: 2600, occupiedCoolingSetpoint: 2300, occupiedHeatingSetpoint: 2000, systemMode: 0, controlSequenceOfOperation: 4, minSetpointDeadBand: 0 },
+  });
+  await bridge.add(thermostat);
   await dev.start();
   const code = dev.state.commissioning.pairingCodes.manualPairingCode;
   console.log("device up, code", code);
 
-  const home = createMatterHome({ storageDir: path.join(tmp, "controller"), log: (...a) => console.log("[home]", ...a) });
+  const reports = [];
+  let refreshes = 0;
+  const home = createMatterHome({
+    onChange: report => { if (report) reports.push(report); else refreshes++; },
+    storageDir: path.join(tmp, "controller"),
+    log: (...a) => console.log("[home]", ...a),
+  });
   const r = await home.pair(code);
   if (!r.ok) fail("pair: " + r.error);
   let items = await home.state();
   console.log("state", JSON.stringify(items));
-  const a = items.find((i) => i.kind === "ac" && i.name !== "Bedroom AC"), f = items.find((i) => i.kind === "fan");
+  const a = items.find((i) => i.kind === "ac" && !["Bedroom AC", "Phone AC"].includes(i.name)), f = items.find((i) => i.kind === "fan");
   if (!a || !f) fail("ac/fan not found");
   if (a.setpoint !== 22) fail("setpoint " + a.setpoint);
   if (/^MA-/.test(a.name) || /^MA-/.test(f.name) || a.name === f.name) fail("bad names: " + a.name + " / " + f.name);
   // 橋接器底下的冷氣也要找得到，而且名字用 BridgedDeviceBasicInformation 的
   const b = items.find((i) => i.kind === "ac" && i.name === "Bedroom AC");
   if (!b) fail("bridged AC not found: " + JSON.stringify(items.map((i) => i.name)));
+  const phone = items.find(i => i.name === "Phone AC");
+  if (!phone || phone.on) fail("thermostat must start off");
+  for (const mode of [3, 0, 4]) {
+    reports.length = 0;
+    await thermostat.set({ thermostat: { systemMode: mode } });
+    // 不能先呼叫 state()，必須由訂閱主動送出手機改動。
+    const deadline = Date.now() + 9000;
+    const reported = () => reports.some(r => r.id === phone.id && r.mode === mode && r.on === (mode !== 0));
+    while (!reported() && Date.now() < deadline) await sleep(100);
+    if (!reported()) fail("missed phone mode " + mode);
+    if ((await home.state()).find(i => i.id === phone.id).on !== (mode !== 0)) fail("phone state " + mode);
+    if (mode === 3) {
+      const before = refreshes;
+      await thermostat.set({ thermostat: { occupiedCoolingSetpoint: 2500 } });
+      const until = Date.now() + 9000;
+      while (refreshes === before && Date.now() < until) await sleep(100);
+      if (refreshes === before) fail("missed phone setpoint");
+      if ((await home.state()).find(i => i.id === phone.id).setpoint !== 25) fail("phone setpoint");
+    }
+  }
+  console.log("PHONE SYNC OK");
   await home.set(b.id, { setpoint: 21 }); await sleep(500);
   if (bridgedAc.state.thermostat.occupiedCoolingSetpoint !== 2100) fail("bridged setpoint " + bridgedAc.state.thermostat.occupiedCoolingSetpoint);
 

@@ -1405,7 +1405,16 @@ const hue = createHue(settings, saveSettings, log);
 let matter = null;
 // 設備狀態變了（Matter 訂閱、Hue 事件）→ 請家庭小組件馬上重讀
 let homeChangedTimer = null;
-const homeChanged = () => { clearTimeout(homeChangedTimer); homeChangedTimer = setTimeout(() => sendToKind("home", "home:changed"), 200); };
+function homeChanged(report) {
+  if (report?.id && Number.isInteger(report.mode)) {
+    sendToKind("home", "home:changed", report);
+    return;
+  }
+  homeChangedTimer ??= setTimeout(() => {
+    homeChangedTimer = null;
+    sendToKind("home", "home:changed");
+  }, 200);
+}
 const matterHome = () => (matter ||= createMatterHome({ storageDir: path.join(app.getPath("userData"), "matter"), log, onChange: homeChanged }));
 const matterOn = () => !!settings.matter?.paired;
 async function matterItems() {

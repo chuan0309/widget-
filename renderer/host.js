@@ -543,7 +543,7 @@ function updatePaused() {
   document.body.classList.toggle("paused", p);
   if (p) api.freeMemory?.();
   syncSecondTimer();
-  if (!p) { refresh(...Object.keys(WIDGETS)); loadWeather(); }
+  if (!p) { refresh(...Object.keys(WIDGETS)); loadWeather(); loadHome(true); }
 }
 document.addEventListener("visibilitychange", updatePaused);
 api.onPaused?.((p) => { mainPaused = p; updatePaused(); });
@@ -1235,6 +1235,7 @@ async function loadMedia() {
 /* ───────── 家庭（Philips Hue）：像 iPhone「家庭」小工具，一格一個房間或燈，點一下開關 ───────── */
 store.home = null;
 let homeAt = 0, homeBusy = false, homeAgain = false;
+const pendingPower = new Map();
 async function loadHome(force = false) {
   const needed = hasPane("home");
   if (!needed || paused || (!force && Date.now() - homeAt < 8000)) return;
@@ -1244,11 +1245,20 @@ async function loadHome(force = false) {
   homeBusy = true;
   homeAt = Date.now();
   try {
-    try { store.home = await api.homeGet(); } catch { store.home = { error: "讀取失敗" }; }
+    const next = await api.homeGet();
+    // 讀取期間收到的手機開關回報比這次快照新，不讓舊資料把方塊切回去。
+    const items = next.items?.map(it => it.kind === "ac" ? { ...it, ...pendingPower.get(it.id) } : it);
+    store.home = { ...next, items };
+  } catch {
+    if (!store.home?.items) store.home = { error: "讀取失敗" };
   } finally {
+    pendingPower.clear();
     homeBusy = false;
     if (homeAgain) { homeAgain = false; setTimeout(() => loadHome(true), 0); }
   }
+  renderHomeState();
+}
+function renderHomeState() {
   // 正在長按調亮度時不要重畫（手指下的方塊會不見）；控制面板開著時照樣更新，面板也一起同步
   if (!homeAdjusting || homePanel) refresh("home");
   const fresh = homePanel && store.home?.items?.find((x) => x.id === homePanel.id);
@@ -1263,7 +1273,18 @@ const HOME_ADJUST = {
 };
 HOME_ADJUST.room = HOME_ADJUST.light;
 setInterval(() => loadHome(), 10 * 1000); // 在 Hue App 或牆上開關改了，10 秒內跟著變
-api.onHomeChanged?.(() => loadHome(true));
+api.onHomeChanged?.((report) => {
+  if (report && hasPane("home")) {
+    const power = { on: report.on, mode: report.mode, reachable: true };
+    if (homeBusy) pendingPower.set(report.id, power);
+    const ac = store.home?.items?.find((it) => it.id === report.id && it.kind === "ac");
+    if (ac) {
+      Object.assign(ac, power);
+      if (!paused) renderHomeState();
+    }
+  }
+  loadHome(true);
+});
 
 const HOME_TILES = { s: 4, m: 8, l: 7 }; // 跟 iPhone「家庭」一樣：小 2×2、中 4×2、大＝一排一個的清單（7 個）
 function homeItems(d) {
@@ -1283,7 +1304,17 @@ function homeIcon(it) {
     <rect x="4.5" y="15.2" width="7.5" height="1.4" rx=".7"/><path d="M6 17.6h4.5a2.5 2.5 0 0 1-4.5 0Z"/>
   </svg>`;
 }
-const homeTop = (it) => it.reachable === false ? "沒有回應" : it.kind === "room" ? it.name : it.kind === "ac" && !it.on ? it.room || "關閉" : it.kind === "fan" && it.on && it.pct ? `風速 ${it.pct}%` : it.room || "";
+function homeTop(it) {
+  if (it.reachable === false) return "沒有回應";
+  if (it.kind === "room") return it.name;
+  if (it.kind === "ac" && !it.room) {
+    if (!it.on) return "關閉";
+    const mode = AC_MODE_NAMES[it.mode];
+    return it.mode && mode && mode !== it.name ? mode : "開啟";
+  }
+  if (it.kind === "fan" && it.on && it.pct) return `風速 ${it.pct}%`;
+  return it.room || "";
+}
 const homeName = (it) => it.kind === "room" ? "燈光" : it.name;
 // 大尺寸清單的第三行：亮度／冷氣目標溫度／開關（跟 iPhone 一樣）
 const homeState = (it) => {

@@ -64,7 +64,7 @@ contextBridge.exposeInMainWorld("api", {
   matterInfo: () => ipcRenderer.invoke("matter:info"),
   matterPair: (code) => ipcRenderer.invoke("matter:pair", code),
   matterUnpair: () => ipcRenderer.invoke("matter:unpair"),
-  onHomeChanged: (cb) => ipcRenderer.on("home:changed", () => cb()),
+  onHomeChanged: (cb) => ipcRenderer.on("home:changed", (_e, report) => cb(report)),
   hueInfo: () => ipcRenderer.invoke("hue:info"),
   hueDiscover: () => ipcRenderer.invoke("hue:discover"),
   huePair: (ip) => ipcRenderer.invoke("hue:pair", ip),
