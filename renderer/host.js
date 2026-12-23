@@ -231,7 +231,7 @@ function updateInk(inst, x = inst.x, y = inst.y) {
   const bc = document.body.classList;
   // 單色模式讓日曆與相片也沿用桌布玻璃。
   const light = bc.contains("bg-light") || bc.contains("sys-light") && !bc.contains("bg-dark");
-  const kind = inst.kinds[0];
+  const kind = inst.activeKind || inst.kinds[0];
   const solid = bgStyle !== "clear" && (kind === "calendar" || kind === "pinterest");
   const forceGlass = (kind === "battery" || kind === "home") && !bc.contains("bg-glass");
   inst.el.classList.toggle("solid-dark", solid && !light);
@@ -251,18 +251,21 @@ function updateInk(inst, x = inst.x, y = inst.y) {
     const threshold = classes.contains("on-light") ? .40 : .47;
     classes.toggle("on-light", light && l != null && l > threshold);
     classes.toggle("bright-wall", l != null && l > .64);
-    const [w, h] = SIZES[inst.size];
-    const radius = classes.contains("glass-panel") ? 35 : 23;
-    const effect = wall?.url && wall.mode !== "color" && typeof SVGFEDisplacementMapElement !== "undefined"
-      ? ClearLens.filter(w, h, radius, BLEED) : "";
-    if (effect !== inst.rim) {
-      inst.rim = effect;
-      inst.backdrop.style.setProperty("--rim-filter", effect);
-    }
-    return;
+  } else {
+    const threshold = classes.contains("on-light") ? .46 : .53;
+    classes.toggle("on-light", lens ? l != null && l > threshold : tinted && !solid && light);
   }
-  const threshold = classes.contains("on-light") ? .46 : .53;
-  classes.toggle("on-light", lens ? l != null && l > threshold : tinted && !solid && light);
+
+  // 電池與家庭的全彩玻璃共用 Clear 位移圖。只折射桌布，純色背景略過。
+  const panel = classes.contains("glass-panel");
+  const refract = lens && (bgStyle === "clear" || panel) && wall?.url && wall.mode !== "color"
+    && typeof SVGFEDisplacementMapElement !== "undefined";
+  const [w, h] = SIZES[inst.size];
+  const effect = refract ? ClearLens.filter(w, h, panel ? 35 : 23, BLEED) : "";
+  if (effect !== inst.rim) {
+    inst.rim = effect;
+    inst.backdrop.style.setProperty("--rim-filter", effect);
+  }
 }
 
 api.onHostInit?.((d) => {
@@ -318,20 +321,36 @@ function createInstance(item) {
     const dots = document.createElement("div");
     dots.className = "stack-dots";
     el.append(scroll, dots);
-    item.kinds.forEach((k) => {
+    const showPane = (index) => scroll.scrollTo({
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      top: index * scroll.clientHeight,
+    });
+    item.kinds.forEach((k, index) => {
       mountPane(k, scroll);
-      const dot = document.createElement("i");
-      dot.addEventListener("click", () => inst.panes.get(k).scrollIntoView({ behavior: "smooth" }));
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.setAttribute("aria-label", "切換到第 " + (index + 1) + " 個小工具");
+      dot.addEventListener("click", () => showPane(index));
       dots.append(dot);
     });
     const current = () => Math.round(scroll.scrollTop / Math.max(1, scroll.clientHeight));
-    const mark = () => [...dots.children].forEach((d, i) => d.classList.toggle("on", i === current()));
+    let active = -1;
+    const mark = () => {
+      const index = current();
+      if (active === index || !dots.children[index]) return;
+      dots.children[active]?.removeAttribute("aria-current");
+      active = index;
+      dots.children[index].setAttribute("aria-current", "true");
+      dots.dataset.kind = item.kinds[index];
+      inst.activeKind = item.kinds[index];
+      if (inst.el.isConnected) updateInk(inst);
+    };
     scroll.addEventListener("scroll", () => requestAnimationFrame(mark), { passive: true });
-    requestAnimationFrame(mark);
+    mark();
     if (item.rotate) {
       inst.timers.push(setInterval(() => {
         if (paused || el.matches(":hover")) return;
-        scroll.children[(current() + 1) % item.kinds.length].scrollIntoView({ behavior: "smooth" });
+        showPane((current() + 1) % item.kinds.length);
       }, Math.max(60, Number(item.rotate) || 60) * 1000));
     }
   } else {
@@ -424,7 +443,7 @@ document.addEventListener("mousemove", (e) => {
 document.addEventListener("mouseleave", () => !dragging && !homeAdjusting && !calPanel && setInteractive(false));
 
 /* ───────── 拖動＋自動對齊 ───────── */
-const NO_DRAG = "button, input, a, select, textarea, label, .stack-dots i";
+const NO_DRAG = "button, input, a, select, textarea, label";
 function instOf(el) {
   const card = el.closest?.(".card");
   for (const inst of instances.values()) if (inst.el === card) return inst;
@@ -1711,7 +1730,7 @@ function evTime(ev) {
   const s = new Date(ev.start), e = new Date(ev.end);
   return sameDay(s, e) ? `${hhmm(s)}–${hhmm(e)}` : hhmm(s);
 }
-const evHTML = (ev) => `<div class="cal-ev" data-ev="${esc(ev.id || "")}" style="--c:${esc(ev.color)}"><b>${esc(ev.title)}</b><small>${evTime(ev)}</small></div>`;
+const evHTML = (ev) => `<div class="cal-ev${ev.allDay ? " all-day" : ""}" data-ev="${esc(ev.id || "")}" style="--c:${esc(ev.color)}"><b>${esc(ev.title)}</b><small>${evTime(ev)}</small></div>`;
 const upcoming = (events, now) => events.filter((e) => (e.allDay ? e.end - 1 : e.end) >= (e.allDay ? dayStart(now).getTime() : now.getTime()));
 function groupedList(events, max, now) {
   let html = "", last = "", lastDay = null;

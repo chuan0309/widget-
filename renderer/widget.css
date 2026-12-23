@@ -78,10 +78,10 @@
 .wt { height: 100%; padding: 15px 16px; display: flex; flex-direction: column; }
 /* 像 Apple 的天氣：用天空的顏色當背景（白天、晚上、陰天、下雨不一樣） */
 .pane.weather { text-shadow: none; --sky: linear-gradient(180deg, #2f6fd6, #5aa2ec); background: var(--sky); --fg: 255 255 255; --ink: #fff; --ink-soft: rgba(255, 255, 255, 0.72); color: #fff; }
-/* 顏色取自 iPhone 天氣小組件的截圖 */
-.pane.weather.sky-clear { --sky: linear-gradient(165deg, #1a62b9, #599fdb); }
-.pane.weather.sky-cloud { --sky: linear-gradient(180deg, #5d6c82, #7c8ba0); }
-.pane.weather.sky-rain { --sky: linear-gradient(180deg, #4a5466, #5f6879); }
+/* 晴天與雲層保留局部天光，預報區稍暗以襯托白字。 */
+.pane.weather.sky-clear { --sky: radial-gradient(ellipse at 90% -18%, #80bcf1, transparent 61%), linear-gradient(165deg, #18559e, #418acb); }
+.pane.weather.sky-cloud { --sky: radial-gradient(ellipse at 88% -10%, #778da5, transparent 64%), linear-gradient(165deg, #435a75, #627994 53%, #596c84); }
+.pane.weather.sky-rain { --sky: radial-gradient(ellipse at 75% -12%, #677b8f, transparent 67%), linear-gradient(168deg, #37465c, #516074); }
 .pane.weather.sky-snow { --sky: linear-gradient(180deg, #7d8ea6, #a6b4c6); }
 .pane.weather.sky-storm { --sky: linear-gradient(180deg, #2c313e, #444a59); }
 .pane.weather.sky-clear-night { --sky: radial-gradient(ellipse at 88% 0%, #394669, transparent 60%), linear-gradient(165deg, #151e36, #344366); }
@@ -93,7 +93,7 @@
 .wt-top > :first-child { min-width: 0; }
 .wt-top .wt-desc { flex: none; }
 .wt-city { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; font-weight: 600; }
-.wt-temp { margin-top: 2px; font-size: 48px; line-height: 1.05; letter-spacing: -.018em; white-space: nowrap; }
+.wt-temp { margin-top: 2px; font-size: 48px; line-height: 1.05; letter-spacing: -.032em; white-space: nowrap; }
 .wt-icon svg { display: block; width: 32px; height: 32px; margin-left: auto; }
 .wt-desc { font-size: 13px; font-weight: 600; line-height: 1.35; display: flex; flex-direction: column; text-align: right; }
 .wt-desc small { font-weight: 500; font-size: 12px; color: var(--ink-soft); }
@@ -389,11 +389,20 @@ body.bg-light .bglyph svg { --bolt-cut: #fff; }
 .cal-head { font-size: 12px; color: var(--ink-soft); }
 .cal-ev {
   display: flex; flex-direction: column; flex: none; min-width: 0;
-  padding: 2px 8px; border-left: 3px solid var(--c, #0a84ff); border-radius: 3px 8px 8px 3px;
-  background: color-mix(in srgb, var(--c, #0a84ff) 10%, transparent);
+  position: relative; padding: 2px 9px 2px 11px; border-radius: 7px;
+  background: color-mix(in srgb, var(--c, #0a84ff) 7%, transparent);
 }
+.cal-ev::before {
+  content: ""; position: absolute; inset: 4px auto 4px 2px; width: 3px;
+  background: var(--c, #0a84ff); border-radius: 2px;
+}
+.size-l .cal-ev.all-day {
+  flex-direction: row; align-items: center; justify-content: space-between; gap: 6px;
+  min-height: 35px;
+}
+.size-l .cal-ev.all-day small { flex: none; font-size: 11px; }
 .cal-ev b, .cal-ev small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cal-ev b { font-size: 14px; color: color-mix(in srgb, var(--c, #0a84ff) 30%, var(--ink)); }
+.cal-ev b { font-size: 14px; color: color-mix(in srgb, var(--c, #0a84ff) 19%, var(--ink)); }
 .cal-ev small { font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .cal-more { font-size: 11px; line-height: 14px; color: var(--ink-soft); }
 .size-s .cal { flex-direction: column; gap: 4px; }
@@ -413,15 +422,17 @@ body.bg-light .bglyph svg { --bolt-cut: #fff; }
   grid-template-rows: 18px repeat(var(--weeks), 1fr); flex: 0 0 148px;
   text-align: center; font-size: 13px; line-height: 1;
 }
+/* 兩筆同日的整天行程只有一行，把省下的高度留給月曆。 */
+.cal-grid:has(+ .cal-list > .all-day + .all-day:last-child) { flex-basis: 170px; }
 .cal-grid .wd { color: var(--ink-soft); font-size: 11px; }
 .cal-grid span { position: relative; display: grid; place-items: center; }
 .cal-grid .other { visibility: hidden; }
 .cal-grid .we { color: var(--ink-soft); }
 .cal-grid .today { color: #fff; }
 .cal-grid .today::before { content: ""; position: absolute; width: 21px; height: 21px; border-radius: 50%; background: #ff453a; z-index: -1; }
-.cal-grid .has::after { content: ""; position: absolute; bottom: 0; width: 3px; height: 3px; border-radius: 50%; background: #ff453a; }
+.cal-grid .has::after { content: ""; position: absolute; bottom: 1px; width: 3px; height: 3px; border-radius: 50%; background: rgb(var(--fg) / .4); }
 .cal-grid .today.has::after { display: none; }
-.size-l .cal-list { gap: 3px; border-top: 1px solid rgb(var(--fg) / .14); padding-top: 7px; }
+.size-l .cal-list { gap: 3px; border-top: 1px solid rgb(var(--fg) / .12); padding-top: 6px; }
 .setup-msg { margin: auto; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; }
 .setup-msg p { font-size: 14px; font-weight: 700; }
 .setup-msg small { font-size: 12px; color: var(--ink-soft); }
@@ -479,12 +490,20 @@ body.bg-light .pane.pinterest { --pn-bg: #fff; }
 .stack-scroll > .pane { position: relative; inset: auto; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; }
 /* 右邊的小點點：現在在第幾個 */
 .stack-dots {
-  position: absolute; right: 7px; top: 50%; transform: translateY(-50%); z-index: 3;
-  display: flex; flex-direction: column; gap: 5px;
+  position: absolute; right: 0; top: 50%; transform: translateY(-50%); z-index: 3;
+  display: flex; flex-direction: column; color: var(--ink); opacity: .36;
+  transition: opacity .16s ease;
 }
-.stack-dots i { width: 5px; height: 5px; border-radius: 50%; background: rgb(var(--fg) / 0.35); cursor: pointer; transition: background 0.2s, height 0.2s; }
-.stack-dots i.on { background: var(--ink); height: 12px; border-radius: 3px; }
-
+body:not(.clear-mode) .stack-dots:is([data-kind="weather"], [data-kind="music"]) { color: #fff; }
+.card:hover .stack-dots, .stack-dots:focus-within { opacity: 1; }
+.stack-dots button { display: grid; place-items: center; width: 16px; height: 14px; }
+.stack-dots button::before {
+  content: ""; width: 4px; height: 4px; border-radius: 3px;
+  background: currentColor; opacity: .5;
+}
+.stack-dots button[aria-current]::before { height: 9px; opacity: 1; }
+.stack-dots button:focus-visible { outline: 1px solid currentColor; outline-offset: -2px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { .stack-dots { transition: none; } }
 
 /* 文字依角色套用滑桿，讓大數字、標題與說明維持層次。 */
 .pane :is(small, span, div, p, b, i, strong) { font-weight: inherit; }
@@ -499,11 +518,14 @@ body.bg-light .pane.pinterest { --pn-bg: #fff; }
 .pane :is(.bs-txt small, .bs-head small, .cal-ev small, .wc small, .wt-desc small, .aq-pol small, .mu-time) {
   font-weight: var(--caption-weight);
 }
+.pane :is(.wt-hour span, .wt-day .hi, .wt-desc > span) { font-weight: max(300, calc(var(--title-weight) - 50)); }
+.pane .cal-grid .today { font-weight: var(--title-weight); }
+.pane :is(.wt-hour small, .wt-day .lo, .cal-grid .wd) { font-weight: var(--body-weight); }
 .pane .wt-temp { font-weight: max(250, calc(var(--title-weight) - 280)); }
 .pane .aq-num { font-weight: max(250, calc(var(--title-weight) - 200)); }
 .pane .cal-day { font-weight: var(--date-weight); }
 .pane .digital { font-weight: max(300, calc(var(--title-weight) - 150)); }
-.wt-temp .degree { font-size: .88em; vertical-align: .08em; margin-left: -.015em; line-height: 0; }
+.wt-temp .degree { font-size: .82em; vertical-align: .13em; margin-left: .01em; line-height: 0; }
 .pane :is(.wt-day .lo, .wt-day .hi, .cal-grid) { font-variant-numeric: tabular-nums; }
 .wt-city, .cal-ev b { line-height: 1.25; }
 .wt-hour { line-height: 1.2; }
@@ -527,10 +549,10 @@ body.clear-mode .card.lens :is(.wt-bar i, .aq-bar) { background: rgb(var(--fg) /
 body.clear-mode .card.lens :is(.pn-photo, .mu-art, .mu-tile, .clock, .mu-note) { filter: grayscale(1); }
 body.clear-mode .pn-photo.on, body.clear-mode .mu-art, body.clear-mode .mu-tile { opacity: .82; }
 /* 明暗交界只加強底色，保留原有的透明度滑桿與玻璃邊緣。 */
-body.clear-mode.sys-light .lens.mixed-wall:has(> :is(.weather, .calendar)) {
+body.clear-mode.sys-light .lens.mixed-wall:has(.weather, .calendar) {
   --clear-wash: rgb(13 25 43 / calc(.46 + var(--t) * .38));
 }
-body.clear-mode.sys-light .lens.mixed-wall.on-light:has(> :is(.weather, .calendar)) {
+body.clear-mode.sys-light .lens.mixed-wall.on-light:has(.weather, .calendar) {
   --clear-wash: rgb(245 250 255 / calc(.41 + var(--t) * .4));
 }
 body.clear-mode .card.lens .weather { --wx-ink: currentColor; }
@@ -538,7 +560,7 @@ body.clear-mode .card.lens .wt-bar { background: rgb(var(--fg) / .14); }
 body.clear-mode .card.lens.on-light .wt-now { box-shadow: 0 0 0 1.3px #243247; }
 body.clear-mode .card.lens :is(.wt-day .lo, .wt-hour small, .cal-grid .we:not(.today)) { color: var(--ink-soft); }
 body.clear-mode .cal-month-head b { color: var(--ink); }
-body.clear-mode .cal-grid .today::before, body.clear-mode .cal-grid .has::after { background: var(--ink); }
+body.clear-mode .cal-grid .today::before { background: var(--ink); }
 body.clear-mode .cal-grid .today { color: #202633; }
 body.clear-mode .on-light .cal-grid .today { color: #fff; }
 body.clear-mode .card.lens :is(.mu-line, .mu-bar) { background: rgb(var(--fg) / .23); }
@@ -550,18 +572,21 @@ body.clear-mode .card.lens :is(.mu-line, .mu-bar) i { background: var(--ink); }
   --r-inner: 24px;
 }
 body .card.glass-panel.lens:not(.dragging) { box-shadow: 0 1px 2px rgb(12 30 51 / .07); }
+/* 局部高光與中性暗邊，讓桌布本身決定玻璃色調。 */
 body .card.glass-panel.lens::before {
-  box-shadow: inset 0 0 0 .65px rgb(19 41 67 / .72),
-    inset 0 1.2px 1px rgb(190 223 255 / .86), inset 0 -1px 1px rgb(183 217 255 / .8),
-    inset 0 0 6px rgb(193 220 255 / .24);
+  box-shadow: inset 0 0 0 .65px rgb(10 13 18 / .38),
+    inset .6px 1.2px 1px rgb(255 255 255 / .56),
+    inset -.6px -1px 1px rgb(255 255 255 / .37);
 }
 body .card.glass-panel.lens::after {
-  background: linear-gradient(160deg, rgb(46 82 132 / .08), rgb(28 61 104 / .16)),
-    rgb(12 35 65 / calc(var(--t) * .22));
+  background: radial-gradient(ellipse 75% 48% at 18% -24%, rgb(255 255 255 / .26), transparent),
+    radial-gradient(ellipse 64% 45% at 86% 120%, rgb(255 255 255 / .16), transparent),
+    rgb(18 22 28 / calc(.09 + var(--t) * .32));
 }
-body.bg-dark .card.glass-panel.lens::after { background: rgb(8 30 46 / .82); }
-body.bg-dark .card.glass-panel.lens::before {
-  box-shadow: inset 0 0 0 .7px rgb(6 23 44 / .85), inset 0 0 2px 1px rgb(155 201 242 / .25);
+body.bg-dark .card.glass-panel.lens::after { background: rgb(13 24 35 / .78); }
+body:not(.clear-mode) .card.glass-panel.lens:not(.dragging) > .backdrop {
+  transform: none;
+  filter: blur(calc(2px + var(--t) * 7px)) saturate(1.12) var(--rim-filter, );
 }
 .hm-tile {
   min-width: 0; min-height: 0; border: 0; border-radius: var(--r-inner); corner-shape: superellipse(1.55);
@@ -587,7 +612,7 @@ body.bg-dark .card.glass-panel.lens::before {
 }
 .hm-row .hm-text :is(small, b) { text-overflow: ellipsis; }
 body .card .pane.home { text-shadow: none; }
-body .card.home-card.bright-wall:not(.no-wall) .hm-tile:not(.on, .adjust) { background: rgb(22 44 72 / .43); }
+body:not(.clear-mode) .card.home-card:is(.on-light, .bright-wall):not(.no-wall) .hm-tile:not(.on, .adjust) { background: rgb(25 33 45 / .52); }
 body.bg-dark .card.home-card.bright-wall:not(.no-wall) .hm-tile:not(.on, .adjust) { background: rgb(255 255 255 / .15); }
 .hm-tile.dead { opacity: 0.5; }
 .hm-tile.on { text-shadow: none; }

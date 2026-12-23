@@ -1,12 +1,10 @@
 // Apple（SF Symbols 多色版）風格的天氣圖示，32×32
 // 雲：平底、左小右大兩個鼓包；太陽／月亮被雲擋住時，中間留一道透明細縫（跟 Apple 一樣）
 const WX_SUN = "var(--wx-ink, #ffd60a)", WX_RAIN = "var(--wx-ink, #40b8f5)", WX_CLOUD = "var(--wx-ink, #fff)", WX_BOLT = WX_SUN;
-// 雲的形狀（圓＋長方形拼起來）；k＝放大倍率、(x,y)＝左下角位移
-const cloudShapes = (x = 0, y = 0, k = 1) => {
-  const c = (cx, cy, r) => `<circle cx="${(x + cx * k).toFixed(2)}" cy="${(y + cy * k).toFixed(2)}" r="${(r * k).toFixed(2)}"/>`;
-  return c(9.2, 19.6, 4.6) + c(16.6, 15.2, 7.4) + c(23.4, 19.9, 4.3) +
-    `<rect x="${(x + 9.2 * k).toFixed(2)}" y="${(y + 17 * k).toFixed(2)}" width="${(14.2 * k).toFixed(2)}" height="${(7.2 * k).toFixed(2)}"/>`;
-};
+// 共用輪廓與遮罩，細小尺寸也保留平底與左右不同高度的雲肩。
+const cloudShapes = (x = 0, y = 0, k = 1) =>
+  `<path transform="translate(${x} ${y}) scale(${k})" d="M9.2 23.3a4.45 4.45 0 0 1-.35-8.89
+    C9.65 10.8 12.4 8.65 16 8.65c3.95 0 6.92 2.92 7.2 6.59a4.04 4.04 0 0 1-.36 8.06Z"/>`;
 const wxCloud = (x, y, k, fill = WX_CLOUD) => `<g fill="${fill}">${cloudShapes(x, y, k)}</g>`;
 // 把後面的東西（太陽、月亮）挖掉雲的輪廓＋一圈縫
 // id 固定（同一種圖示每次畫出來都一樣），內容沒變就不用重畫
@@ -36,7 +34,7 @@ const flake = (cx, cy, r = 2.2) => {
 // kind：clear / partly / cloudy / fog / drizzle / rain / heavy / snow / sleet / storm / sunrise / sunset；night：晚上
 function wxIcon(kind, night = false) {
   let g = "";
-  const up = [0.4, -5.4, 1]; // 下面要放雨滴時，雲往上移
+  const up = [0, -4.5, 1]; // 下面要放雨滴時，雲往上移
   switch (kind) {
     case "clear": g = night ? wxMoon(0.5, 2.3, 1.06) + wxStar(25.5, 6.5, 2.6) + wxStar(21.5, 13, 1.6) : wxSun(16, 16, 6.25); break;
     case "partly": {
@@ -44,7 +42,7 @@ function wxIcon(kind, night = false) {
       g = behindCloud(night ? "wxm-pn" : "wxm-pd", night ? wxMoon(12.4, -2.6, 0.8) : wxSun(20.6, 11.2, 4.7), ...cl) + wxCloud(...cl);
       break;
     }
-    case "cloudy": g = wxCloud(-1.75, -1.6, 1.1); break;
+    case "cloudy": g = wxCloud(-.4, -.4, 1.03); break;
     case "fog": g = wxCloud(...up) + `<g stroke="${WX_CLOUD}" stroke-width="2" stroke-linecap="round" opacity=".85"><line x1="6.5" y1="24" x2="25.5" y2="24"/><line x1="9.5" y1="28.4" x2="22.5" y2="28.4"/></g>`; break;
     case "drizzle": g = wxCloud(...up) + dot(11.5, 24.4) + dot(16.5, 24.4) + dot(21.5, 24.4) + dot(9.6, 28.6) + dot(14.6, 28.6) + dot(19.6, 28.6); break;
     case "rain": g = wxCloud(...up) + drop(11.6, 23.6) + drop(17, 25.2) + drop(22.4, 23.6); break;

@@ -1,5 +1,5 @@
-/* Inter has optical sizes 14–32 and variable weights 100–900. Noto Sans TC
-   supplies Traditional Chinese glyphs at the same requested weight. */
+/* Inter has optical sizes 14–32 and variable weights 100–900. Use a local PingFang TC
+   when available and the bundled Noto Sans TC as the Chinese fallback. */
 @font-face {
   font-family: "Inter";
   src: url("fonts/Inter.woff2") format("woff2");
@@ -8,9 +8,9 @@
 }
 
 :root {
-  --ui-font: "Inter", "Noto Sans TC", "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
-  --caption-spacing: .006em;
-  --body-spacing: -.006em;
+  --ui-font: "Inter", "PingFang TC", "Noto Sans TC", "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
+  --caption-spacing: .002em;
+  --body-spacing: -.009em;
   --title-spacing: -.016em;
   font-kerning: normal;
   font-optical-sizing: auto;
