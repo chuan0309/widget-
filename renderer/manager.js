@@ -736,6 +736,7 @@ function renderWorldClocks() {
 
 /* ───────── iPhone、iPad、Apple Watch 電量（捷徑） ───────── */
 const PH_STATUS = { on: "還沒收到過", starting: "啟動中…", off: "關閉", busy: "連接埠被別的程式用了，重開電腦再試", error: "開不起來，看一下 debug.log" };
+const KIND_NAME = { iphone: "iPhone", ipad: "iPad", watch: "Apple Watch" };
 function renderPhone(info) {
   if (!info) return;
   $("phOn").checked = info.on;
@@ -749,6 +750,11 @@ function renderPhone(info) {
     st = [`上次收到 ${t.toLocaleString("zh-TW", { ...(today ? {} : { month: "numeric", day: "numeric" }), hour: "2-digit", minute: "2-digit" })}`,
       last.level != null && `${last.level}%`, last.charging && "充電中", last.present ? "在家" : "不在家，先不顯示"].filter(Boolean).join("・");
   }
+  if (dev.removed) st = "已移除，不會顯示在小組件上";
+  $("phRemoveName").textContent = dev.removed ? `${KIND_NAME[kind]} 已移除` : `不顯示 ${KIND_NAME[kind]}`;
+  $("phRemoveNote").textContent = dev.removed ? "捷徑傳來的電量都不會理它" : `馬上從小組件拿掉，之後捷徑再傳來也不會出現${watch ? "" : "（有用藍牙連這台電腦的話還是會顯示）"}`;
+  $("phRemove").textContent = dev.removed ? "加回來" : "移除";
+  $("phRemove").dataset.on = dev.removed ? "" : "1";
   if (info.on && !info.ips.length) st = "找不到這台電腦的 Wi-Fi 位址，先連上 Wi-Fi";
   $("phStatus").textContent = st;
   $("phPlugName").textContent = watch ? "手錶充電中的網址" : "接上充電器時的網址";
@@ -767,6 +773,11 @@ phRefresh();
 setInterval(() => !$("phBox").hidden && phRefresh(), 5000);
 $("phOn").addEventListener("change", async (e) => { renderPhone(await window.api.phoneSet(e.target.checked)); setTimeout(phRefresh, 800); });
 $("phKind").addEventListener("change", phRefresh);
+$("phRemove").addEventListener("click", async (e) => {
+  const kind = $("phKind").value, on = !!e.target.dataset.on;
+  renderPhone(await window.api.phoneRemove(kind, on));
+  toast(on ? `已移除 ${KIND_NAME[kind]}` : `已加回 ${KIND_NAME[kind]}，等下次捷徑回報就會顯示`);
+});
 $("phPicPick").addEventListener("click", async () => {
   const r = await window.api.phonePic($("phKind").value);
   if (r) toast(r === "ok" ? "已換圖片，下次通知就會用這張" : "這個檔案打不開，換一張 PNG 或 JPG");

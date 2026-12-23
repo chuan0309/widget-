@@ -144,6 +144,9 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
   const S = () => (settings.phonePush ||= { on: false, token: "" });
   // kind → { charging, level, at, ip, mac, ok }；ok＝這個 IP 曾經找到過。存起來，重開程式後不用等下次回報
   const saved = () => (S().devices ||= {});
+  // 使用者按了「移除」的裝置：不顯示，之後捷徑再傳來也不理，直到按「加回來」
+  const removed = () => (S().removed ||= {});
+  const charging = (kind, st) => (kind === "watch" && now() - st.at > WATCH_CHARGE_MS ? false : st.charging);
   const misses = {}; // 重開程式後先當作不在，馬上去找，找到才顯示
   let server = null, status = "off", timer = null, ticking = false;
   const mdns = createMdns(log);
@@ -194,6 +197,7 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
     if (t.length !== want.length || !crypto.timingSafeEqual(Buffer.from(t), Buffer.from(want))) return send(403, "密碼不對");
     const kind = (url.searchParams.get("d") || "iphone").toLowerCase();
     if (!Object.hasOwn(KINDS, kind)) return send(400, "不認識的裝置");
+    if (removed()[kind]) return send(200, "這台已經從電腦上移除，要顯示的話到 Glass Widgets 按「加回來」");
     const old = saved()[kind];
     const c = url.searchParams.get("charging");
     // 電量：捷徑的「電池電量」可能是 63、63.0 或 0.63
@@ -230,6 +234,13 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
   return {
     apply, tick,
     setOn(on) { S().on = !!on; saveSettings(); apply(); onPresence(); },
+    setRemoved(kind, on) {
+      if (!Object.hasOwn(KINDS, kind)) return;
+      if (on) { removed()[kind] = true; delete saved()[kind]; } else delete removed()[kind];
+      tick.shown = shown();
+      saveSettings();
+      onPresence();
+    },
     newToken() { S().token = ""; token(); },
     // 給管理程式看的：開了沒、每種裝置的網址和上次回報
     info() {
@@ -241,7 +252,8 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
         devices[kind] = {
           plugUrl: `${base}&charging=1&level=`,
           unplugUrl: `${base}&charging=0&level=`,
-          last: st ? { at: st.at, level: st.level, charging: st.charging, present: present(kind) } : null,
+          last: st ? { at: st.at, level: st.level, charging: charging(kind, st), present: present(kind) } : null,
+          removed: !!removed()[kind],
         };
       }
       // 備用：找不到名字時，改用目前的 IP（換 Wi-Fi 後可能會變）
@@ -253,11 +265,10 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
       if (!S().on) return [];
       return Object.entries(saved()).map(([kind, st]) => {
         const age = now() - st.at;
-        const charging = kind === "watch" && age > WATCH_CHARGE_MS ? false : st.charging;
         return {
-          kind, ...KINDS[kind], present: present(kind), level: st.level, charging,
+          kind, ...KINDS[kind], present: present(kind), level: st.level, charging: charging(kind, st),
           freshLevel: age < 15 * 60e3 ? st.level : null,
-          freshCharging: age < 12 * HOUR ? charging : null,
+          freshCharging: age < 12 * HOUR ? charging(kind, st) : null,
         };
       });
     },

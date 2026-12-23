@@ -1285,6 +1285,7 @@ const phoneInfo = () => {
 };
 ipcMain.handle("phone:info", phoneInfo);
 ipcMain.handle("phone:set", (_e, on) => { phonePush.setOn(on); return phoneInfo(); });
+ipcMain.handle("phone:remove", (_e, kind, on) => { phonePush.setRemoved(kind, !!on); return phoneInfo(); });
 ipcMain.handle("phone:new-token", () => { phonePush.newToken(); return phoneInfo(); });
 // 選圖片：回傳 "ok"、"bad"（看不懂的檔案）或 ""（取消）
 ipcMain.handle("phone:pic", async (_e, kind) => {
