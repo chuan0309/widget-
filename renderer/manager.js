@@ -751,10 +751,12 @@ function renderPhone(info) {
   }
   if (info.on && !info.ips.length) st = "找不到這台電腦的 Wi-Fi 位址，先連上 Wi-Fi";
   $("phStatus").textContent = st;
-  $("phPlugName").textContent = watch ? "手錶回報電量的網址" : "接上充電器時的網址";
+  $("phPlugName").textContent = watch ? "手錶充電中的網址" : "接上充電器時的網址";
   $("phPlug").textContent = dev.plugUrl;
   $("phUnplug").textContent = dev.unplugUrl;
-  $("phUnplugRow").hidden = watch;
+  $("phUnplugName").textContent = watch ? "手錶沒在充電的網址" : "拔掉充電器時的網址";
+  $("phPic").hidden = $("phPicClear").hidden = !dev.pic;
+  if (dev.pic && $("phPic").src !== dev.pic) $("phPic").src = dev.pic;
   // 網址用名字（glass-widgets.local），連家裡哪個 Wi-Fi 都一樣；萬一名字找不到，才改用 IP
   $("phBackup").textContent = info.ipBase
     ? `網址開頭的 http://${info.name}:${info.port} 換成 ${info.ipBase}（不過電腦換 Wi-Fi 後 IP 可能會變）`
@@ -765,6 +767,12 @@ phRefresh();
 setInterval(() => !$("phBox").hidden && phRefresh(), 5000);
 $("phOn").addEventListener("change", async (e) => { renderPhone(await window.api.phoneSet(e.target.checked)); setTimeout(phRefresh, 800); });
 $("phKind").addEventListener("change", phRefresh);
+$("phPicPick").addEventListener("click", async () => {
+  const r = await window.api.phonePic($("phKind").value);
+  if (r) toast(r === "ok" ? "已換圖片，下次通知就會用這張" : "這個檔案打不開，換一張 PNG 或 JPG");
+  phRefresh();
+});
+$("phPicClear").addEventListener("click", async () => { await window.api.phonePicClear($("phKind").value); toast("已換回內建的圖"); phRefresh(); });
 $("phToken").addEventListener("click", async () => { renderPhone(await window.api.phoneNewToken()); toast("已換新密碼，每台裝置上的網址都要更新"); });
 for (const b of document.querySelectorAll("[data-copy]")) b.addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($(b.dataset.copy).textContent); toast("已複製"); } catch { toast("複製失敗"); }

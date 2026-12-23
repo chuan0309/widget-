@@ -136,6 +136,7 @@ const KINDS = {
 const MISS_MAX = 10;              // 連續幾次（一分鐘一次）找不到才算離開；iPhone 螢幕關著時偶爾會不回應
 const HOUR = 3600e3;
 const NO_PROBE_MS = 12 * HOUR;    // 從來沒找到過（例如路由器擋住）就沒辦法判斷，改成 12 小時沒回報才拿掉
+const WATCH_CHARGE_MS = 2 * HOUR;  // 手錶是手動回報，拿下充電座時不會通知；兩小時一定充飽了，不再顯示充電中
 const FORGET_MS = 14 * 24 * HOUR; // 兩個星期沒回報就忘掉這台
 
 // probe(ip) → { alive, mac }；onReport(kind, state)：收到回報；onPresence()：有裝置離開或回來了
@@ -238,9 +239,8 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
         const base = `http://${NAME}:${PORT}/phone?t=${token()}${kind === "iphone" ? "" : `&d=${kind}`}`;
         const st = saved()[kind];
         devices[kind] = {
-          // 手錶沒有「充電器」自動化，只有手動回報電量
-          plugUrl: kind === "watch" ? `${base}&level=` : `${base}&charging=1&level=`,
-          unplugUrl: kind === "watch" ? "" : `${base}&charging=0&level=`,
+          plugUrl: `${base}&charging=1&level=`,
+          unplugUrl: `${base}&charging=0&level=`,
           last: st ? { at: st.at, level: st.level, charging: st.charging, present: present(kind) } : null,
         };
       }
@@ -251,11 +251,15 @@ function createPhonePush(settings, saveSettings, { onReport, onPresence, probe, 
     // freshLevel：15 分鐘內的電量（比藍牙新）；freshCharging：12 小時內的充電狀態（拔掉時捷徑會再通知）
     list() {
       if (!S().on) return [];
-      return Object.entries(saved()).map(([kind, st]) => ({
-        kind, ...KINDS[kind], present: present(kind), level: st.level, charging: st.charging,
-        freshLevel: now() - st.at < 15 * 60e3 ? st.level : null,
-        freshCharging: now() - st.at < 12 * HOUR ? st.charging : null,
-      }));
+      return Object.entries(saved()).map(([kind, st]) => {
+        const age = now() - st.at;
+        const charging = kind === "watch" && age > WATCH_CHARGE_MS ? false : st.charging;
+        return {
+          kind, ...KINDS[kind], present: present(kind), level: st.level, charging,
+          freshLevel: age < 15 * 60e3 ? st.level : null,
+          freshCharging: age < 12 * HOUR ? charging : null,
+        };
+      });
     },
   };
 }

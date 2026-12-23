@@ -28,6 +28,7 @@
       "cwa.js",
       "bus.js",
       "phone-push.js",
+      "device-pics.js",
       "hue.js",
       "oauth.json",
       "helper.ps1",

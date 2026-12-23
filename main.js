@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeTheme, nativeImage, shell, net, powerMonitor, session, desktopCapturer } = require("electron");
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeTheme, nativeImage, shell, net, powerMonitor, session, desktopCapturer, dialog } = require("electron");
 const { spawn } = require("child_process");
 const path = require("path");
 const os = require("os");
@@ -14,6 +14,7 @@ const { createSpotify } = require("./spotify");
 const { createCwa } = require("./cwa");
 const { createBus } = require("./bus");
 const { createPhonePush, KINDS: PHONE_KINDS } = require("./phone-push");
+const { createDevicePics } = require("./device-pics");
 const { createHue } = require("./hue");
 const { createMatterHome } = require("./matter-home");
 
@@ -533,7 +534,7 @@ const captureOrNothing = () => Promise.race([
 const popupPayload = (d) => {
   const theme = popupTheme();
   const glass = theme === "glass" ? behindShot || popupGlass() : theme === "smoke" ? popupGlass() : null;
-  return { ...d, theme, tint: settings.tint, glass };
+  return { ...d, theme, tint: settings.tint, glass, pic: devicePics.forName(d.name) };
 };
 // 把目前的通知送給畫面（通知視窗準備好、截圖也好了才送；兩邊誰後完成誰送）
 function sendPopup() {
@@ -1276,9 +1277,23 @@ const phonePush = createPhonePush(settings, saveSettings, {
     else if (dev && popupDevice?.id === dev.id && popupReady && popup && !popup.isDestroyed()) popup.webContents.send("popup:device", popupPayload(dev));
   },
 });
-ipcMain.handle("phone:info", () => phonePush.info());
-ipcMain.handle("phone:set", (_e, on) => { phonePush.setOn(on); return phonePush.info(); });
-ipcMain.handle("phone:new-token", () => { phonePush.newToken(); return phonePush.info(); });
+const devicePics = createDevicePics(path.join(app.getPath("userData"), "device-pics"), PHONE_KINDS);
+const phoneInfo = () => {
+  const info = phonePush.info();
+  for (const kind of Object.keys(info.devices)) info.devices[kind].pic = devicePics.get(kind);
+  return info;
+};
+ipcMain.handle("phone:info", phoneInfo);
+ipcMain.handle("phone:set", (_e, on) => { phonePush.setOn(on); return phoneInfo(); });
+ipcMain.handle("phone:new-token", () => { phonePush.newToken(); return phoneInfo(); });
+// 選圖片：回傳 "ok"、"bad"（看不懂的檔案）或 ""（取消）
+ipcMain.handle("phone:pic", async (_e, kind) => {
+  if (!Object.hasOwn(PHONE_KINDS, kind)) return "";
+  const r = await dialog.showOpenDialog(managerWin, { title: `選 ${PHONE_KINDS[kind].name} 的圖片`, properties: ["openFile"], filters: [{ name: "圖片", extensions: ["png", "jpg", "jpeg"] }] });
+  if (r.canceled || !r.filePaths[0]) return "";
+  try { return devicePics.set(kind, r.filePaths[0]) ? "ok" : "bad"; } catch (e) { log("device pic", e.message); return "bad"; }
+});
+ipcMain.handle("phone:pic-clear", (_e, kind) => devicePics.clear(kind));
 // 公車到站：主程式抓（才能帶瀏覽器的 User-Agent，也不會被網頁的 CORS 擋）
 const bus = createBus(net, log);
 ipcMain.handle("bus:stops", () => bus.stops());

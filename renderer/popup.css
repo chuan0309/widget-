@@ -53,6 +53,7 @@ body {
 /* 左邊：白色立體產品插圖，打開時轉進來、然後輕輕浮動（像 iPhone 的 AirPods 彈窗） */
 .dev { width: 54px; height: 54px; flex-shrink: 0; display: grid; place-items: center; perspective: 220px; }
 .dev .art { width: 54px; height: 54px; will-change: transform, opacity; }
+img.art { object-fit: contain; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.3)); }
 .notch.open .dev .art { animation: art-in 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.15) 0.12s both, art-float 2.6s ease-in-out 1s infinite alternate; }
 @keyframes art-in {
   from { opacity: 0; transform: translateY(8px) rotateY(-70deg) scale(0.7); }

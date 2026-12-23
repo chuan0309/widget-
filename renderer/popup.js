@@ -12,7 +12,9 @@ function render(device) {
   const charging = device.charging === true;
   $("sub").textContent = low ? "電量偏低，記得充電" : charging ? "充電中" : "已連線";
   // 白色立體產品插圖（重新放進去，入場動畫才會每次都播）
-  $("dev").innerHTML = deviceArtFor(device.name, deviceType(device.name, device.cod));
+  // 在管理程式選了自己的圖片就用那張
+  $("dev").innerHTML = device.pic ? `<img class="art" alt="">` : deviceArtFor(device.name, deviceType(device.name, device.cod));
+  if (device.pic) $("dev").firstChild.src = device.pic;
   const glass = device.theme === "glass" || device.theme === "smoke";
   const body = document.body;
   body.classList.toggle("light", device.theme === "light");

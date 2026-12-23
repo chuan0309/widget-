@@ -94,3 +94,15 @@ test("main.js merges pushed devices with Bluetooth ones", () => {
   assert.equal(run([bt({ connected: false })], { present: false })[0].connected, false); // 離開家
   assert.equal(run([], { present: false }).length, 0);
 });
+
+test("the watch can report charging, which expires because taking it off the charger is silent", async (t) => {
+  const { get, minutes, pp, env } = await setup(t);
+  await get("&d=watch&charging=1&level=55");
+  assert.deepEqual(env.reports, [["watch", 55, true]]); // 會跳瀏海通知
+  await minutes(110);
+  assert.equal(pp.list()[0].charging, true);
+  await minutes(15);
+  assert.equal(pp.list()[0].charging, false);
+  assert.equal(pp.list()[0].present, true);
+  assert.match(pp.info().devices.watch.plugUrl, /&d=watch&charging=1&level=$/);
+});
