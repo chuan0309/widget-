@@ -60,7 +60,10 @@ const setBackground = (b) => {
 document.body.classList.add("bg-glass");
 const lightUI = () => document.body.classList.contains("bg-light") || document.body.classList.contains("bg-glass") && document.body.classList.contains("sys-light");
 api.onBackground?.(setBackground);
-const setFont = (w) => document.body.style.setProperty("--fw", String(w));
+function setFont({ fontWeight, boldText }) {
+  document.body.style.setProperty("--fw", String(fontWeight));
+  document.body.classList.toggle("bold-text", boldText === true);
+}
 api.onFont?.(setFont);
 
 /* ───────── 日期小工具 ───────── */
@@ -194,16 +197,19 @@ function cardLum(inst, x, y) {
   const { data, W, H } = wallLum;
   const u0 = Math.floor(((x - wallRect.x) / wallRect.w) * W), u1 = Math.ceil(((x + w - wallRect.x) / wallRect.w) * W);
   const v0 = Math.floor(((y - wallRect.y) / wallRect.h) * H), v1 = Math.ceil(((y + h - wallRect.y) / wallRect.h) * H);
-  let sum = 0, n = 0, R = 0, G = 0, B = 0, sw = 0;
+  let sum = 0, squares = 0, n = 0, R = 0, G = 0, B = 0, sw = 0;
   for (let v = Math.max(0, v0); v < Math.min(H, v1); v++) for (let u = Math.max(0, u0); u < Math.min(W, u1); u++) {
     const i = (v * W + u) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
-    sum += luma(r, g, b); n++;
+    const brightness = luma(r, g, b);
+    sum += brightness; squares += brightness * brightness; n++;
     // 主色：越鮮豔的像素佔越多份量（不然灰灰的大樓會把藍天蓋掉）
     const wgt = 0.15 + (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
     R += r * wgt; G += g * wgt; B += b * wgt; sw += wgt;
   }
   if (!n) return null;
   cardLum.rgb = [R / sw, G / sw, B / sw];
+  // 沿用桌布取樣，估算同一張卡片內的明暗差，不額外讀取像素。
+  cardLum.variance = Math.max(0, squares / n - (sum / n) ** 2);
   return sum / n;
 }
 // 不同色調：把桌布主色調成深色模式的深色／淺色模式的淡色
@@ -220,11 +226,12 @@ function tintOf([r, g, b], light) {
 // 明暗門檻錯開，拖過接近中灰的區域時不反覆換色。
 function updateInk(inst, x = inst.x, y = inst.y) {
   cardLum.rgb = null;
+  cardLum.variance = 0;
   const l = cardLum(inst, x, y);
   const bc = document.body.classList;
   // 單色模式讓日曆與相片也沿用桌布玻璃。
   const light = bc.contains("bg-light") || bc.contains("sys-light") && !bc.contains("bg-dark");
-  const kind = inst.kinds[0];
+  const kind = inst.activeKind || inst.kinds[0];
   const solid = bgStyle !== "clear" && (kind === "calendar" || kind === "pinterest");
   const forceGlass = (kind === "battery" || kind === "home") && !bc.contains("bg-glass");
   inst.el.classList.toggle("solid-dark", solid && !light);
@@ -240,21 +247,27 @@ function updateInk(inst, x = inst.x, y = inst.y) {
     inst.el.style.setProperty("--tint-bg", tintOf(rgb, light));
   }
   if (bgStyle === "clear") {
+    classes.toggle("mixed-wall", cardLum.variance > (classes.contains("mixed-wall") ? .016 : .025));
     const threshold = classes.contains("on-light") ? .40 : .47;
     classes.toggle("on-light", light && l != null && l > threshold);
     classes.toggle("bright-wall", l != null && l > .64);
-    const [w, h] = SIZES[inst.size];
-    const radius = classes.contains("glass-panel") ? 35 : 23;
-    const effect = wall?.url && wall.mode !== "color" && typeof SVGFEDisplacementMapElement !== "undefined"
-      ? ClearLens.filter(w, h, radius, BLEED) : "";
-    if (effect !== inst.rim) {
-      inst.rim = effect;
-      inst.backdrop.style.setProperty("--rim-filter", effect);
-    }
-    return;
+  } else {
+    const threshold = classes.contains("on-light") ? .46 : .53;
+    classes.toggle("on-light", lens ? l != null && l > threshold : tinted && !solid && light);
   }
-  const threshold = classes.contains("on-light") ? .46 : .53;
-  classes.toggle("on-light", lens ? l != null && l > threshold : tinted && !solid && light);
+
+  // 電池與家庭的全彩玻璃共用 Clear 位移圖。只折射桌布，純色背景略過。
+  const panel = classes.contains("glass-panel");
+  const darkRim = panel && lens && l != null && l < (classes.contains("dark-rim") ? .34 : .28);
+  classes.toggle("dark-rim", darkRim);
+  const refract = lens && (bgStyle === "clear" || panel) && wall?.url && wall.mode !== "color"
+    && typeof SVGFEDisplacementMapElement !== "undefined";
+  const [w, h] = SIZES[inst.size];
+  const effect = refract ? ClearLens.filter(w, h, panel ? 35 : 23, BLEED, darkRim) : "";
+  if (effect !== inst.rim) {
+    inst.rim = effect;
+    inst.backdrop.style.setProperty("--rim-filter", effect);
+  }
 }
 
 api.onHostInit?.((d) => {
@@ -275,10 +288,10 @@ api.onHostInit?.((d) => {
   if (!wall || wall.url !== loadWallLum.url || wall.mode === "color") { loadWallLum.url = wall?.url; loadWallLum(); }
   if (d.tint != null) setTint(d.tint);
   if (d.background) setBackground(d.background);
-  if (d.fontWeight != null) setFont(d.fontWeight);
+  if (d.fontWeight != null) setFont(d);
   if (d.pinInterval) store.pinInterval = d.pinInterval;
   if (Array.isArray(d.worldClocks)) { store.worldClocks = d.worldClocks; refresh("clock"); }
-  for (const inst of instances.values()) layoutBackdrop(inst);
+  for (const inst of instances.values()) placeInstance(inst);
 });
 
 /* ───────── 小組件實例 ───────── */
@@ -310,20 +323,36 @@ function createInstance(item) {
     const dots = document.createElement("div");
     dots.className = "stack-dots";
     el.append(scroll, dots);
-    item.kinds.forEach((k) => {
+    const showPane = (index) => scroll.scrollTo({
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      top: index * scroll.clientHeight,
+    });
+    item.kinds.forEach((k, index) => {
       mountPane(k, scroll);
-      const dot = document.createElement("i");
-      dot.addEventListener("click", () => inst.panes.get(k).scrollIntoView({ behavior: "smooth" }));
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.setAttribute("aria-label", "切換到第 " + (index + 1) + " 個小工具");
+      dot.addEventListener("click", () => showPane(index));
       dots.append(dot);
     });
     const current = () => Math.round(scroll.scrollTop / Math.max(1, scroll.clientHeight));
-    const mark = () => [...dots.children].forEach((d, i) => d.classList.toggle("on", i === current()));
+    let active = -1;
+    const mark = () => {
+      const index = current();
+      if (active === index || !dots.children[index]) return;
+      dots.children[active]?.removeAttribute("aria-current");
+      active = index;
+      dots.children[index].setAttribute("aria-current", "true");
+      dots.dataset.kind = item.kinds[index];
+      inst.activeKind = item.kinds[index];
+      if (inst.el.isConnected) updateInk(inst);
+    };
     scroll.addEventListener("scroll", () => requestAnimationFrame(mark), { passive: true });
-    requestAnimationFrame(mark);
+    mark();
     if (item.rotate) {
       inst.timers.push(setInterval(() => {
         if (paused || el.matches(":hover")) return;
-        scroll.children[(current() + 1) % item.kinds.length].scrollIntoView({ behavior: "smooth" });
+        showPane((current() + 1) % item.kinds.length);
       }, Math.max(60, Number(item.rotate) || 60) * 1000));
     }
   } else {
@@ -340,9 +369,14 @@ function createInstance(item) {
   return inst;
 }
 
+// 格線和持久化位置仍用 CSS px。只在繪製時對齊實體像素，避免 125% / 150%
+// 縮放下，合成器對整張卡片的文字再次取樣。桌布也使用同一個繪製原點。
 function placeInstance(inst) {
-  inst.el.style.transform = `translate(${inst.x}px, ${inst.y}px)`;
-  layoutBackdrop(inst);
+  const ratio = window.devicePixelRatio || 1;
+  const x = Math.round(inst.x * ratio) / ratio;
+  const y = Math.round(inst.y * ratio) / ratio;
+  inst.el.style.transform = `translate(${x}px, ${y}px)`;
+  layoutBackdrop(inst, x, y);
 }
 
 function destroyInstance(inst) {
@@ -416,7 +450,7 @@ document.addEventListener("mousemove", (e) => {
 document.addEventListener("mouseleave", () => !dragging && !homeAdjusting && !calPanel && setInteractive(false));
 
 /* ───────── 拖動＋自動對齊 ───────── */
-const NO_DRAG = "button, input, a, select, textarea, label, .stack-dots i";
+const NO_DRAG = "button, input, a, select, textarea, label";
 function instOf(el) {
   const card = el.closest?.(".card");
   for (const inst of instances.values()) if (inst.el === card) return inst;
@@ -509,7 +543,7 @@ function updatePaused() {
   document.body.classList.toggle("paused", p);
   if (p) api.freeMemory?.();
   syncSecondTimer();
-  if (!p) { refresh(...Object.keys(WIDGETS)); loadWeather(); }
+  if (!p) { refresh(...Object.keys(WIDGETS)); loadWeather(); loadHome(true); }
 }
 document.addEventListener("visibilitychange", updatePaused);
 api.onPaused?.((p) => { mainPaused = p; updatePaused(); });
@@ -645,13 +679,6 @@ function hourLabel(h) {
   const part = h < 6 ? "凌晨" : h < 12 ? "上午" : h === 12 ? "中午" : h < 18 ? "下午" : "晚上";
   return `${part}${h % 12 || 12}時`;
 }
-// 溫度條的顏色：冷的偏藍綠、熱的偏橘紅（像 Apple 天氣）
-function tempColor(t) {
-  // 照 iPhone 天氣的顏色：零下藍、10 度青綠、20 度黃、28 度以上橘
-  const stops = [[-5, "#4f9be8"], [0, "#5ab4e8"], [5, "#6cc6dc"], [10, "#78d0c2"], [15, "#a2d38a"], [19, "#dccf4a"], [23, "#f3c23c"], [27, "#f39c37"], [32, "#ef6f39"]];
-  for (const [v, c] of stops) if (t <= v) return c;
-  return "#ff453a";
-}
 // 天氣背景：像 Apple 天氣一樣，依天氣、白天晚上、日出日落換天空的顏色
 function skyClass(code, isDay, data) {
   const night = isDay === 0;
@@ -711,7 +738,13 @@ async function fillRain(data, city) {
     });
   } catch { /* 補不到就算了 */ }
 }
-setInterval(() => loadWeather(), 60 * 1000);
+// 使用原有的分鐘計時器更新跨整點的欄位，不增加天氣請求。
+let weatherHour = -1;
+setInterval(() => {
+  if (paused || !hasPane("weather")) return;
+  if (store.weather && weatherHour !== Math.floor(Date.now() / 3600000)) refresh("weather");
+  loadWeather();
+}, 60 * 1000);
 api.onWeatherRefresh?.(() => loadWeather(true));
 
 WIDGETS.weather = {
@@ -723,8 +756,10 @@ WIDGETS.weather = {
       loadWeather();
       return;
     }
+    const now = Date.now();
+    weatherHour = Math.floor(now / 3600000);
     const cur = data.current;
-    let [desc, iconName, color] = weatherLook(cur.weather_code);
+    let [desc] = weatherLook(cur.weather_code);
     if (cur.is_day === 0 && cur.weather_code === 0) desc = "晴朗";
     const bigIcon = wIcon(cur.weather_code, cur.is_day === 0);
     if (cur.desc) desc = esc(cur.desc); // 氣象署的說法（例如「多雲時晴」）
@@ -732,39 +767,39 @@ WIDGETS.weather = {
     const range = `最高 ${Math.round(data.daily.temperature_2m_max[0])}° 最低 ${Math.round(data.daily.temperature_2m_min[0])}°`;
     if (inst.size === "s") {
       setHTML(pane, `<div class="wt">
-        <div class="wt-top"><div class="wt-city">${esc(data.place || city.name)}</div><span class="wt-icon">${bigIcon}</span></div>
-        <div class="wt-temp">${Math.round(cur.temperature_2m)}°</div>
+        <div class="wt-city">${esc(data.place || city.name)}</div>
+        <div class="wt-temp">${Math.round(cur.temperature_2m)}<span class="degree">°</span></div>
+        <span class="wt-icon">${bigIcon}</span>
         <div class="wt-desc"><span>${desc}</span><small>${range}</small></div></div>`);
       return;
     }
-    const nowIdx = Math.max(0, data.hourly.time.findIndex((t) => new Date(t) > new Date()) - 1);
-    const hours = data.hourly.time.slice(nowIdx, nowIdx + 5).map((t, i) => {
-      const k = nowIdx + i;
-      return `<div class="wt-hour"><small>${i === 0 ? "現在" : hourLabel(new Date(t).getHours())}</small>
-        ${wIcon(data.hourly.weather_code[k], data.hourly.is_day?.[k] === 0)}<span>${Math.round(data.hourly.temperature_2m[k])}°</span></div>`;
-    }).join("");
+    const hours = forecastHours(data, now).map(({ time, temperature, code, night }) =>
+      `<div class="wt-hour"><small>${time == null ? "現在" : hourLabel(time.getHours())}</small>
+        ${Number.isFinite(code) ? wIcon(code, night) : '<svg aria-hidden="true"></svg>'}<span>${Number.isFinite(temperature) ? Math.round(temperature) + "°" : "–"}</span></div>`
+    ).join("");
     let days = "";
     if (inst.size === "l") {
-      const min = Math.min(...data.daily.temperature_2m_min), max = Math.max(...data.daily.temperature_2m_max);
-      days = `<div class="wt-days">${data.daily.time.slice(0, 5).map((t, i) => {
+      const { dates, pos, gradient, wide } = forecastScale(data.daily);
+      days = `<div class="wt-days${wide ? " wide" : ""}" style="--forecast:${gradient}">${dates.map((t, i) => {
         const a = data.daily.temperature_2m_min[i], b = data.daily.temperature_2m_max[i];
-        const pos = (v) => ((v - min) / (max - min || 1)) * 100;
-        const left = pos(a), width = pos(b) - pos(a);
-        // 今天：白點標出現在幾度（跟 iPhone 一樣）
-        const dot = i === 0 ? `<b class="wt-now" style="left:${Math.min(100, Math.max(0, pos(cur.temperature_2m)))}%"></b>` : "";
+        const valid = Number.isFinite(a) && Number.isFinite(b) && b >= a;
+        const width = valid ? Math.max(pos(b) - pos(a), 4) : 0;
+        const left = valid ? Math.max(0, Math.min(100 - width, (pos(a) + pos(b) - width) / 2)) : 0;
+        const dot = i === 0 && valid && Number.isFinite(cur.temperature_2m)
+          ? `<b class="wt-now" style="left:${Math.min(100, Math.max(0, pos(cur.temperature_2m)))}%"></b>` : "";
         const rain = data.daily.precipitation_probability_max?.[i];
         // 跟 iPhone 一樣 30% 以上才標；圖示是下雨的話 10% 以上也標，免得有雨傘沒數字
         const wet = ["rainy", "storm"].includes(weatherLook(data.daily.weather_code[i])[1]);
         const rainTag = rain != null && (rain >= 30 || (wet && rain >= 10)) ? `<small class="wt-rain">${rain}%</small>` : "";
         const night = i === 0 && cur.is_day === 0;
-        return `<div class="wt-day"><span>${i === 0 ? "今天" : "週" + WEEK_SHORT[new Date(t).getDay()]}</span>
-          <span class="wt-dicon">${wIcon(data.daily.weather_code[i], night)}${rainTag}</span><span class="lo">${Math.round(a)}°</span>
-          <span class="wt-bar"><i style="left:${left}%;width:${Math.max(width, 4)}%;background:linear-gradient(90deg,${tempColor(a)},${tempColor(b)})"></i>${dot}</span><span class="hi">${Math.round(b)}°</span></div>`;
+        return `<div class="wt-day"><span>${i === 0 ? "今天" : "週" + WEEK_SHORT[new Date(typeof t === "string" && t.length === 10 ? t + "T12:00:00" : t).getDay()]}</span>
+          <span class="wt-dicon">${wIcon(data.daily.weather_code[i], night)}${rainTag}</span><span class="lo">${valid ? Math.round(a) + "°" : "–"}</span>
+          <span class="wt-bar"><i style="clip-path:inset(0 ${100 - left - width}% 0 ${left}% round 3px)"></i>${dot}</span><span class="hi">${valid ? Math.round(b) + "°" : "–"}</span></div>`;
       }).join("")}</div>`;
     }
     setHTML(pane, `<div class="wt">
       <div class="wt-top">
-        <div><div class="wt-city">${esc(data.place || city.name)}</div><div class="wt-temp">${Math.round(cur.temperature_2m)}°</div></div>
+        <div><div class="wt-city">${esc(data.place || city.name)}</div><div class="wt-temp">${Math.round(cur.temperature_2m)}<span class="degree">°</span></div></div>
         <div class="wt-desc right"><span class="wt-icon">${bigIcon}</span><span>${desc}</span><small>${range}</small></div>
       </div>
       <div class="wt-hours">${hours}</div>${days}</div>`);
@@ -928,32 +963,38 @@ function batteryList() {
 }
 // 電量圓環（照 Mac「電池」小工具）：SVG 畫，圓頭；open＝下面開一個缺口、百分比放在缺口裡
 const BOLT_PATH = "M7.2 0 0 10.2h4.6L3.6 18 12 7.2H7.1z";
+const RING_BOLT_PATH = "M6.97 -5.58C7.24 -6.07 6.51 -6.42 6.21 -6.01L1.17 .36Q.55 1.23 1.6 1.23H4.28L2.63 5.64C2.45 6.13 3.03 6.45 3.4 5.97L8.72 -.46Q9.3 -1.3 8.25 -1.3H5.36Z";
 let battMaskId = 0;
-function battRing(it, { size = 58, sw = 5.5, open = false, pct = false, ic = 0.42 } = {}) {
+function battRing(it, { size = 58, sw = 5.5, open = false, pct = false, ic = 0.42, ios = false, maskId } = {}) {
   const r = (size - sw) / 2, C = 2 * Math.PI * r, c = size / 2;
   const bw = size * 0.2, bh = size * 0.28;    // 閃電大小
   let rot = open ? 135 : -90;                 // 從左下（開口）或正上方開始順時針
   let L = open ? C * 0.75 : C;                // 開口圓弧：270°，缺口 90° 在正下方
-  let mask = "";
-  if (it.charging && !open) {
-    // 跟 iPhone 一樣：圓環在正上方留一個缺口，閃電放在缺口裡
+  let cutout = "", ringBolt = "";
+  if (it.charging && ios) {
+    // 四格全圓沿著閃電輪廓挖空，保留電量弧原本的起點和長度。
+    const shape = `<path transform="translate(${c - 5} ${sw / 2})" d="${RING_BOLT_PATH}"`;
+    cutout = `${shape} fill="black" stroke="black" stroke-width="2.4" stroke-linejoin="round"/>`;
+    ringBolt = `${shape} fill="${it.battery >= 100 ? "var(--green)" : "white"}"/>`;
+  } else if (it.charging && !open) {
+    // 中型全圓保留上方缺口
     const gap = bw + sw + 3;
     rot += (gap / C) * 180;
     L = C - gap;
   } else if (it.charging) {
     // 開口圓弧的正上方在弧線中間，用遮罩挖一塊給閃電
-    const id = `bm${++battMaskId}`;
-    mask = `<defs><mask id="${id}"><rect width="${size}" height="${size}" fill="#fff"/><rect x="${(c - bw / 2 - 2.5).toFixed(1)}" y="-4" width="${(bw + 5).toFixed(1)}" height="${(sw + 8).toFixed(1)}" rx="2" fill="#000"/></mask></defs>`;
-    mask = { defs: mask, attr: ` mask="url(#${id})"` };
+    cutout = `<rect x="${(c - bw / 2 - 2.5).toFixed(1)}" y="-4" width="${(bw + 5).toFixed(1)}" height="${(bh + 8).toFixed(1)}" rx="2" fill="black"/>`;
   }
   const p = it.battery ?? 0;
   const color = it.battery == null ? "var(--batt-unknown)" : it.battery <= 20 && !it.charging ? "var(--red)" : "var(--green)";
   const arc = (len, stroke, cls = "") => `<circle class="${cls}" cx="${c}" cy="${c}" r="${r.toFixed(2)}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${len.toFixed(2)} ${C.toFixed(2)}" transform="rotate(${rot.toFixed(2)} ${c} ${c})"/>`;
   const fill = it.battery == null ? "" : arc(Math.max(0.01, (L * p) / 100), color, "fill");
   const label = pct ? `<span class="bpct" style="font-size:${size > 100 ? 20 : 11.5}px">${it.battery != null ? it.battery + "%" : "—"}</span>` : "";
-  const bolt = it.charging ? `<svg class="bbolt${p >= 100 ? " full" : ""}" viewBox="-1 -1 14 20" style="width:${bw.toFixed(1)}px;height:${bh.toFixed(1)}px;top:${(sw / 2).toFixed(1)}px"><path d="${BOLT_PATH}"/></svg>` : "";
-  const g = mask ? `${mask.defs}<g${mask.attr}>` : "<g>";
-  return `<div class="bring${open ? " open" : ""}" style="--s:${size}px;--ic:${(size * ic).toFixed(1)}px"><svg class="bsvg" width="${size}" height="${size}">${g}${arc(L, "var(--batt-track)")}${fill}</g></svg>${deviceIcon(it.type)}${bolt}${label}</div>`;
+  const bolt = it.charging && !ringBolt ? `<svg class="bbolt${p >= 100 ? " full" : ""}" viewBox="-1 -1 14 20" style="width:${bw.toFixed(1)}px;height:${bh.toFixed(1)}px;top:${(sw / 2).toFixed(1)}px"><path d="${BOLT_PATH}"/></svg>` : "";
+  const g = cutout
+    ? `<defs><mask id="${maskId}"><rect width="100%" height="100%" fill="white"/>${cutout}</mask></defs><g mask="url(#${maskId})">`
+    : "<g>";
+  return `<div class="bring${open ? " open" : ""}" style="--s:${size}px;--ic:${(size * ic).toFixed(1)}px"><svg class="bsvg" width="${size}" height="${size}">${g}${arc(L, "var(--batt-track)")}${fill}</g>${ringBolt}</svg>${deviceIcon(it.type)}${bolt}${label}</div>`;
 }
 // 橫的小電池（大尺寸清單用）
 const battGlyph = (it) => it.battery == null ? "" :
@@ -991,6 +1032,8 @@ WIDGETS.battery = {
     if (inst.battPage >= pages) inst.battPage = 0;
     const show = list.slice(inst.battPage * per, (inst.battPage + 1) * per);
     const tip = (it) => esc(it.name) + (it.battery != null ? ` ${it.battery}%` : "");
+    // 不同小工具的遮罩不能共用 ID。同一格重畫時沿用 ID，讓 setHTML 略過未變的內容。
+    const maskPrefix = pane.__battMask ??= `bm${++battMaskId}-`;
     let body;
     if (kind === "list") {
       body = show.map((it) => `<div class="batt-row" title="${esc(it.name)}"><span class="bicon">${deviceIcon(it.type)}</span>
@@ -1001,10 +1044,11 @@ WIDGETS.battery = {
       body = show.map((it) => `<div class="batt-cell" title="${tip(it)}">${battRing(it, { size: 64, sw: 6 })}<span class="bbig">${it.battery != null ? it.battery + "%" : "—"}</span></div>`).join("");
     } else if (kind === "one") {
       const it = show[0];
-      body = `<div class="batt-one" title="${tip(it)}">${battRing(it, { size: 118, sw: 10, open: true, pct: true, ic: 0.34 })}<b>${esc(it.name)}</b></div>`;
+      body = `<div class="batt-one" title="${tip(it)}">${battRing(it, { maskId: maskPrefix + 0, size: 118, sw: 10, open: true, pct: true, ic: 0.34 })}<b>${esc(it.name)}</b></div>`;
     } else {
       const ios = kind === "ios";
-      body = show.map((it) => `<div class="batt-cell" title="${tip(it)}">${battRing(it, ios ? { size: 67, sw: 6.2, ic: .46 } : { size: 60, sw: 5.5, open: true, pct: true })}</div>`).join("");
+      const options = ios ? { size: 67, sw: 6.2, ic: .46, ios } : { size: 60, sw: 5.5, open: true, pct: true };
+      body = show.map((it, index) => `<div class="batt-cell" title="${tip(it)}">${battRing(it, { ...options, maskId: maskPrefix + index })}</div>`).join("");
     }
     const dots = pages > 1 ? `<div class="dots">${Array.from({ length: pages }, (_, i) => `<i class="${i === inst.battPage ? "on" : ""}"></i>`).join("")}</div>` : "";
     setHTML(pane, `<div class="batt b-${kind}" style="--rows:${per}">${body}</div>${dots}`);
@@ -1200,6 +1244,7 @@ async function loadMedia() {
 /* ───────── 家庭（Philips Hue）：像 iPhone「家庭」小工具，一格一個房間或燈，點一下開關 ───────── */
 store.home = null;
 let homeAt = 0, homeBusy = false, homeAgain = false;
+const pendingPower = new Map();
 async function loadHome(force = false) {
   const needed = hasPane("home");
   if (!needed || paused || (!force && Date.now() - homeAt < 8000)) return;
@@ -1209,11 +1254,20 @@ async function loadHome(force = false) {
   homeBusy = true;
   homeAt = Date.now();
   try {
-    try { store.home = await api.homeGet(); } catch { store.home = { error: "讀取失敗" }; }
+    const next = await api.homeGet();
+    // 讀取期間收到的手機開關回報比這次快照新，不讓舊資料把方塊切回去。
+    const items = next.items?.map(it => it.kind === "ac" ? { ...it, ...pendingPower.get(it.id) } : it);
+    store.home = { ...next, items };
+  } catch {
+    if (!store.home?.items) store.home = { error: "讀取失敗" };
   } finally {
+    pendingPower.clear();
     homeBusy = false;
     if (homeAgain) { homeAgain = false; setTimeout(() => loadHome(true), 0); }
   }
+  renderHomeState();
+}
+function renderHomeState() {
   // 正在長按調亮度時不要重畫（手指下的方塊會不見）；控制面板開著時照樣更新，面板也一起同步
   if (!homeAdjusting || homePanel) refresh("home");
   const fresh = homePanel && store.home?.items?.find((x) => x.id === homePanel.id);
@@ -1228,7 +1282,18 @@ const HOME_ADJUST = {
 };
 HOME_ADJUST.room = HOME_ADJUST.light;
 setInterval(() => loadHome(), 10 * 1000); // 在 Hue App 或牆上開關改了，10 秒內跟著變
-api.onHomeChanged?.(() => loadHome(true));
+api.onHomeChanged?.((report) => {
+  if (report && hasPane("home")) {
+    const power = { on: report.on, mode: report.mode, reachable: true };
+    if (homeBusy) pendingPower.set(report.id, power);
+    const ac = store.home?.items?.find((it) => it.id === report.id && it.kind === "ac");
+    if (ac) {
+      Object.assign(ac, power);
+      if (!paused) renderHomeState();
+    }
+  }
+  loadHome(true);
+});
 
 const HOME_TILES = { s: 4, m: 8, l: 7 }; // 跟 iPhone「家庭」一樣：小 2×2、中 4×2、大＝一排一個的清單（7 個）
 function homeItems(d) {
@@ -1248,7 +1313,17 @@ function homeIcon(it) {
     <rect x="4.5" y="15.2" width="7.5" height="1.4" rx=".7"/><path d="M6 17.6h4.5a2.5 2.5 0 0 1-4.5 0Z"/>
   </svg>`;
 }
-const homeTop = (it) => it.reachable === false ? "沒有回應" : it.kind === "room" ? it.name : it.kind === "ac" && !it.on ? it.room || "關閉" : it.kind === "fan" && it.on && it.pct ? `風速 ${it.pct}%` : it.room || "";
+function homeTop(it) {
+  if (it.reachable === false) return "沒有回應";
+  if (it.kind === "room") return it.name;
+  if (it.kind === "ac" && !it.room) {
+    if (!it.on) return "關閉";
+    const mode = AC_MODE_NAMES[it.mode];
+    return it.mode && mode && mode !== it.name ? mode : "開啟";
+  }
+  if (it.kind === "fan" && it.on && it.pct) return `風速 ${it.pct}%`;
+  return it.room || "";
+}
 const homeName = (it) => it.kind === "room" ? "燈光" : it.name;
 // 大尺寸清單的第三行：亮度／冷氣目標溫度／開關（跟 iPhone 一樣）
 const homeState = (it) => {
@@ -1708,7 +1783,7 @@ function evTime(ev) {
   const s = new Date(ev.start), e = new Date(ev.end);
   return sameDay(s, e) ? `${hhmm(s)}–${hhmm(e)}` : hhmm(s);
 }
-const evHTML = (ev) => `<div class="cal-ev" data-ev="${esc(ev.id || "")}" style="--c:${esc(ev.color)}"><b>${esc(ev.title)}</b><small>${evTime(ev)}</small></div>`;
+const evHTML = (ev) => `<div class="cal-ev${ev.allDay ? " all-day" : ""}" data-ev="${esc(ev.id || "")}" style="--c:${esc(ev.color)}"><b>${esc(ev.title)}</b><small>${evTime(ev)}</small></div>`;
 const upcoming = (events, now) => events.filter((e) => (e.allDay ? e.end - 1 : e.end) >= (e.allDay ? dayStart(now).getTime() : now.getTime()));
 function groupedList(events, max, now) {
   let html = "", last = "", lastDay = null;
@@ -1748,43 +1823,39 @@ WIDGETS.calendar = {
       return;
     }
     const events = upcoming(cal.events, now);
-    const todayEv = events.filter((e) => e.start < dayStart(new Date(now.getTime() + 864e5)).getTime());
     const l = lunar(now);
-    // 像 iPhone：大大的日期，旁邊直排農曆和紅色星期
-    const vert = (text, cls) => `<span class="cal-v ${cls}">${[...text].map((c) => `<i>${c}</i>`).join("")}</span>`;
-    const todayBlock = inst.size === "m"
-      ? `<div class="cal-today">
-          <div class="cal-top"><span class="cal-day">${now.getDate()}</span>${l.day ? vert(l.day, "lunar") : ""}${vert("週" + WEEK_SHORT[now.getDay()], "week")}</div>
-          ${todayEv.length === 0 ? `<span class="cal-empty">今天沒有行程</span>` : ""}</div>`
-      : `<div class="cal-today">
-          <span class="cal-week">${WEEK[now.getDay()]}</span><span class="cal-day">${now.getDate()}</span>
-          <span class="cal-lunar">${l.day ? "農曆" + l.month + l.day : ""}</span></div>`;
+    const lunarDate = l.day ? "農曆" + l.month + l.day : "";
+    const todayBlock = `<div class="cal-today">
+      <span class="cal-week">${WEEK[now.getDay()]}</span><span class="cal-day">${now.getDate()}</span>
+      ${lunarDate ? `<span class="cal-lunar">${lunarDate}</span>` : ""}</div>`;
     if (inst.size === "s") {
       const next = events[0];
       const when = next && !sameDay(new Date(Math.max(next.start, now.getTime())), now)
         ? `<div class="cal-head">${new Date(next.start).getMonth() + 1}月${new Date(next.start).getDate()}日</div>` : "";
       setHTML(pane, `<div class="cal">${todayBlock}${next
-        ? `<div class="cal-list" style="margin-top:auto;flex:none">${when}${evHTML(next)}</div>`
+        ? `<div class="cal-list">${when}${evHTML(next)}</div>`
         : `<span class="cal-empty">沒有接下來的行程</span>`}</div>`);
       return;
     }
     if (inst.size === "m") {
-      setHTML(pane, `<div class="cal">${todayBlock}<div class="cal-list">${events.length ? groupedList(events, 2, now) : `<span class="cal-empty" style="margin:auto">接下來沒有行程</span>`}</div></div>`);
+      setHTML(pane, `<div class="cal">${todayBlock}<div class="cal-list">${events.length ? groupedList(events, 2, now) : `<span class="cal-empty">接下來沒有行程</span>`}</div></div>`);
       return;
     }
     const first = new Date(now.getFullYear(), now.getMonth(), 1);
     const startGrid = new Date(first); startGrid.setDate(1 - first.getDay());
     const hasEvent = new Set(cal.events.map((e) => dayStart(new Date(e.start)).getTime()));
     let grid = WEEK_SHORT.map((w) => `<span class="wd">${w}</span>`).join("");
-    for (let i = 0; i < 42; i++) {
+    // 完整週列，遇到六週的月份也保留相同的行程空間。
+    const count = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const weekRows = Math.ceil((first.getDay() + count) / 7);
+    for (let i = 0; i < weekRows * 7; i++) {
       const d = new Date(startGrid); d.setDate(startGrid.getDate() + i);
-      if (i >= 35 && d.getMonth() !== now.getMonth()) break;
       const cls = [d.getMonth() !== now.getMonth() ? "other" : "", sameDay(d, now) ? "today" : "", hasEvent.has(d.getTime()) ? "has" : "", i % 7 === 0 || i % 7 === 6 ? "we" : ""].join(" ");
       grid += `<span class="${cls}" data-day="${d.getTime()}">${d.getDate()}</span>`;
     }
     setHTML(pane, `<div class="cal">
-      <div class="cal-month-head"><b>${now.getMonth() + 1}月</b><small>${WEEK[now.getDay()]}${l.day ? "・農曆" + l.month + l.day : ""}</small></div>
-      <div class="cal-grid">${grid}</div>
+      <div class="cal-month-head"><b>${now.getMonth() + 1}月</b><small>${WEEK[now.getDay()]}${lunarDate ? "・" + lunarDate : ""}</small></div>
+      <div class="cal-grid" style="--weeks:${weekRows}">${grid}</div>
       <div class="cal-list">${events.length ? groupedList(events, 2, now) : `<span class="cal-empty">接下來沒有行程</span>`}</div></div>`);
   },
 };

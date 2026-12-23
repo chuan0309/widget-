@@ -39,14 +39,29 @@ const ClearLens = (() => {
     }
   }
 
-  function filter(width, height, radius, bleed) {
-    const id = `clear-rim-${width}-${height}-${radius}-${bleed}`;
+  function filter(width, height, radius, bleed, dark = false) {
+    const baseId = `clear-rim-${width}-${height}-${radius}-${bleed}`;
+    const id = dark ? baseId + "-dark" : baseId;
     if (filters.has(id)) return filters.get(id);
+    // Dark panels use the same displacement map at a stronger scale.
+    // Clone only the SVG filter, reusing the identical image URL.
+    if (dark) {
+      filter(width, height, radius, bleed);
+      const base = document.getElementById(baseId);
+      if (!base) return "";
+      const node = base.cloneNode(true);
+      node.id = id;
+      node.querySelector("feDisplacementMap").setAttribute("scale", scale * 1.35);
+      defs.append(node);
+      const value = `url("#${id}")`;
+      filters.set(id, value);
+      return value;
+    }
     const canvas = document.createElement("canvas");
     canvas.width = width + bleed * 2;
     canvas.height = height + bleed * 2;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return "none";
+    if (!ctx) return "";
     const image = ctx.createImageData(canvas.width, canvas.height);
     paint(image.data, width, height, radius, bleed);
     ctx.putImageData(image, 0, 0);

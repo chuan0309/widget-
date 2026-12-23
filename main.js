@@ -84,6 +84,7 @@ const DEFAULTS = {
   ],
   pinInterval: 30, // Pinterest 小組件換圖間隔（分鐘，10～120）
   fontWeight: 600, // 小組件字體粗細：300（細）～ 800（粗），管理程式用滑桿調
+  boldText: false,
   background: "glass", // 小組件背景：auto 全彩跟隨系統／clear 透明／glass 透明玻璃／dark 深色／light 淺色／tinted 不同色調
   clearTone: "auto", // 透明外觀：淺色、深色或跟隨 Windows
   desktopLayer: true, // 小組件固定在桌面那一層（其他視窗永遠蓋在上面）
@@ -118,6 +119,9 @@ function fontWeightOf(v) {
   if (v === "light") return 400;
   const n = Number(v);
   return Number.isFinite(n) ? Math.min(800, Math.max(300, Math.round(n / 50) * 50)) : 600;
+}
+function widgetFontSettings() {
+  return { fontWeight: fontWeightOf(settings.fontWeight), boldText: settings.boldText === true };
 }
 function saveSettings() {
   fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
@@ -217,7 +221,7 @@ function wallpaperArea() {
 }
 function sendHostInit() {
   if (!hostWin || hostWin.isDestroyed()) return;
-  hostWin.webContents.send("host:init", { host: hostArea, wall: wallInfo, ...wallpaperArea(), tint: settings.tint, background: bgPayload(), fontWeight: fontWeightOf(settings.fontWeight), pinInterval: settings.pinInterval, worldClocks: settings.worldClocks });
+  hostWin.webContents.send("host:init", { host: hostArea, wall: wallInfo, ...wallpaperArea(), tint: settings.tint, background: bgPayload(), ...widgetFontSettings(), pinInterval: settings.pinInterval, worldClocks: settings.worldClocks });
   sendLayout();
 }
 
@@ -1015,9 +1019,10 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
   if (typeof patch.cwaKey === "string") cwa.setKey(patch.cwaKey);
   if (["openmeteo", "cwa"].includes(patch.weatherSource)) settings.weatherSource = patch.weatherSource;
   if (typeof patch.cwaKey === "string" || patch.weatherSource) reloadKind("weather");
-  if (patch.fontWeight != null) {
-    settings.fontWeight = fontWeightOf(patch.fontWeight);
-    sendToKind(null, "glass:font", settings.fontWeight); // 只換字體，不用整個重來（拖滑桿時才順）
+  if (patch.fontWeight != null || typeof patch.boldText === "boolean") {
+    if (patch.fontWeight != null) settings.fontWeight = fontWeightOf(patch.fontWeight);
+    if (typeof patch.boldText === "boolean") settings.boldText = patch.boldText;
+    sendToKind(null, "glass:font", widgetFontSettings());
   }
   if (POPUP_THEMES.includes(patch.popupStyle)) settings.popupStyle = patch.popupStyle;
   if (BG_STYLES.includes(patch.background) || CLEAR_TONES.includes(patch.clearTone)) {
@@ -1400,7 +1405,16 @@ const hue = createHue(settings, saveSettings, log);
 let matter = null;
 // 設備狀態變了（Matter 訂閱、Hue 事件）→ 請家庭小組件馬上重讀
 let homeChangedTimer = null;
-const homeChanged = () => { clearTimeout(homeChangedTimer); homeChangedTimer = setTimeout(() => sendToKind("home", "home:changed"), 200); };
+function homeChanged(report) {
+  if (report?.id && Number.isInteger(report.mode)) {
+    sendToKind("home", "home:changed", report);
+    return;
+  }
+  homeChangedTimer ??= setTimeout(() => {
+    homeChangedTimer = null;
+    sendToKind("home", "home:changed");
+  }, 200);
+}
 const matterHome = () => (matter ||= createMatterHome({ storageDir: path.join(app.getPath("userData"), "matter"), log, onChange: homeChanged }));
 const matterOn = () => !!settings.matter?.paired;
 async function matterItems() {

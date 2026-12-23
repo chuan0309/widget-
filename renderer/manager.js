@@ -155,6 +155,7 @@ function renderLook() {
     button.setAttribute("aria-pressed", String(selected));
   });
   $("tintBlock").hidden = !["glass", "clear"].includes(bg); // 透明程度只有玻璃背景才有用
+  $("boldText").checked = state.settings.boldText === true;
   showFont(fwOf(state.settings.fontWeight));
 }
 const fwOf = (v) => (v === "light" ? 400 : v === "bold" || v == null ? 600 : Number(v) || 600);
@@ -162,8 +163,16 @@ const FW_NAMES = { 300: "很細", 350: "細", 400: "細", 450: "標準", 500: "�
 function showFont(w) {
   $("fw").value = w;
   $("fwSample").style.setProperty("--fw", w);
-  $("fwOut").textContent = `${FW_NAMES[w] || ""} ${w}`;
+  const bold = $("boldText").checked;
+  $("fwSample").classList.toggle("bold-text", bold);
+  $("fwOut").textContent = bold ? `基礎字重 ${w}` : `${FW_NAMES[w] || ""} ${w}`;
 }
+$("boldText").addEventListener("change", (e) => {
+  const boldText = e.target.checked;
+  state.settings.boldText = boldText;
+  showFont(Number($("fw").value));
+  save({ boldText }, "已套用");
+});
 // 拖的時候小組件就跟著變（間隔一下，不要每一格都存檔）
 let fwTimer = null;
 $("fw").addEventListener("input", (e) => {
@@ -173,7 +182,10 @@ $("fw").addEventListener("input", (e) => {
   clearTimeout(fwTimer);
   fwTimer = setTimeout(() => window.api.mgrSet({ fontWeight: w }), 60);
 });
-$("fw").addEventListener("change", (e) => save({ fontWeight: Number(e.target.value) }, "已儲存"));
+$("fw").addEventListener("change", (e) => {
+  clearTimeout(fwTimer);
+  save({ fontWeight: Number(e.target.value) }, "已儲存");
+});
 document.querySelectorAll(".bg-card[data-bg]").forEach((c) => c.addEventListener("click", () => {
   state.settings.background = c.dataset.bg;
   renderLook();
