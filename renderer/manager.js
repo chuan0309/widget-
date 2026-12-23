@@ -751,10 +751,10 @@ function renderPhone(info) {
   }
   if (info.on && !info.ips.length) st = "找不到這台電腦的 Wi-Fi 位址，先連上 Wi-Fi";
   $("phStatus").textContent = st;
-  $("phPlugName").textContent = watch ? "手錶回報電量的網址" : "接上充電器時的網址";
+  $("phPlugName").textContent = watch ? "手錶充電中的網址" : "接上充電器時的網址";
   $("phPlug").textContent = dev.plugUrl;
   $("phUnplug").textContent = dev.unplugUrl;
-  $("phUnplugRow").hidden = watch;
+  $("phUnplugName").textContent = watch ? "手錶沒在充電的網址" : "拔掉充電器時的網址";
   // 網址用名字（glass-widgets.local），連家裡哪個 Wi-Fi 都一樣；萬一名字找不到，才改用 IP
   $("phBackup").textContent = info.ipBase
     ? `網址開頭的 http://${info.name}:${info.port} 換成 ${info.ipBase}（不過電腦換 Wi-Fi 後 IP 可能會變）`

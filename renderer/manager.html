@@ -138,7 +138,7 @@
           <div class="row"><span class="row-text"><b>要設定哪一台</b><small id="phStatus"></small></span>
             <select id="phKind" class="select"><option value="iphone">iPhone</option><option value="ipad">iPad</option><option value="watch">Apple Watch（測試版）</option></select></div>
           <div class="row"><span class="row-text"><b id="phPlugName">接上充電器時的網址</b><small class="mono" id="phPlug"></small></span><button class="btn small" data-copy="phPlug">複製</button></div>
-          <div class="row" id="phUnplugRow"><span class="row-text"><b>拔掉充電器時的網址</b><small class="mono" id="phUnplug"></small></span><button class="btn small" data-copy="phUnplug">複製</button></div>
+          <div class="row"><span class="row-text"><b id="phUnplugName">拔掉充電器時的網址</b><small class="mono" id="phUnplug"></small></span><button class="btn small" data-copy="phUnplug">複製</button></div>
           <div class="row"><span class="row-text"><b>說找不到伺服器的話</b><small id="phBackup"></small></span></div>
           <div class="row"><span class="row-text"><b>換一組密碼</b><small>網址外流的話按這個，每台裝置上的網址都要跟著換</small></span><button class="btn small" id="phToken">換密碼</button></div>
         </div>
@@ -153,8 +153,8 @@
       </ol>
       <ol class="hint ph-steps" id="phStepsWatch" hidden>
         <li>手錶沒有「充電器」自動化，所以要在手錶上自己點一下捷徑，電量才會更新；超過 12 小時沒回報就不顯示。</li>
-        <li>在 iPhone 打開「捷徑」→ 右上角 ＋ 新增捷徑 → 加入動作「取得電池電量」→ 再加入「取得 URL 內容」。</li>
-        <li>把上面的網址貼到 URL 欄，然後在網址最後面點一下，插入變數「電池電量」。</li>
+        <li>在 iPhone 打開「捷徑」→ 右上角 ＋ 新增捷徑 → 加入「取得電池電量」→ 再加入「取得電池狀態」，選「正在充電」。</li>
+        <li>加入「如果」：正在充電的話「取得 URL 內容」用「手錶充電中的網址」，否則用「手錶沒在充電的網址」；兩個網址最後面都要插入變數「電池電量」。</li>
         <li>打開捷徑的詳細資訊（ⓘ），開啟「在 Apple Watch 上顯示」。</li>
         <li>在手錶上打開「捷徑」App 點它（不要在 iPhone 上點，那樣傳的會是 iPhone 的電量）。</li>
         <li>跟手錶上的電量對一下。如果傳來的是 iPhone 的電量，代表這款手錶不支援。</li>

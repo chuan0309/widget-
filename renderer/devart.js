@@ -14,6 +14,16 @@
     <radialGradient id="da-scr" cx=".35" cy=".25" r=".9">
       <stop offset="0" stop-color="#3a4a7a"/><stop offset="1" stop-color="#0d1020"/>
     </radialGradient>
+    <linearGradient id="da-wall" x1="0" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#5ac8fa"/><stop offset=".5" stop-color="#3478f6"/><stop offset="1" stop-color="#5e3bd6"/>
+    </linearGradient>
+    <linearGradient id="da-wave" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd1e8"/><stop offset=".45" stop-color="#ff7ab8"/><stop offset="1" stop-color="#8e5cf7"/>
+    </linearGradient>
+    <linearGradient id="da-metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f5f7"/><stop offset=".5" stop-color="#b9bec7"/><stop offset="1" stop-color="#8b919b"/>
+    </linearGradient>
+    <clipPath id="da-pad"><rect x="11" y="6" width="38" height="52" rx="2.6"/></clipPath>
     <filter id="da-sh" x="-30%" y="-30%" width="160%" height="170%">
       <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity=".35"/>
     </filter>
@@ -51,14 +61,28 @@
       <rect x="18" y="4" width="28" height="56" rx="7" fill="#d9dce1"/>
       <rect x="19.3" y="5.3" width="25.4" height="53.4" rx="5.8" fill="url(#da-scr)"/>
       <rect x="27.5" y="8" width="9" height="2.8" rx="1.4" fill="#000"/></g>`,
+    // iPad：鋁框、細黑邊、彩色桌布，右邊吸著一支 Apple Pencil
     tablet: `<g filter="url(#da-sh)">
-      <rect x="9" y="8" width="46" height="48" rx="5" fill="#d9dce1"/>
-      <rect x="10.5" y="9.5" width="43" height="45" rx="3.8" fill="url(#da-scr)"/></g>`,
+      <rect x="8" y="3" width="44" height="58" rx="6" fill="url(#da-metal)"/>
+      <rect x="8.8" y="3.8" width="42.4" height="56.4" rx="5.3" fill="#08090c"/>
+      <g clip-path="url(#da-pad)">
+        <rect x="11" y="6" width="38" height="52" fill="url(#da-wall)"/>
+        <path d="M11 43 C20 31 28 47 37 33 C42 25 46 24 49 25 V58 H11z" fill="url(#da-wave)"/>
+        <path d="M11 52 C21 41 30 56 49 40 V58 H11z" fill="#fff" opacity=".28"/>
+        <path d="M11 6 H33 L11 40z" fill="#fff" opacity=".13"/>
+      </g>
+      <rect x="24" y="55.2" width="12" height="1.1" rx=".55" fill="#fff" opacity=".9"/>
+      <rect x="53" y="13" width="3.4" height="34" rx="1.7" fill="url(#da-w)"/><path d="M53.4 47 h2.6 l-1.3 4.2z" fill="#e4e7eb"/></g>`,
+    // Apple Watch：上下錶帶、鋁殼、數位錶冠，錶面是三個活動圓環
     watch: `<g filter="url(#da-sh)">
-      <rect x="22" y="2" width="20" height="16" rx="4" fill="#e4e7eb"/><rect x="22" y="46" width="20" height="16" rx="4" fill="#e4e7eb"/>
-      <rect x="16" y="14" width="32" height="36" rx="9" fill="url(#da-w)"/>
-      <rect x="19" y="17" width="26" height="30" rx="7" fill="#0b0c10"/>
-      <rect x="48" y="24" width="3" height="7" rx="1.5" fill="#c3c8d0"/></g>`,
+      <path d="M21 17 L23.5 4 H40.5 L43 17z M21 47 L23.5 59 H40.5 L43 47z" fill="url(#da-w2)"/>
+      <rect x="47.4" y="23" width="3.6" height="8" rx="1.6" fill="url(#da-metal)"/><rect x="47.8" y="35" width="1.6" height="8" rx=".8" fill="#9aa0a8"/>
+      <rect x="15.5" y="12" width="33" height="40" rx="10.5" fill="url(#da-metal)"/>
+      <rect x="17" y="13.5" width="30" height="37" rx="9" fill="#08090c"/>
+      <g fill="none" stroke-width="2.7" stroke-linecap="round" transform="rotate(-90 32 32)">
+        ${[["#fa114f", 10.6, .8], ["#92e82a", 7.3, .62], ["#1eeaef", 4, .74]].map(([c, r, f]) =>
+          `<circle cx="32" cy="32" r="${r}" stroke="${c}" opacity=".25"/><circle cx="32" cy="32" r="${r}" stroke="${c}" stroke-dasharray="${(2 * Math.PI * r * f).toFixed(1)} 99"/>`).join("")}
+      </g></g>`,
     speaker: `<g filter="url(#da-sh)">
       <rect x="18" y="6" width="28" height="52" rx="14" fill="url(#da-w)"/>
       <ellipse cx="32" cy="12" rx="9" ry="3" fill="#d8dbe0"/>
