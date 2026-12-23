@@ -58,6 +58,7 @@ contextBridge.exposeInMainWorld("api", {
   phoneSet: (on) => ipcRenderer.invoke("phone:set", !!on),
   phonePic: (kind) => ipcRenderer.invoke("phone:pic", kind),
   phonePicClear: (kind) => ipcRenderer.invoke("phone:pic-clear", kind),
+  phoneRemove: (kind, on) => ipcRenderer.invoke("phone:remove", kind, !!on),
   phoneNewToken: () => ipcRenderer.invoke("phone:new-token"),
   homeGet: () => ipcRenderer.invoke("home:get"),
   homeSet: (id, on) => ipcRenderer.invoke("home:set", id, on),

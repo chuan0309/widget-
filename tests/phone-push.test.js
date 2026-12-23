@@ -106,3 +106,22 @@ test("the watch can report charging, which expires because taking it off the cha
   assert.equal(pp.list()[0].present, true);
   assert.match(pp.info().devices.watch.plugUrl, /&d=watch&charging=1&level=$/);
 });
+
+test("a removed device disappears at once and stays away until it is added back", async (t) => {
+  const { get, shown, pp, env } = await setup(t);
+  await get("&charging=0&level=80");
+  await get("&d=watch&charging=1&level=80");
+  const before = env.presence;
+  pp.setRemoved("watch", true);
+  assert.equal(shown(), "iphone 80");
+  assert.equal(env.presence, before + 1);
+  assert.equal(await get("&d=watch&charging=1&level=70"), 200); // 舊捷徑又跑了
+  assert.equal(shown(), "iphone 80");
+  assert.equal(env.reports.length, 2);
+  assert.equal(pp.info().devices.watch.removed, true);
+  pp.setRemoved("watch", false);
+  assert.equal(shown(), "iphone 80");
+  await get("&d=watch&charging=0&level=55");
+  assert.equal(shown(), "iphone 80,watch 55");
+  pp.setRemoved("__proto__", true);
+});
