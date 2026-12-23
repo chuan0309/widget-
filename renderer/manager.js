@@ -757,6 +757,7 @@ function renderPhone(info) {
   $("phRemove").dataset.on = dev.removed ? "" : "1";
   if (info.on && !info.ips.length) st = "找不到這台電腦的 Wi-Fi 位址，先連上 Wi-Fi";
   $("phStatus").textContent = st;
+  $("phLevel").textContent = dev.levelUrl;
   $("phPlugName").textContent = watch ? "手錶充電中的網址" : "接上充電器時的網址";
   $("phPlug").textContent = dev.plugUrl;
   $("phUnplug").textContent = dev.unplugUrl;

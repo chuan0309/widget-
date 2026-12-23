@@ -21,6 +21,17 @@ function setup(items) {
   };
 }
 
+test("disconnecting a device fills the empty slot with the next visible device", () => {
+  const { store, render } = setup(["iPhone", "iPad", "Apple Watch", "MX Master", "Keyboard"].map(name => ({ name, battery: 60 })));
+  const pane = {};
+  assert.doesNotMatch(render(pane), /Keyboard/);
+  store.devices[1].connected = false;
+  const html = render(pane);
+  assert.doesNotMatch(html, /iPad/);
+  assert.match(html, /Keyboard/);
+  assert.equal(html.match(/class="bring"/g).length, 4);
+});
+
 test("charging masks follow the bolt, stay stable on refresh and are unique across panes", () => {
   const { render } = setup([
     { name: "AirPods", battery: 15, charging: true },

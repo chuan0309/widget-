@@ -842,9 +842,15 @@ body.clear-mode .card.lens.dragging > .backdrop { filter: var(--clear-blur); }
 body.clear-mode .card.lens::before { box-shadow: var(--clear-edge); }
 body.clear-mode .card.lens::after { background: var(--clear-face); }
 body.clear-mode .card.lens:not(.dragging) { box-shadow: 0 1px 2px rgb(8 18 36 / .14), 0 5px 15px rgb(8 18 36 / .10); }
+/* 單色電池固定白色，亮桌布加深玻璃底色以保留對比。 */
+body.clear-mode .card.lens.bright-wall.showing-battery {
+  --clear-wash: rgb(20 37 63 / calc(.4 + var(--t) * .36));
+}
 body.clear-mode .card.lens .batt {
-  --green: var(--ink); --red: var(--ink);
-  --batt-glyph: var(--ink); --batt-track: rgb(var(--fg) / .20);
+  --fg: 255 255 255; --ink: #fff; --ink-soft: rgb(255 255 255 / .75);
+  --green: #fff; --red: #fff; --batt-unknown: rgb(255 255 255 / .55);
+  --batt-glyph: #fff; --batt-track: rgb(255 255 255 / .14);
+  color: #fff;
 }
 body.clear-mode .card.lens .hm-tile:not(.on, .adjust) {
   color: var(--ink); background: rgb(var(--fg) / .13);
