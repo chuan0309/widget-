@@ -65,9 +65,8 @@
       <rect x="19.3" y="5.3" width="25.4" height="53.4" rx="5.8" fill="url(#da-scr)"/>
       <rect x="27.5" y="8" width="9" height="2.8" rx="1.4" fill="#000"/></g>`,
     // iPad Air（藍色）：照官方尺寸 178.5 × 247.6 mm 的比例，四邊黑框一樣寬（約 10 mm），
-    // 鏡頭在長邊中間、右邊吸著 Apple Pencil。桌布是自己畫的，不是 Apple 的
-    tablet: `<g filter="url(#da-sh)">
-      <rect x="51.8" y="15" width="3.2" height="31" rx="1.6" fill="url(#da-w)"/><path d="M52.1 45.6 h2.6 l-1.3 4z" fill="#dfe2e7"/>
+    // 鏡頭在長邊中間。桌布是自己畫的，不是 Apple 的
+    tablet: `<g filter="url(#da-sh)" transform="translate(2.1 0)">
       <rect x="8.2" y="2.2" width="43.4" height="59.6" rx="5.4" fill="url(#da-blue)"/>
       <rect x="8.95" y="2.95" width="41.9" height="58.1" rx="4.7" fill="#08090c"/>
       <g clip-path="url(#da-pad)">
