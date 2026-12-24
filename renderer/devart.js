@@ -339,7 +339,7 @@
   // 會轉的產品動畫（去背）：只有大卡片通知用，跳出來時才載入。第一個是還沒選過時的預設；
   // gemini＝Gemini 生成的影片去背，3d＝自己做的 3D 模型。檔名：spin/型號-種類.webm
   const SPIN = { inzone: ["gemini", "3d"], iphone: ["gemini", "3d"], ipad: ["gemini"], mxmaster: ["gemini", "3d"],
-    nuphy: ["3d"], dualsense: ["3d"], dualsenseBlack: ["3d"] };
+    nuphy: ["gemini", "3d"], dualsense: ["gemini", "3d"], dualsenseBlack: ["gemini", "3d"] };
   const spinModel = (name, type, preferred) => {
     const model = type === "gamepad" && preferred === "dualsenseBlack" ? preferred
       : preferred === "inzoneLeft" || preferred === "inzoneRight" ? null // 只戴一耳：動畫是一對的，不能用
