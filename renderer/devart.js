@@ -229,11 +229,6 @@
       <g clip-path="url(#da-mxc)">${[0, 1, 2, 3, 4].map((i) => `<path d="M${10 + i * 1.2} ${38 + i * 4} C${16 + i * 1.2} ${42 + i * 4} ${21 + i * 1.5} ${46 + i * 4} ${26 + i * 1.6} ${52 + i * 4}" fill="none" stroke="#bbc2ce" stroke-width=".78"/>`).join("")}</g>
       <path d="M33.4 4.4 V21.4 M40.6 4.4 V21.4" stroke="#a9b1bf" stroke-width=".82"/>
       <path d="M24.8 24.2 C28.6 23.8 31.4 23 33.4 21.4 M40.6 21.4 C43 23.3 46.4 24.4 50.2 24.4" fill="none" stroke="#a9b1bf" stroke-width=".82"/>
-      <g transform="rotate(-25 21 29)">
-        <rect x="15" y="26" width="12" height="5.4" rx="2.7" fill="#fbfcfd" stroke="#a3acb8" stroke-width=".6"/>
-        <rect x="16" y="26.4" width="8" height="4.6" rx="1.4" fill="url(#da-w2)"/>
-        <path d="M17 27H23" stroke="#b3bbc6" stroke-dasharray=".55 .75" stroke-width="3.8" transform="translate(0 1.6)"/>
-      </g>
       <rect x="34" y="8.5" width="6" height="10" rx="1.4" fill="#fbfcfd" stroke="#a3acb8" stroke-width=".5"/>
       <rect x="34.7" y="9.1" width="4.6" height="8.8" rx="1" fill="url(#da-mxw)"/>
       ${Array.from({ length: 8 }, (_, i) => `<path d="M34.8 ${10 + i * 1.05} H39.2" stroke="#aab1bb" stroke-width=".35"/>`).join("")}
