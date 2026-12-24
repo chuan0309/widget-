@@ -208,7 +208,9 @@ function renderBluetooth() {
   $("btLow").checked = bt.notifyLow;
   $("btThreshold").value = bt.lowThreshold;
   $("btThresholdOut").textContent = `${bt.lowThreshold}%`;
-  const ps = state.settings.popupStyle || (["glass", "clear"].includes(state.settings.background) ? "glass" : state.settings.background === "light" ? "light" : "dark"); // 沒選過＝跟著小組件
+  const shape = state.settings.popupShape === "notch" ? "notch" : "card";
+  document.querySelectorAll("#popupShape [data-shape]").forEach((b) => b.classList.toggle("on", b.dataset.shape === shape));
+  const ps = shape === "card" ? state.settings.cardStyle || "light" : state.settings.popupStyle || (["glass", "clear"].includes(state.settings.background) ? "glass" : state.settings.background === "light" ? "light" : "dark"); // 沒選過＝跟著小組件
   document.querySelectorAll("#popupStyle [data-ps]").forEach((b) => b.classList.toggle("on", b.dataset.ps === ps));
   renderDevices();
 }
@@ -254,6 +256,20 @@ function renderDevices() {
       select.value = state.settings.bluetooth.artwork?.[d.id] || "dualsense";
       select.onchange = () => save({ bluetooth: { artwork: { [d.id]: select.value } } }, "已更新通知圖示");
       row.insertBefore(select, button);
+    }
+    // 卡片通知裡的產品：原本的圖，或會轉的動畫
+    const artwork = state.settings.bluetooth.artwork?.[d.id], motions = deviceMotions(title, type, artwork);
+    if (motions.length) {
+      const kind = notificationKind(d), pick = document.createElement("select");
+      pick.className = "select";
+      pick.setAttribute("aria-label", "卡片通知的產品畫面 " + d.name + suffix);
+      for (const m of ["still", ...motions]) pick.add(new Option({ still: "原本的圖", gemini: "Gemini 旋轉", "3d": "3D 旋轉" }[m], m));
+      pick.value = deviceMotion(title, type, artwork, state.motion?.[kind]);
+      pick.onchange = async () => {
+        await save({ bluetooth: { motion: { [kind]: pick.value } } }, `已改成「${pick.selectedOptions[0].text}」`);
+        window.api.mgrTestPopup(d.id);
+      };
+      row.insertBefore(pick, button);
     }
     row.querySelector("input").addEventListener("change", (e) =>
       save({ bluetooth: { mute: { [d.id]: !e.target.checked } } }, e.target.checked ? "會通知" : "不會再通知這台"));
@@ -340,7 +356,13 @@ for (const [kind, name] of Object.entries(NOTIFICATION_MODELS)) {
 $("btTest").addEventListener("click", () => window.api.mgrTestPopup($("btDemo").value));
 // 換樣式：存起來，順便跳一次測試通知讓你直接看到
 document.querySelectorAll("#popupStyle [data-ps]").forEach((b) => b.addEventListener("click", async () => {
-  await save({ popupStyle: b.dataset.ps }, `通知改成「${b.textContent}」`);
+  const key = state.settings.popupShape === "notch" ? "popupStyle" : "cardStyle"; // 兩種外型的顏色分開記
+  await save({ [key]: b.dataset.ps }, `通知改成「${b.textContent}」`);
+  window.api.mgrTestPopup($("btDemo").value);
+}));
+document.querySelectorAll("#popupShape [data-shape]").forEach((b) => b.addEventListener("click", async () => {
+  await save({ popupShape: b.dataset.shape }, `通知改成「${b.textContent}」`);
+  renderBluetooth();
   window.api.mgrTestPopup($("btDemo").value);
 }));
 window.api.onDevices((list) => { if (state) { state.devices = list; renderDevices(); } });

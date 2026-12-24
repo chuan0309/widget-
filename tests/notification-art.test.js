@@ -143,3 +143,40 @@ test("INZONE popup labels each active side, including a real 0% reading", () => 
   assert.doesNotMatch(batt.innerHTML, /左|0%/);
   assert.match(batt.innerHTML, /右.*78%/);
 });
+
+test("each device offers its original art plus the spins that really exist", () => {
+  const { deviceMotions, deviceMotion, deviceSpinFor } = renderer;
+  const pad = "DualSense Wireless Controller", dir = `${__dirname}/../renderer/`, seen = new Set();
+  for (const [name, type, preferred, motions, auto] of [
+    ["INZONE Buds", "inzone", undefined, ["gemini", "3d"], "gemini"],
+    ["iPhone 16 Pro", "phone", undefined, ["gemini", "3d"], "gemini"],
+    ["iPad Air", "tablet", undefined, ["gemini"], "gemini"],
+    ["MX Master 3S M", "mouse", undefined, ["gemini", "3d"], "gemini"],
+    ["NuPhy Air60 V2-3", "keyboard", undefined, ["3d"], "still"],
+    [pad, "gamepad", undefined, ["3d"], "still"],
+    [pad, "gamepad", "dualsenseBlack", ["3d"], "still"],
+    ["INZONE Buds", "inzone", "inzoneLeft", [], "still"],
+    ["Magic Keyboard", "keyboard", undefined, [], "still"],
+    ["Xbox Wireless Controller", "gamepad", undefined, [], "still"],
+    ["Unknown", "other", undefined, [], "still"],
+  ]) {
+    assert.deepEqual([...deviceMotions(name, type, preferred)], motions, name);
+    assert.equal(deviceMotion(name, type, preferred), auto, name);
+    assert.equal(deviceMotion(name, type, preferred, "__proto__"), auto, name);
+    assert.equal(deviceSpinFor(name, type, preferred, "still"), null, name);
+    for (const m of motions) {
+      const file = deviceSpinFor(name, type, preferred, m);
+      assert.ok(fs.statSync(dir + file).size > 50000, file);
+      seen.add(file);
+    }
+  }
+  assert.equal(seen.size, fs.readdirSync(dir + "spin").length); // 沒有用不到的檔案
+});
+
+test("motion choice is saved per device kind and ignores unknown values", () => {
+  const main = fs.readFileSync(require.resolve("../main.js"), "utf8");
+  const ctx = { NOTIFICATION_MODELS: require("../renderer/devices").NOTIFICATION_MODELS, MOTIONS: ["still", "gemini", "3d"], settings: { bluetooth: { motion: {} } },
+    patch: { bluetooth: { motion: { iphone: "3d", ipad: "still", mouse: "bad", constructor: "3d" } } } };
+  vm.runInNewContext(main.slice(main.indexOf("if (patch.bluetooth)"), main.indexOf('if ("weatherAuto" in patch)')), ctx);
+  assert.deepEqual(ctx.settings.bluetooth.motion, { iphone: "3d", ipad: "still" });
+});

@@ -119,6 +119,10 @@
           <span class="range"><input type="range" id="btThreshold" min="5" max="50" step="5" /><output id="btThresholdOut"></output></span>
         </div>
         <div class="row">
+          <span class="row-text"><b>通知外型</b><small>「卡片」像 iPhone 連 AirPods，從螢幕上方滑下來，產品會慢慢轉。「瀏海」是貼著螢幕邊的一小條。</small></span>
+          <span class="seg" id="popupShape"><button data-shape="card">卡片</button><button data-shape="notch">瀏海</button></span>
+        </div>
+        <div class="row">
           <span class="row-text"><b>通知樣式</b><small>跟隨玻璃背景或選「深色玻璃」時使用桌布。手動選「透明」會擷取通知後方畫面並在本機模糊處理。</small></span>
           <span class="seg" id="popupStyle"><button data-ps="glass">透明</button><button data-ps="smoke">深色玻璃</button><button data-ps="dark">黑</button><button data-ps="light">白</button></span>
         </div>
@@ -161,6 +165,7 @@
       </ol>
 
       <h2>裝置通知</h2>
+      <p class="hint">「原本的圖」和「旋轉」可以每種裝置分開選，旋轉只有「卡片」通知會用到。</p>
       <div class="group" id="deviceList"></div>
       <p class="hint">同名手把可以逐支連線，依「已連線」狀態選擇圖示。關掉通知後，電量小組件仍會顯示。</p>
 

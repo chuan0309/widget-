@@ -145,7 +145,8 @@ $fakeSp.p.Kill(); $fakeSp.p.WaitForExit(); Write-Host "--- fake Spotify`n$($fake
 if (@($res.cs -match '^hb \{"mb":\d+,"priv":\d+\}$').Count -lt 2) { throw 'glass-helper.exe sent no heartbeat' }
 foreach ($kind in 'bt', 'media') {
   $o, $n = foreach ($k in 'ps', 'cs') {
-    $l = @($res[$k] -match "^$kind ")[0]
+    # A helper that starts before Windows lists the pretend Spotify first says "none"; compare the session itself
+    $l = @(@($res[$k] -match "^$kind ") -ne 'media {"none":true}')[0]
     if (-not $l) { throw "$k sent no '$kind'" }
     $j = ConvertFrom-Json $l.Substring($kind.Length + 1)
     ConvertTo-Json -InputObject $j -Compress
@@ -157,7 +158,7 @@ $png = [regex]::Match((Get-Content (Join-Path $PSScriptRoot 'fake-player.cs') -R
 $art = @($res.cs -match '^mart ')
 if ($art.Count -ne 1) { throw "album art sent $($art.Count) times" }
 Same 'album art' "data:image/png;base64,$png" (ConvertFrom-Json $art[0].Substring(5)).art
-if (($res.cs -match '^media ')[0] -notmatch '"playing":true') { throw 'the pretend Spotify session was not seen' }
+if (@(@($res.cs -match '^media ') -ne 'media {"none":true}')[0] -notmatch '"playing":true') { throw 'the pretend Spotify session was not seen' }
 if ($fakeSp.out.Result -notmatch 'button Next' -or $fakeSp.out.Result -notmatch 'button Pause') { throw 'buttons did not arrive' }
 if (-not ($res.cs -match ('^arp \{"ip":"' + [regex]::Escape($gw) + '","mac":"([0-9A-F]{2}-){5}[0-9A-F]{2}"\}$'))) { throw 'arp did not find the gateway' }
 if (@($res.cs -match '^arp ').Count -ne 2) { throw 'arp should answer the two real addresses only' }

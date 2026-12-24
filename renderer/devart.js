@@ -178,33 +178,16 @@
     return shadow(56, 16) + `<g transform="${side === "right" ? "translate(64 0) scale(-1 1)" : ""} translate(11 -7) scale(1.23)">${bud}</g>`;
   }
 
-  function airScreen() {
+  // 螢幕關著的黑色玻璃：由上往下微微變暗，左上角一道斜斜的反光
+  function offScreen(x, y, w, h, r) {
     return `<defs>
-      <clipPath id="da-air"><rect x="14.4" y="6.9" width="35.2" height="50.2" rx="2.9"/></clipPath>
-      <linearGradient id="da-sky" x2=".7" y2="1"><stop stop-color="#f1fcff"/><stop offset=".38" stop-color="#84d9fd"/><stop offset=".66" stop-color="#3b92f5"/><stop offset="1" stop-color="#072582"/></linearGradient>
+      <clipPath id="da-off"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/></clipPath>
+      <linearGradient id="da-glass" x2=".5" y2="1"><stop stop-color="#30343d"/><stop offset=".45" stop-color="#15171c"/><stop offset="1" stop-color="#0a0b0e"/></linearGradient>
+      <linearGradient id="da-sheen" x2=".6" y2="1"><stop stop-color="#fff" stop-opacity=".3"/><stop offset="1" stop-color="#fff" stop-opacity=".03"/></linearGradient>
     </defs>
-    <g clip-path="url(#da-air)">
-      <rect x="14" y="6" width="36" height="52" fill="#09205b"/>
-      ${[0,180].map(a=>`<g transform="rotate(${a} 32 32)">
-        <path d="M9 54Q14 26 30 22C40 19 45 12 43 3H9Z" fill="url(#da-sky)"/>
-        <path d="M10 36C18 12 45 17 35 2H10Z" fill="url(#da-sky)" stroke="#d1f6ff" stroke-width=".55"/>
-        <path d="M16 57C16 15 53 32 44 2C59 32 22 23 16 57Z" fill="#86d9ff"/>
-      </g>`).join("")}
-    </g>`;
-  }
-
-  function proScreen() {
-    return `<defs>
-      <clipPath id="da-pro"><rect x="19.45" y="4.95" width="25.1" height="53.6" rx="5.85"/></clipPath>
-      <linearGradient id="da-titanium" x2=".8" y2="1"><stop stop-color="#754934"/><stop offset=".34" stop-color="#ffe6c5"/><stop offset=".6" stop-color="#bd9070"/><stop offset="1" stop-color="#574332"/></linearGradient>
-      <radialGradient id="da-halo"><stop offset=".57" stop-color="#180d0d"/><stop offset=".81" stop-color="#713828"/><stop offset=".95" stop-color="#f6945b"/><stop offset="1" stop-color="#ffe4c0"/></radialGradient>
-    </defs>
-    <g clip-path="url(#da-pro)">
-      <rect x="19" y="4" width="26" height="55" fill="#281211"/>
-      <ellipse cx="26" cy="9" rx="19" ry="16" fill="url(#da-halo)"/>
-      <ellipse cx="46" cy="30" rx="17" ry="18" fill="url(#da-halo)"/>
-      <ellipse cx="19" cy="48" rx="16" ry="17" fill="url(#da-halo)"/>
-      <ellipse cx="46" cy="59" rx="13" ry="15" fill="url(#da-halo)"/>
+    <g clip-path="url(#da-off)">
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#da-glass)"/>
+      <path d="M${x} ${y}H${x + w * .78}L${x} ${y + h * .62}Z" fill="url(#da-sheen)"/>
     </g>`;
   }
 
@@ -233,11 +216,11 @@
     dualsenseBlack: controller(true),
     // 羅技 MX Master 3S（淺灰色）：外形照使用者的照片描出來的輪廓；
     // 左下大拇指托是一片往外鼓的白色邊，跟機身之間有一條淡淡的凹槽；下半部稍微暗一點
-    mxmaster: `${shadow(59, 18)}<g transform="rotate(-16 32 32)">
+    mxmaster: `${shadow(60, 18)}<g>
       <defs>
         <linearGradient id="da-mx" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#f1f2f4"/><stop offset="1" stop-color="#b7bfc9"/></linearGradient>
         <linearGradient id="da-mxt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fafbfc"/><stop offset=".7" stop-color="#e7e9ec"/><stop offset="1" stop-color="#d3d7dc"/></linearGradient>
-        <linearGradient id="da-mxw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8d939b"/><stop offset=".5" stop-color="#f4f5f7"/><stop offset="1" stop-color="#8d939b"/></linearGradient>
+        <linearGradient id="da-mxw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c9ced5"/><stop offset=".5" stop-color="#ffffff"/><stop offset="1" stop-color="#c9ced5"/></linearGradient>
       </defs>
       <path d="M29 4 C34 3.2 42 4.6 46.5 7.6 C49.5 10 50.2 14 50.2 20 L50.3 40 C50.4 48 47.5 54.5 42.5 58 C40 59.6 36 60 32.5 59.6 C27 59 21 55 17 51 C14.6 48.6 13.6 46 13.6 43 C13.6 38 14.2 33 15.6 29.6 C16.8 26.8 19.5 25 22.6 23.4 C24 22.5 24.6 21.2 24.7 19.6 L25 9.5 C25.1 6.6 26.4 4.6 29 4 Z" fill="url(#da-mx)" stroke="#8a95a4" stroke-width=".9"/>
       <clipPath id="da-mxc"><path d="M22.6 23.4 C19.5 25 16.8 26.8 15.6 29.6 C14.2 33 13.6 38 13.6 43 C13.6 46 14.6 48.6 17 51 C21 55 27 59 32.5 59.6 C29 56 25.6 51.5 23.6 46.5 C22 42.5 21.6 37 21.8 32 C21.9 28.6 22.2 25.6 22.6 23.4 Z"/></clipPath>
@@ -246,14 +229,9 @@
       <g clip-path="url(#da-mxc)">${[0, 1, 2, 3, 4].map((i) => `<path d="M${10 + i * 1.2} ${38 + i * 4} C${16 + i * 1.2} ${42 + i * 4} ${21 + i * 1.5} ${46 + i * 4} ${26 + i * 1.6} ${52 + i * 4}" fill="none" stroke="#bbc2ce" stroke-width=".78"/>`).join("")}</g>
       <path d="M33.4 4.4 V21.4 M40.6 4.4 V21.4" stroke="#a9b1bf" stroke-width=".82"/>
       <path d="M24.8 24.2 C28.6 23.8 31.4 23 33.4 21.4 M40.6 21.4 C43 23.3 46.4 24.4 50.2 24.4" fill="none" stroke="#a9b1bf" stroke-width=".82"/>
-      <g transform="rotate(-25 21 29)">
-        <rect x="15" y="26" width="12" height="5.4" rx="2.7" fill="#404958"/>
-        <rect x="16" y="26.4" width="8" height="4.6" rx="1.4" fill="url(#da-metal)"/>
-        <path d="M17 27H23" stroke="#596575" stroke-dasharray=".55 .75" stroke-width="3.8" transform="translate(0 1.6)"/>
-      </g>
-      <rect x="34" y="8.5" width="6" height="10" rx="1.4" fill="#5d636b"/>
+      <rect x="34" y="8.5" width="6" height="10" rx="1.4" fill="#fbfcfd" stroke="#a3acb8" stroke-width=".5"/>
       <rect x="34.7" y="9.1" width="4.6" height="8.8" rx="1" fill="url(#da-mxw)"/>
-      ${Array.from({ length: 8 }, (_, i) => `<path d="M34.8 ${10 + i * 1.05} H39.2" stroke="#7b818a" stroke-width=".35"/>`).join("")}
+      ${Array.from({ length: 8 }, (_, i) => `<path d="M34.8 ${10 + i * 1.05} H39.2" stroke="#aab1bb" stroke-width=".35"/>`).join("")}
       <rect x="35.4" y="22.4" width="3.2" height="3" rx=".8" fill="#eceef0" stroke="#b5bac1" stroke-width=".5"/>
       <path d="M27 37Q29 44 43 54M30 35Q32 41 46 50M34 34Q37 40 48 45" stroke="#fff" stroke-width=".85" opacity=".6" fill="none"/>
       <text x="26.2" y="20" font-family="Inter, sans-serif" font-size="3.2" font-weight="600" fill="#606a7d" transform="rotate(-8 26.2 20)">logi</text></g>`,
@@ -285,15 +263,14 @@
       })()}</g>`,
     ipad: `${shadow(59.5, 23)}
       <rect x="12" y="4.5" width="40" height="55" rx="5.2" fill="#0b0c11" stroke="url(#da-silver)" stroke-width="1.35"/>
-      ${airScreen()}
-      <circle cx="50.8" cy="32" r=".62" fill="#495465"/>
-      <rect x="25.5" y="54.4" width="13" height="1" rx=".5" fill="#fff" opacity=".9"/>`,
+      ${offScreen(14.4, 6.9, 35.2, 50.2, 2.9)}
+      <circle cx="50.6" cy="32" r=".62" fill="#495465"/>`,
     iphone: `${shadow(60, 16)}
       <path d="M17.6 15v3m0 4v6m0 3v6M46.4 22v10m0 10v6" stroke="#7c8491" stroke-width="1.65" stroke-linecap="round"/>
-      <rect x="18" y="3.5" width="28" height="56.5" rx="7.2" fill="#0e0b11" stroke="url(#da-titanium)" stroke-width="1.35"/>
-      ${proScreen()}
-      <rect x="26.7" y="7" width="10.6" height="3.1" rx="1.55" fill="#090813"/>
-      <rect x="26.5" y="55.6" width="11" height="1" rx=".5" fill="white"/>`,
+      <defs><linearGradient id="da-titanium" x2=".8" y2="1"><stop stop-color="#754934"/><stop offset=".34" stop-color="#ffe6c5"/><stop offset=".6" stop-color="#bd9070"/><stop offset="1" stop-color="#574332"/></linearGradient></defs>
+      <rect x="18" y="3.5" width="28" height="56.5" rx="7.2" fill="#0b0c10" stroke="url(#da-titanium)" stroke-width="1.35"/>
+      ${offScreen(19.45, 4.95, 25.1, 53.6, 5.85)}
+      <rect x="26.7" y="7" width="10.6" height="3.1" rx="1.55" fill="#030304"/>`,
     airpodsmax: `${shadow(57, 27)}
       <path d="M8.5 35V27C8.5-2 55.5-2 55.5 27V35" stroke="url(#da-metal)" stroke-width="3.5" fill="none"/>
       <path d="M12 18C17 1 47 1 52 18L49 20C43 9 21 9 15 20Z" fill="url(#da-w2)" stroke="#929daf" stroke-width=".9"/>
@@ -359,6 +336,26 @@
     }
     return cache.get(key);
   }
+  // 會轉的產品動畫（去背）：只有大卡片通知用，跳出來時才載入。第一個是還沒選過時的預設；
+  // gemini＝Gemini 生成的影片去背，3d＝自己做的 3D 模型。檔名：spin/型號-種類.webm
+  const SPIN = { inzone: ["gemini", "3d"], iphone: ["gemini", "3d"], ipad: ["gemini"], mxmaster: ["gemini", "3d"],
+    nuphy: ["3d"], dualsense: ["3d"], dualsenseBlack: ["3d"] };
+  const spinModel = (name, type, preferred) => {
+    const model = type === "gamepad" && preferred === "dualsenseBlack" ? preferred
+      : preferred === "inzoneLeft" || preferred === "inzoneRight" ? null // 只戴一耳：動畫是一對的，不能用
+      : Object.hasOwn(MODEL_MATCH, type) && MODEL_MATCH[type].find(([pattern]) => pattern.test(name))?.[1];
+    return model && Object.hasOwn(SPIN, model) ? model : null;
+  };
+  window.deviceMotions = (name, type, preferred) => SPIN[spinModel(name, type, preferred)] || [];
+  // 沒選過：有 Gemini 的用 Gemini，其他維持原本的圖
+  window.deviceMotion = (name, type, preferred, motion) => {
+    const list = window.deviceMotions(name, type, preferred);
+    return motion === "still" || list.includes(motion) ? motion : list.includes("gemini") ? "gemini" : "still";
+  };
+  window.deviceSpinFor = (name, type, preferred, motion) => {
+    const pick = window.deviceMotion(name, type, preferred, motion);
+    return pick === "still" ? null : `spin/${spinModel(name, type, preferred)}-${pick}.webm`;
+  };
   window.deviceArtFor = artwork;
   window.deviceArt = type => artwork("", type);
 })();
