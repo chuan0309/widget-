@@ -239,6 +239,7 @@ function updateInk(inst, x = inst.x, y = inst.y) {
   const tinted = bc.contains("tinted");
   const lens = !solid && !tinted && (bc.contains("bg-glass") || forceGlass);
   const classes = inst.el.classList;
+  classes.toggle("showing-battery", kind === "battery");
   classes.toggle("glass-force", forceGlass);
   classes.toggle("lens", lens);
   if (kind === "home" && bgStyle !== "clear") classes.toggle("bright-wall", l != null && l > .73);
@@ -249,7 +250,7 @@ function updateInk(inst, x = inst.x, y = inst.y) {
   if (bgStyle === "clear") {
     classes.toggle("mixed-wall", cardLum.variance > (classes.contains("mixed-wall") ? .016 : .025));
     const threshold = classes.contains("on-light") ? .40 : .47;
-    classes.toggle("on-light", light && l != null && l > threshold);
+    classes.toggle("on-light", kind !== "battery" && light && l != null && l > threshold);
     classes.toggle("bright-wall", l != null && l > .64);
   } else {
     const threshold = classes.contains("on-light") ? .46 : .53;
@@ -954,7 +955,7 @@ function batteryList() {
     // iPhone 捷徑有傳充電狀態就用那個（即時），不然用「電量有沒有變多」來猜
     const guess = chargingGuess(d.id, d.battery);
     const charging = typeof d.charging === "boolean" ? d.charging : guess;
-    list.push({ id: d.id, name: d.name, type: deviceType(d.name, d.cod), battery: d.battery, charging });
+    list.push({ id: d.id, name: d.name, type: deviceType(d.name, d.cod), battery: d.battery, charging, reportedAt: d.reportedAt });
   }
   // 有自己排過順序的照順序；沒排過的放後面，電量低的在前面
   const order = store.batteryPrefs.order || [];
@@ -1031,12 +1032,13 @@ WIDGETS.battery = {
     const pages = Math.ceil(list.length / per);
     if (inst.battPage >= pages) inst.battPage = 0;
     const show = list.slice(inst.battPage * per, (inst.battPage + 1) * per);
-    const tip = (it) => esc(it.name) + (it.battery != null ? ` ${it.battery}%` : "");
+    const tip = (it) => esc(it.name) + (it.battery != null ? ` ${it.battery}%` : "") +
+      (it.reportedAt ? ` · 捷徑上次回報 ${new Date(it.reportedAt).toLocaleString("zh-TW")}` : "");
     // 不同小工具的遮罩不能共用 ID。同一格重畫時沿用 ID，讓 setHTML 略過未變的內容。
     const maskPrefix = pane.__battMask ??= `bm${++battMaskId}-`;
     let body;
     if (kind === "list") {
-      body = show.map((it) => `<div class="batt-row" title="${esc(it.name)}"><span class="bicon">${deviceIcon(it.type)}</span>
+      body = show.map((it) => `<div class="batt-row" title="${tip(it)}"><span class="bicon">${deviceIcon(it.type)}</span>
           <b>${esc(it.name)}</b>
           <span class="pct ${it.battery == null ? "none" : ""}">${it.battery != null ? it.battery + "%" : "已連線"}</span>${battGlyph(it)}</div>`).join("")
         + `<div class="batt-row empty"></div>`.repeat(Math.max(0, per - show.length));

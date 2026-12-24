@@ -78,7 +78,7 @@ const DEFAULTS = {
   batteryWidget: { hidden: {}, order: [] }, // 電量小組件：哪些裝置不要顯示、排列順序
   weatherSource: "openmeteo", // 天氣資料：openmeteo（免註冊）／cwa（中央氣象署，要授權碼）
   cwa: { key: "" },
-  phonePush: { on: false, token: "" }, // 捷徑：iPhone、iPad、Apple Watch 直接把電量傳給電腦
+  phonePush: { on: false, token: "" }, // 捷徑：iPhone、iPad 直接把電量傳給電腦
   // 大時鐘：世界時鐘的 4 個城市
   worldClocks: [
     { name: "台北", tz: "Asia/Taipei" }, { name: "東京", tz: "Asia/Tokyo" },
@@ -665,7 +665,7 @@ const arpWaiting = new Map(); // ip → 收到答案時要叫誰
 async function probeLan(ip) {
   if (net4.isIPv4(ip) && helper?.spawnfile === HELPER_EXE) {
     const mac = await new Promise((resolve) => {
-      const prev = arpWaiting.get(ip); // 手錶常常借 iPhone 的網路，兩台會是同一個 IP
+      const prev = arpWaiting.get(ip); // 同一時間的同來源查詢共用結果
       arpWaiting.set(ip, (m) => { prev?.(m); resolve(m); });
       if (!prev) helperSend(`arp ${ip}`);
       setTimeout(() => resolve(undefined), 10000);
@@ -861,10 +861,11 @@ function mergePushed(list, pushed) {
   for (const p of pushed) {
     const bt = list.find((d) => d.connected && p.re.test(d.name));
     if (bt) {
+      if (p.freshLevel != null || bt.battery == null) bt.reportedAt = p.at;
       bt.battery = p.freshLevel ?? bt.battery ?? p.level;
       if (p.freshCharging != null) bt.charging = p.freshCharging;
     } else if (p.present) {
-      const now = { connected: true, passive: true, battery: p.level, charging: !!p.charging };
+      const now = { connected: true, passive: true, battery: p.level, charging: !!p.charging, reportedAt: p.at };
       // 這次開程式後連過藍牙的話沿用那一台（名字、排序、隱藏設定才會一樣）
       const known = list.filter((d) => p.re.test(d.name) && lastSeen.has(d.id)).sort((a, b) => lastSeen.get(b.id) - lastSeen.get(a.id))[0];
       if (known) Object.assign(known, now);
@@ -1269,12 +1270,19 @@ const phonePush = createPhonePush(settings, saveSettings, {
   log,
   probe: probeLan,
   onPresence: refreshPhones,
-  onReport(kind, st) {
+  onConflict(content) {
+    tray?.displayBalloon({ title: "捷徑電量回報衝突", content, iconType: "warning", noSound: true });
+  },
+  onReport(kind, st, chargerEvent) {
     refreshPhones();
     const { name, re } = PHONE_KINDS[kind];
     const dev = devices.find((d) => d.connected && re.test(d.name));
-    if (st.charging && settings.bluetooth.notifyConnect) showPopup(dev ? { ...dev, charging: true, battery: st.level ?? dev.battery } : { id: `push-${kind}`, name, connected: true, battery: st.level, charging: true });
-    else if (dev && popupDevice?.id === dev.id && popupReady && popup && !popup.isDestroyed()) popup.webContents.send("popup:device", popupPayload(dev));
+    const id = dev?.id ?? `push-${kind}`;
+    if (chargerEvent && st.charging && settings.bluetooth.notifyConnect && !settings.bluetooth.muted[id]) {
+      showPopup({ id, name, connected: true, ...dev, charging: true, battery: st.level ?? dev?.battery });
+    } else if (dev && popupDevice?.id === dev.id && popupReady && popup && !popup.isDestroyed()) {
+      popup.webContents.send("popup:device", popupPayload(dev));
+    }
   },
 });
 const devicePics = createDevicePics(path.join(app.getPath("userData"), "device-pics"), PHONE_KINDS);
@@ -1286,6 +1294,7 @@ const phoneInfo = () => {
 ipcMain.handle("phone:info", phoneInfo);
 ipcMain.handle("phone:set", (_e, on) => { phonePush.setOn(on); return phoneInfo(); });
 ipcMain.handle("phone:remove", (_e, kind, on) => { phonePush.setRemoved(kind, !!on); return phoneInfo(); });
+ipcMain.handle("phone:unbind", (_e, kind) => { phonePush.unbind(kind); return phoneInfo(); });
 ipcMain.handle("phone:new-token", () => { phonePush.newToken(); return phoneInfo(); });
 // 選圖片：回傳 "ok"、"bad"（看不懂的檔案）或 ""（取消）
 ipcMain.handle("phone:pic", async (_e, kind) => {
@@ -1557,6 +1566,7 @@ if (!app.requestSingleInstanceLock()) {
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "assets", "tray.png")));
     tray.setToolTip("Glass Widgets");
     tray.on("click", () => openManager());
+    tray.on("balloon-click", () => openManager("bluetooth"));
     buildTrayMenu();
     startHelper();
     syncPods();

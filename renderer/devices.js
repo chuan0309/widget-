@@ -1,12 +1,14 @@
 // 判斷裝置類型：先看名稱（比較準），認不出來再看藍牙「裝置類別碼」（Class of Device）
 const DEVICE_RULES = [
-  ["headphones", /airpods max|inzone h\d|inzone(?! buds)|wh-\d|wh-1000|headphone|headset|耳罩|頭戴|qc ?\d+|quietcomfort|arctis|cloud (ii|alpha|flight)|blackshark|kraken/i],
-  ["budscase", /充電盒|charging case|airpods.*\bcase\b/i],
+  ["budscase", /充電盒|充電倉|charging[ -]?case|(?:airpods|buds).*\bcase\b/i],
+  ["headphones", /airpods[ -]?max|inzone h\d|inzone(?! buds)|wh-\d|headphone|headset|耳罩|頭戴|qc ?\d+|quietcomfort(?!.*earbuds)|arctis|cloud (ii|alpha|flight)|blackshark|kraken/i],
   ["buds", /buds|airpods|pods|earbud|wf-\d|wf-1000|linkbuds|freebuds|liberty|tws|ear ?\(|nothing ear|耳機/i],
   ["gamepad", /controller|gamepad|xbox|dualsense|dualshock|joy-?con|8bitdo|手把/i],
-  ["mouse", /mouse|mx (master|anywhere|ergo|vertical)|trackball|deathadder|viper|basilisk|pebble|g\s?pro|lift|滑鼠/i],
+  ["mouse", /mouse|mx[ -]?(master|anywhere|ergo|vertical)|trackball|deathadder|viper|basilisk|pebble(?!.*keyboard)|g\s?pro(?!.*keyboard)|\blift\b|滑鼠/i],
   ["keyboard", /keyboard|keys|鍵盤|k\d{3}\b|mx mechanical|nuphy|air\s?(60|75|96)|halo\s?(65|75|96)|keychron|hhkb|happy hacking|lofree|akko|ducky|blackwidow|magic keyboard/i],
-  ["speaker", /speaker|soundlink|soundcore|boom|flip \d|charge \d|srs-|喇叭|音箱/i],
+  ["speaker", /speaker|soundlink|soundcore|homepod|jbl.*(?:flip|charge|xtreme)|boom|flip \d|charge \d|srs-|喇叭|音箱/i],
+  ["laptop", /macbook|laptop|notebook|筆電|筆記型電腦/i],
+  ["pc", /imac|mac mini|mac studio|desktop|桌上型電腦/i],
   ["phone", /iphone|phone|galaxy (s|z|a)\d|pixel \d|手機/i],
   ["tablet", /ipad|tablet|galaxy tab|平板/i],
   ["watch", /watch|band|手錶/i],
@@ -16,7 +18,7 @@ function typeFromClassOfDevice(cod) {
   if (!cod) return null;
   const major = (cod >> 8) & 0x1f;
   const minor = (cod >> 2) & 0x3f;
-  if (major === 1) return "pc";
+  if (major === 1) return minor === 3 ? "laptop" : minor === 7 ? "tablet" : "pc";
   if (major === 2) return "phone";
   if (major === 4) return minor === 5 ? "speaker" : "headphones"; // 5 = 喇叭，其他多半是耳機
   if (major === 5) {
@@ -48,7 +50,8 @@ const DEV_ICONS = {
   pc: hollow(rr(1.8, 3, 20.4, 13.6, 1.8), rr(3.2, 4.4, 17.6, 10.8, 0.6)) + `<path d="M10 16.6h4l.6 3.4h2v1.4H7.4V20h2z"/>`,
   phone: hollow(rr(5.96, 2, 12.08, 20, 2.35), rr(7.43, 3.45, 9.14, 17.1, 1.08)) +
     `<path d="${rr(10.21, 4.18, 3.58, 1.27, .63)}${rr(9.6, 18.94, 4.8, .83, .415)}"/>`,
-  tablet: hollow(rr(3.8, 1.8, 16.4, 20.4, 2.4), rr(5.2, 3.2, 13.6, 17.6, 1.2)),
+  tablet: hollow(rr(4.5, 1.8, 15, 20.4, 2), rr(5.8, 3.1, 12.4, 17.8, .8)) +
+    `<path d="${rr(9, 19.45, 6, .72, .36)}"/>`,
   watch: `<path d="M6.8 5.9Q8 5 8.4 3.1Q8.6 2 9.7 2h4.6q1.1 0 1.3 1.1Q16 5 17.2 5.9ZM6.8 18.1Q8 19 8.4 20.9Q8.6 22 9.7 22h4.6q1.1 0 1.3-1.1Q16 19 17.2 18.1Z"/>` +
     hollow(rr(5.7, 4.7, 12.6, 14.6, 3.6), rr(7.1, 6.1, 9.8, 11.8, 2.2)) + `<rect x="18" y="8.4" width="1.4" height="3.1" rx=".7"/>`,
   keyboard: `<path fill-rule="evenodd" d="${rr(1.35, 6.03, 21.3, 11.94, 2.28)}${keycaps}${rr(6.95, 14.01, 10.1, 1.84, .48)}"/>`,
