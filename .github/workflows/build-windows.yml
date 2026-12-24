@@ -123,12 +123,18 @@ jobs:
           if ($text -notmatch 'helper started exe' -or $text -notmatch '"type":"helper","mb":\d+' -or $text -match 'helper (exit|falls back)') { throw 'the C# helper did not run properly' }
           if ($text -notmatch '"cards":[1-9]') { throw 'no widgets were drawn' }
 
-      - name: Upload for download
+      # 分支的安裝檔放在 Artifacts 給人下載試用。main 不用放，下一步就會發佈到 Releases
+      # 一次約 250 MB，只留 3 天，不然會把儲存額度用完；額度滿了也不該擋住已經測完的版本
+      - name: Upload for download (branches)
+        if: github.ref != 'refs/heads/main'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: Glass-Widgets-Windows
           path: dist/*.exe
           if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
 
       # 只有 main 才發佈；latest.yml 和 .blockmap 是自動更新要用的
       - name: Publish release (main only)
