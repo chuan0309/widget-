@@ -74,7 +74,7 @@ const DEFAULTS = {
   weatherAuto: true, // 天氣自動定位
   // mode "rss"：讀公開網址；mode "api"：登入帳號（官方 API）
   pinterest: { mode: "rss", feed: "" },
-  bluetooth: { notifyConnect: true, notifyLow: true, lowThreshold: 20, muted: {}, artwork: {}, motion: {} },
+  bluetooth: { notifyConnect: true, notifyLow: true, lowThreshold: 20, muted: {}, artwork: {} },
   calendar: {}, // calendar.google：Google 登入資料（google.js，加密存）
   batteryWidget: { hidden: {}, order: [] }, // 電量小組件：哪些裝置不要顯示、排列順序
   weatherSource: "openmeteo", // 天氣資料：openmeteo（免註冊）／cwa（中央氣象署，要授權碼）
@@ -110,7 +110,7 @@ function loadSettings() {
         .map((st) => ({ ...st, items: (st.items || []).filter((k) => ["battery", "clock", "weather", "aqi", "calendar", "pinterest", "home", "music", "bus"].includes(k)) }))
         .filter((st) => st.items.length > 0),
       pinterest: { ...DEFAULTS.pinterest, ...saved.pinterest },
-      bluetooth: { ...DEFAULTS.bluetooth, ...saved.bluetooth, muted: { ...saved.bluetooth?.muted }, artwork: { ...saved.bluetooth?.artwork }, motion: { ...saved.bluetooth?.motion } },
+      bluetooth: { ...DEFAULTS.bluetooth, ...saved.bluetooth, muted: { ...saved.bluetooth?.muted }, artwork: { ...saved.bluetooth?.artwork }, motion: undefined },
     };
   } catch {
     return structuredClone(DEFAULTS);
@@ -544,12 +544,9 @@ const captureOrNothing = () => Promise.race([
 const popupPayload = (d) => {
   const theme = popupTheme();
   const glass = theme === "glass" ? behindShot || popupGlass() : theme === "smoke" ? popupGlass() : null;
-  return { ...d, name: notificationName(d), shape: popupShape(), theme, tint: settings.tint, glass, artwork: settings.bluetooth.artwork[d.id], pic: devicePics.forName(d.name), motion: motionFor(notificationKind(d), d.name) };
+  return { ...d, name: notificationName(d), shape: popupShape(), theme, tint: settings.tint, glass, artwork: settings.bluetooth.artwork[d.id], pic: devicePics.forName(d.name) };
 };
 // 把目前的通知送給畫面（通知視窗準備好、截圖也好了才送；兩邊誰後完成誰送）
-// 通知裡的產品要用原本的圖還是哪一種旋轉動畫；自己放過圖片又沒選過的，就維持那張圖
-const MOTIONS = ["still", "gemini", "3d"];
-const motionFor = (kind, name) => settings.bluetooth.motion[kind] || (devicePics.forName(name) ? "still" : "");
 function sendPopup() {
   if (!popupDevice || !popupReady || popupCapturing || !popup || popup.isDestroyed()) return;
   placePopup();
@@ -1070,7 +1067,6 @@ function managerState() {
     sysLight,
     settings: { ...rest, positions: undefined },
     devices,
-    motion: Object.fromEntries(Object.entries(NOTIFICATION_MODELS).map(([kind, name]) => [kind, motionFor(kind, name)])),
     autostart: app.getLoginItemSettings().openAtLogin,
     desktopLayer: settings.desktopLayer !== false,
     weatherSource: settings.weatherSource || "openmeteo",
@@ -1096,8 +1092,6 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
       if (art === "") delete settings.bluetooth.artwork[id];
       else if (["dualsense", "dualsenseBlack"].includes(art)) settings.bluetooth.artwork[id] = art;
     }
-    if (b.motion) for (const [kind, m] of Object.entries(b.motion))
-      if (Object.hasOwn(NOTIFICATION_MODELS, kind) && MOTIONS.includes(m)) settings.bluetooth.motion[kind] = m;
     if (b.mute) for (const [id, m] of Object.entries(b.mute)) {
       if (m) settings.bluetooth.muted[id] = true; else delete settings.bluetooth.muted[id];
     }
