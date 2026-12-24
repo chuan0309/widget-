@@ -112,7 +112,7 @@ test("INZONE alerts on newly active sides only and respects mute", () => {
   const main = fs.readFileSync(require.resolve("../main.js"), "utf8");
   const notices = [];
   const bluetooth = { notifyConnect: true, muted: {} };
-  const ctx = { devices: [], firstSnapshot: false, settings: { bluetooth }, showPopup: d => notices.push(d.joined) };
+  const ctx = { devices: [], firstSnapshot: false, settings: { bluetooth }, log() {}, showPopup: d => notices.push(d.joined) };
   vm.runInNewContext(main.slice(main.indexOf("let inzoneLevels"), main.indexOf("function handleDevices(")) + `
     function evaluateDevices() {
       devices = [{ name: "INZONE Buds", id: "USB-INZONEBUDS" }];
@@ -146,11 +146,11 @@ test("INZONE popup labels each active side, including a real 0% reading", () => 
 
 test("each known device gets its one spin and nothing is left unused", () => {
   const { deviceSpinFor } = renderer, pad = "DualSense Wireless Controller", dir = `${__dirname}/../renderer/`;
-  const files = [["INZONE Buds", "inzone"], ["iPhone 16 Pro", "phone"], ["iPad Air", "tablet"], ["MX Master 3S M", "mouse"],
+  const files = [["INZONE Buds", "inzone"], ["INZONE Buds", "inzone", "inzoneLeft"], ["INZONE Buds", "inzone", "inzoneRight"], ["iPhone 16 Pro", "phone"], ["iPad Air", "tablet"], ["MX Master 3S M", "mouse"],
     ["NuPhy Air60 V2-3", "keyboard"], [pad, "gamepad"], [pad, "gamepad", "dualsenseBlack"]].map((d) => deviceSpinFor(...d));
   for (const file of files) assert.ok(fs.statSync(dir + file).size > 50000, file);
   assert.deepEqual(files.map((f) => f.slice(5)).sort(), fs.readdirSync(dir + "spin").sort());
-  for (const d of [["INZONE Buds", "inzone", "inzoneLeft"], ["Magic Keyboard", "keyboard"], ["Xbox Wireless Controller", "gamepad"], ["Unknown", "other"], ["x", "constructor"]])
+  for (const d of [["AirPods", "buds", "inzoneLeft"], ["Magic Keyboard", "keyboard"], ["Xbox Wireless Controller", "gamepad"], ["Unknown", "other"], ["x", "constructor"]])
     assert.equal(deviceSpinFor(...d), null, d[0]);
 });
 

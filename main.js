@@ -903,6 +903,8 @@ let inzoneLevels = null;
 let initialInzone = false;
 function handleInzone(values) {
   const previous = devices.find(d => d.id === "USB-INZONEBUDS");
+  const sides = (v) => Array.isArray(v) ? v.map((n) => n == null ? "-" : "on").join() : "none";
+  if (sides(values) !== sides(inzoneLevels)) log("inzone left,right,case", JSON.stringify(values)); // 左右耳判斷不對時可以查
   inzoneLevels = values;
   if (firstSnapshot) return;
   evaluateDevices();
