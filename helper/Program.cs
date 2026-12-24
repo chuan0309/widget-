@@ -1,7 +1,7 @@
 // Glass Widgets background helper (replaces helper.ps1, which PowerShell alone made ~95 MB).
 // Same protocol as helper.ps1, which stays as the fallback when this exe cannot run.
 //
-// Prints "<kind> <json>" whenever something changes: bt, pods, media, mart; and "hb" every 8 s
+// Prints "<kind> <json>" whenever something changes: bt, inzone, pods, media, mart; and "hb" every 8 s
 // (heartbeat with our own memory use in MB; main.js restarts us if it stops).
 // Reads from stdin: "pin <hwnd>", "pods on|off", "media on|off", "media toggle|play|pause|next|prev",
 // "arp <ipv4>" (only here, not in helper.ps1): answers with arp {"ip":…,"mac":… or null}.
@@ -68,7 +68,7 @@ static class Program {
 
   static void Loop() {
     DateTime btDue = DateTime.MinValue, mediaDue = DateTime.MinValue;
-    bool mediaOn = false;
+    bool mediaOn = false, hasBuds = false;
     while (true) {
       string line;
       while (lines.TryDequeue(out line)) {
@@ -104,11 +104,19 @@ static class Program {
 
       if (DateTime.UtcNow >= btDue) {
         // Report failures; otherwise the widget silently keeps showing an old list
-        Try("bt", () => Emit("bt", Devices.ToJson(ReadDevices())));
+        Try("bt", () => {
+          var list = ReadDevices();
+          Emit("bt", Devices.ToJson(list));
+          hasBuds = list.Any(d => d.Id == "USB-INZONEBUDS");
+        });
         using (var me = Process.GetCurrentProcess())
           stdout.WriteLine("hb " + Json.Obj("mb", me.WorkingSet64 >> 20, "priv", me.PrivateMemorySize64 >> 20));
         btDue = DateTime.UtcNow.AddSeconds(PollSeconds);
       }
+      Try("inzone", () => {
+        string snapshot = Inzone.Tick(hasBuds);
+        if (snapshot != null) Emit("inzone", snapshot);
+      });
       if (pods != null) Try("pods", UpdatePods);
       if (mediaOn && DateTime.UtcNow >= mediaDue) {
         Try("media", UpdateMedia);
@@ -117,6 +125,7 @@ static class Program {
       // Wake on stdin/EOF or the next poll; advertisements are queued and looked at twice a second
       DateTime next = mediaOn && mediaDue < btDue ? mediaDue : btDue;
       double ms = (next - DateTime.UtcNow).TotalMilliseconds;
+      if (hasBuds) ms = Math.Min(ms, Inzone.WaitMs);
       wake.WaitOne((int)Math.Ceiling(Math.Max(1, Math.Min(PodsOn() ? 500 : PollSeconds * 1000, ms))));
     }
   }
@@ -144,6 +153,7 @@ static class Program {
 
   static readonly Dictionary<string, KeyValuePair<DateTime, int?>> gattCache = new Dictionary<string, KeyValuePair<DateTime, int?>>();
   static DateTime dsAt = DateTime.MinValue;
+  static string dsId;
   static int dsLevel = -1;
 
   static List<Device> ReadDevices() {
@@ -164,8 +174,9 @@ static class Program {
         }
         return c.Value;
       },
-      () => {
-        if ((DateTime.UtcNow - dsAt).TotalSeconds >= DualSenseEverySeconds) {
+      id => {
+        if (id != dsId || (DateTime.UtcNow - dsAt).TotalSeconds >= DualSenseEverySeconds) {
+          dsId = id;
           dsLevel = -1;
           try { dsLevel = DualSense.Battery(); } catch { }
           dsAt = DateTime.UtcNow;

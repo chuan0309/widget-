@@ -3,6 +3,7 @@
 #
 # Prints lines "<kind> <json>" whenever something changes:
 #   bt     Bluetooth devices: [{id, name, connected, battery, cod, le}]   (every 8 s)
+#   inzone [left, right, case] percentages from the USB receiver, or null when unavailable
 # Reads commands from stdin:
 #   pin <hwnd>         keep a window on the desktop layer
 # It only reads system state, except for the pin command above.
@@ -127,7 +128,8 @@ public static class DualSense {
 }
 '@
 
-$dsCache = @{ at = [datetime]::MinValue; level = -1 }
+function Read-ControllerLevel { [DualSense]::Battery() }
+$dsCache = @{ id = $null; at = [datetime]::MinValue; level = -1 }
 $DS_EVERY_SECONDS = 60
 
 # ===== Bluetooth =====
@@ -284,15 +286,15 @@ function Get-BtJson {
     if (-not $k.cod) { $k.cod = $d.cod }
   }
   # PlayStation controllers: read the battery the way Steam does (see DualSense above)
-  $ds = @($list | Where-Object { $_.connected -and $_.battery -eq $null -and $_.name -match 'DualSense|Wireless Controller' })
-  if ($ds.Count -gt 0) {
+  $ds = @($list | Where-Object { $_.connected -and $_.name -match 'DualSense|Wireless Controller' })
+  if ($ds.Count -eq 1 -and $ds[0].battery -eq $null) {
     $now = Get-Date
-    if (($now - $script:dsCache.at).TotalSeconds -ge $DS_EVERY_SECONDS) {
+    if ($script:dsCache.id -ne $ds[0].id -or ($now - $script:dsCache.at).TotalSeconds -ge $DS_EVERY_SECONDS) {
       $lvl = -1
-      try { $lvl = [DualSense]::Battery() } catch {}
-      $script:dsCache = @{ at = $now; level = $lvl }
+      try { $lvl = Read-ControllerLevel } catch {}
+      $script:dsCache = @{ id = $ds[0].id; at = $now; level = $lvl }
     }
-    if ($script:dsCache.level -ge 0) { foreach ($d in $ds) { $d.battery = $script:dsCache.level } }
+    if ($script:dsCache.level -ge 0) { $ds[0].battery = $script:dsCache.level }
   }
   $json = ConvertTo-Json -InputObject $list -Compress -Depth 3
   if (-not $json) { $json = '[]' }
@@ -572,7 +574,12 @@ while ($true) {
   $now = Get-Date
   if ($now -ge $due.bt) {
     # A failure used to be swallowed silently and the widget kept showing an old list; report it
-    try { Emit 'bt' (Get-BtJson) } catch { [Console]::Error.WriteLine("bt failed: " + $_.Exception.Message) }
+    try {
+      $btJson = Get-BtJson
+      Emit 'bt' $btJson
+      $hasBuds = $btJson.Contains('"USB-INZONEBUDS"')
+      if ($hasBuds -and -not ('Inzone' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'helper\Inzone.cs') }
+    } catch { [Console]::Error.WriteLine("bt failed: " + $_.Exception.Message) }
     # Heartbeat: main.js restarts this helper if it stops hearing from it (stuck on a device call)
     # It carries our own memory use (MB): ps1 is not an Electron process, so main.js can't see it
     $me = [System.Diagnostics.Process]::GetCurrentProcess()
@@ -580,12 +587,14 @@ while ($true) {
     $me.Dispose()
     $due.bt = (Get-Date).AddSeconds($POLL_SECONDS)
   }
+  if ('Inzone' -as [type]) { Emit 'inzone' ([Inzone]::Tick($hasBuds)) }
   try { Update-Pods } catch {}
   if ($mediaWanted -and $now -ge $mediaDue) { try { Update-Media } catch {}; $mediaDue = (Get-Date).AddSeconds(1) }
   # Wake on stdin/EOF or the next poll. BLE events are queued separately.
   $next = $due.bt
   if ($mediaWanted -and $mediaDue -lt $next) { $next = $mediaDue }
   $cap = if ($podsWanted -and $podsReady) { 500 } else { 8000 }
+  if ($hasBuds -and ('Inzone' -as [type])) { $cap = [math]::Min($cap, [Inzone]::WaitMs) }
   $wait = [math]::Max(1.0, [math]::Min([double]$cap, ($next - (Get-Date)).TotalMilliseconds))
   [StdinPump]::Wait([int][math]::Ceiling($wait))
 }

@@ -104,10 +104,10 @@
     <!-- 藍牙 -->
     <section data-section="bluetooth">
       <h1>藍牙通知</h1>
-      <p class="lead">藍牙裝置連上電腦、或電量變低時，螢幕正上方會跳出瀏海通知。</p>
+      <p class="lead">通知 PS5 手把、鍵盤、滑鼠、iPhone 16 Pro 和 iPad Air。INZONE Buds 只在耳機連線時通知，充電盒只顯示電量。</p>
       <div class="group">
         <label class="row">
-          <span class="row-text"><b>連線時跳出通知</b><small>耳機、滑鼠、鍵盤、手把等連上電腦時</small></span>
+          <span class="row-text"><b>連線時跳出通知</b><small>指定裝置連上電腦或捷徑回報接上電源時</small></span>
           <input type="checkbox" class="switch" id="btConnect" />
         </label>
         <label class="row">
@@ -123,7 +123,8 @@
           <span class="seg" id="popupStyle"><button data-ps="glass">透明</button><button data-ps="smoke">深色玻璃</button><button data-ps="dark">黑</button><button data-ps="light">白</button></span>
         </div>
         <div class="row">
-          <span class="row-text"><b>測試通知</b><small>看看通知長什麼樣子</small></span>
+          <span class="row-text"><b>測試通知</b><small>示範電量為 85%</small></span>
+          <select class="select" id="btDemo" aria-label="預覽裝置"></select>
           <button class="btn small" id="btTest">顯示</button>
         </div>
       </div>
@@ -159,9 +160,9 @@
         <li>不用插拔充電線也能更新。另建捷徑，使用「只更新電量」網址，在 level= 後插入電量變數。可以手動執行，或設成打開常用 App、電量達到指定值時自動執行。</li>
       </ol>
 
-      <h2>已配對的裝置</h2>
+      <h2>裝置通知</h2>
       <div class="group" id="deviceList"></div>
-      <p class="hint">關掉某台裝置的開關，那台就不會跳通知（電量小組件還是會顯示）。</p>
+      <p class="hint">同名手把可以逐支連線，依「已連線」狀態選擇圖示。關掉通知後，電量小組件仍會顯示。</p>
 
       <h2>電量小組件的樣式</h2>
       <div class="group">
@@ -175,7 +176,7 @@
 
       <h2>電量小組件要顯示的裝置</h2>
       <div class="group" id="battList"></div>
-      <p class="hint">開關決定要不要顯示在電量小組件；按住一列上下拖（或按 ↑ ↓）排順序（沒連線的裝置不會出現在小組件上）。</p>
+      <p class="hint">開關決定要不要顯示在電量小組件。最近連線或使用的會自動排在最前面，放不下的就先不顯示；沒連線的裝置不會出現。</p>
     </section>
 
     <!-- Google 日曆 -->
@@ -385,6 +386,7 @@
 
   <script src="icons.js"></script>
   <script src="devices.js"></script>
+  <script src="devart.js"></script>
   <script src="manager.js"></script>
 </body>
 </html>

@@ -953,14 +953,15 @@ function batteryList() {
   if (store.pc) list.push({ id: "pc", name: "這台電腦", type: "laptop", battery: Math.round(store.pc.level * 100), charging: store.pc.charging });
   for (const d of store.devices.filter((d) => d.connected)) {
     // iPhone 捷徑有傳充電狀態就用那個（即時），不然用「電量有沒有變多」來猜
-    const guess = chargingGuess(d.id, d.battery);
+    const guess = !String(d.id).startsWith("USB-INZONEBUDS") && chargingGuess(d.id, d.battery);
     const charging = typeof d.charging === "boolean" ? d.charging : guess;
-    list.push({ id: d.id, name: d.name, type: deviceType(d.name, d.cod), battery: d.battery, charging, reportedAt: d.reportedAt });
+    list.push({ id: d.id, name: d.name, type: deviceType(d.name, d.cod), battery: d.battery, charging, left: d.left, right: d.right, reportedAt: d.reportedAt, since: d.since });
   }
-  // 有自己排過順序的照順序；沒排過的放後面，電量低的在前面
+  // 最近連上或使用的在最前面（筆電自己固定第一）；還沒有紀錄的照以前排的順序，再來電量低的在前面
   const order = store.batteryPrefs.order || [];
   const rank = (it) => { const i = order.indexOf(it.id); return i < 0 ? 1e6 + (it.battery ?? 101) : i; };
-  return list.filter((it) => !store.batteryPrefs.hidden?.[it.id]).sort((a, b) => rank(a) - rank(b));
+  const since = (it) => (it.id === "pc" ? Number.MAX_SAFE_INTEGER : it.since || 0);
+  return list.filter((it) => !store.batteryPrefs.hidden?.[it.id]).sort((a, b) => since(b) - since(a) || rank(a) - rank(b));
 }
 // 電量圓環（照 Mac「電池」小工具）：SVG 畫，圓頭；open＝下面開一個缺口、百分比放在缺口裡
 const BOLT_PATH = "M7.2 0 0 10.2h4.6L3.6 18 12 7.2H7.1z";
@@ -1012,27 +1013,16 @@ function battLayout(inst, count) {
 }
 
 WIDGETS.battery = {
-  mount(pane, inst) {
-    inst.battPage = 0;
-    // 裝置太多時每 6 秒翻頁（滑鼠在上面時不翻）
-    inst.timers.push(setInterval(() => {
-      if (paused || inst.el.matches(":hover")) return;
-      const list = batteryList();
-      const pages = Math.ceil(list.length / battLayout(inst, list.length).per);
-      if (pages > 1) { inst.battPage = (inst.battPage + 1) % pages; WIDGETS.battery.render(pane, inst); }
-    }, 6000));
-  },
   render(pane, inst) {
     const list = batteryList();
     if (list.length === 0) {
-      setHTML(pane, `<div class="setup-msg">${battRing({ type: "other", battery: null }, { size: 52, sw: 5 })}<small>沒有連線中的藍牙裝置</small></div>`);
+      setHTML(pane, `<div class="setup-msg">${battRing({ type: "other", battery: null }, { size: 52, sw: 5 })}<small>沒有連線中的裝置</small></div>`);
       return;
     }
     const { kind, per } = battLayout(inst, list.length);
-    const pages = Math.ceil(list.length / per);
-    if (inst.battPage >= pages) inst.battPage = 0;
-    const show = list.slice(inst.battPage * per, (inst.battPage + 1) * per);
+    const show = list.slice(0, per); // 放不下的不翻頁，等它最近被用到就會排到前面
     const tip = (it) => esc(it.name) + (it.battery != null ? ` ${it.battery}%` : "") +
+      (it.left != null || it.right != null ? ` · 左耳 ${it.left == null ? "—" : it.left + "%"} · 右耳 ${it.right == null ? "—" : it.right + "%"}` : "") +
       (it.reportedAt ? ` · 捷徑上次回報 ${new Date(it.reportedAt).toLocaleString("zh-TW")}` : "");
     // 不同小工具的遮罩不能共用 ID。同一格重畫時沿用 ID，讓 setHTML 略過未變的內容。
     const maskPrefix = pane.__battMask ??= `bm${++battMaskId}-`;
@@ -1052,8 +1042,7 @@ WIDGETS.battery = {
       const options = ios ? { size: 67, sw: 6.2, ic: .46, ios } : { size: 60, sw: 5.5, open: true, pct: true };
       body = show.map((it, index) => `<div class="batt-cell" title="${tip(it)}">${battRing(it, { ...options, maskId: maskPrefix + index })}</div>`).join("");
     }
-    const dots = pages > 1 ? `<div class="dots">${Array.from({ length: pages }, (_, i) => `<i class="${i === inst.battPage ? "on" : ""}"></i>`).join("")}</div>` : "";
-    setHTML(pane, `<div class="batt b-${kind}" style="--rows:${per}">${body}</div>${dots}`);
+    setHTML(pane, `<div class="batt b-${kind}" style="--rows:${per}">${body}</div>`);
   },
 };
 

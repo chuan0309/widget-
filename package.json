@@ -32,6 +32,7 @@
       "hue.js",
       "oauth.json",
       "helper.ps1",
+      "helper/Inzone.cs",
       "helper/bin/**",
       "locate.ps1",
       "renderer/**",
@@ -46,6 +47,7 @@
     ],
     "asarUnpack": [
       "helper.ps1",
+      "helper/Inzone.cs",
       "helper/bin/**",
       "locate.ps1"
     ],

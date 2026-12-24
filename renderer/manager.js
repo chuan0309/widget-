@@ -215,23 +215,46 @@ function renderBluetooth() {
 
 function renderDevices() {
   renderBatteryList();
-  const list = [...state.devices].sort((a, b) => Number(b.connected) - Number(a.connected) || a.name.localeCompare(b.name));
+  const list = state.devices.filter(notificationKind).sort((a, b) => Number(b.connected) - Number(a.connected) || a.name.localeCompare(b.name));
   if (list.length === 0) {
-    $("deviceList").innerHTML = `<div class="row"><span class="row-text"><b>還沒有偵測到藍牙裝置</b>
-      <small>先在 Windows 的「設定 → 藍牙與裝置」配對，這裡就會出現</small></span></div>`;
+    $("deviceList").innerHTML = `<div class="row"><span class="row-text"><b>尚未偵測到指定裝置</b>
+      <small>可先測試通知，或使用藍牙配對、捷徑回報</small></span></div>`;
     return;
   }
   const muted = state.settings.bluetooth.muted;
+  const counts = new Map();
+  for (const d of list) counts.set(notificationName(d), (counts.get(notificationName(d)) || 0) + 1);
   $("deviceList").replaceChildren(...list.map((d) => {
-    const row = document.createElement("label");
+    const row = document.createElement("div");
+    const type = deviceType(d.name, d.cod);
+    const title = notificationName(d);
+    const suffix = counts.get(title) > 1 ? " · " + String(d.id).slice(-4) : "";
     row.className = "row";
     const status = d.connected
       ? `已連線${d.battery != null ? `・電量 ${d.battery}%` : ""}`
       : "未連線";
     row.innerHTML = `
-      <span class="row-icon ${d.connected ? "blue" : ""}">${deviceIcon(deviceType(d.name, d.cod))}</span>
-      <span class="row-text"><b>${escapeHTML(d.name)}</b><small>${status}</small></span>
+      <img class="product" alt="" />
+      <span class="row-text"><b>${escapeHTML(title)}</b><small>${escapeHTML(status + suffix)}</small></span>
+      <button class="btn small ghost">預覽</button>
       <input type="checkbox" class="switch" ${muted[d.id] ? "" : "checked"} title="這台裝置的通知" />`;
+    // 每張 SVG 自成文件，同頁顯示兩支手把時不會共用漸層。
+    const svg = deviceArtFor(title, type, state.settings.bluetooth.artwork?.[d.id]);
+    row.querySelector(".product").src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    const button = row.querySelector("button");
+    button.setAttribute("aria-label", "預覽通知 " + d.name + suffix);
+    button.onclick = () => window.api.mgrTestPopup(d.id);
+    row.querySelector("input").setAttribute("aria-label", "允許通知 " + d.name + suffix);
+    if (notificationKind(d) === "ps5") {
+      const choices = [["dualsense", "珍珠白"], ["dualsenseBlack", "午夜黑"]];
+      const select = document.createElement("select");
+      select.className = "select";
+      select.setAttribute("aria-label", "通知圖示 " + d.name + suffix);
+      for (const [value, label] of choices) select.add(new Option(label, value));
+      select.value = state.settings.bluetooth.artwork?.[d.id] || "dualsense";
+      select.onchange = () => save({ bluetooth: { artwork: { [d.id]: select.value } } }, "已更新通知圖示");
+      row.insertBefore(select, button);
+    }
     row.querySelector("input").addEventListener("change", (e) =>
       save({ bluetooth: { mute: { [d.id]: !e.target.checked } } }, e.target.checked ? "會通知" : "不會再通知這台"));
     return row;
@@ -280,34 +303,23 @@ function renderBatteryList() {
   const prefs = state.settings.batteryWidget || { hidden: {}, order: [] };
   $("battSmall").value = prefs.small || "ios";
   const known = [...state.devices];
-  const order = (prefs.order || []).filter((id) => known.some((d) => d.id === id));
-  for (const d of known.sort((a, b) => a.name.localeCompare(b.name))) if (!order.includes(d.id)) order.push(d.id);
+  // 跟小組件同一個順序：最近連上或使用的在最前面
+  const order = known.sort((a, b) => Number(b.connected) - Number(a.connected) || (b.since || 0) - (a.since || 0) || a.name.localeCompare(b.name)).map((d) => d.id);
   if (order.length === 0) {
     $("battList").innerHTML = `<div class="row"><span class="row-text"><small>還沒有偵測到裝置</small></span></div>`;
     return;
   }
-  const move = (i, dir) => {
-    const next = [...order];
-    [next[i], next[i + dir]] = [next[i + dir], next[i]];
-    save({ batteryWidget: { order: next } });
-  };
-  if (!$("battList").dataset.sortable) {
-    $("battList").dataset.sortable = "1";
-    makeSortable($("battList"), (ids) => save({ batteryWidget: { order: ids } }, "順序改好了"));
-  }
-  $("battList").replaceChildren(...order.map((id, i) => {
+  $("battList").replaceChildren(...order.map((id) => {
     const d = known.find((x) => x.id === id);
     const row = document.createElement("div");
     row.className = "row";
     row.dataset.id = id;
-    row.innerHTML = `<span class="drag" title="按住拖曳排序">⋮⋮</span>
-      <span class="row-icon ${d.connected ? "blue" : ""}">${deviceIcon(deviceType(d.name, d.cod))}</span>
-      <span class="row-text"><b>${escapeHTML(d.name)}</b><small>${d.connected ? (d.battery != null ? `電量 ${d.battery}%` : "已連線・讀不到電量") : "未連線"}</small></span>
-      <span class="move"><button title="往上" ${i === 0 ? "disabled" : ""}>↑</button><button title="往下" ${i === order.length - 1 ? "disabled" : ""}>↓</button></span>
+    const batteryStatus = d.id === "USB-INZONEBUDS" && d.connected
+      ? ['左耳 ' + (d.left == null ? '—' : d.left + '%'), '右耳 ' + (d.right == null ? '—' : d.right + '%')].join(" · ")
+      : d.connected ? (d.battery != null ? `電量 ${d.battery}%` : "已連線・讀不到電量") : "未連線";
+    row.innerHTML = `<span class="row-icon ${d.connected ? "blue" : ""}">${deviceIcon(deviceType(d.name, d.cod))}</span>
+      <span class="row-text"><b>${escapeHTML(d.name)}</b><small>${batteryStatus}</small></span>
       <input type="checkbox" class="switch" title="顯示在電量小組件" ${prefs.hidden?.[id] ? "" : "checked"} />`;
-    const [up, down] = row.querySelectorAll(".move button");
-    up.addEventListener("click", () => move(i, -1));
-    down.addEventListener("click", () => move(i, 1));
     row.querySelector("input").addEventListener("change", (e) =>
       save({ batteryWidget: { hide: { [id]: !e.target.checked } } }, e.target.checked ? "會顯示" : "不顯示在電量小組件"));
     return row;
@@ -322,11 +334,14 @@ $("btConnect").addEventListener("change", (e) => save({ bluetooth: { notifyConne
 $("btLow").addEventListener("change", (e) => save({ bluetooth: { notifyLow: e.target.checked } }));
 $("btThreshold").addEventListener("input", (e) => ($("btThresholdOut").textContent = `${e.target.value}%`));
 $("btThreshold").addEventListener("change", (e) => save({ bluetooth: { lowThreshold: Number(e.target.value) } }, "已儲存"));
-$("btTest").addEventListener("click", () => window.api.mgrTestPopup());
+for (const [kind, name] of Object.entries(NOTIFICATION_MODELS)) {
+  $("btDemo").add(new Option(kind === "ps5" ? "PS5 DualSense" : name, "demo:" + kind));
+}
+$("btTest").addEventListener("click", () => window.api.mgrTestPopup($("btDemo").value));
 // 換樣式：存起來，順便跳一次測試通知讓你直接看到
 document.querySelectorAll("#popupStyle [data-ps]").forEach((b) => b.addEventListener("click", async () => {
   await save({ popupStyle: b.dataset.ps }, `通知改成「${b.textContent}」`);
-  window.api.mgrTestPopup();
+  window.api.mgrTestPopup($("btDemo").value);
 }));
 window.api.onDevices((list) => { if (state) { state.devices = list; renderDevices(); } });
 

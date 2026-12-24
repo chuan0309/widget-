@@ -1,9 +1,11 @@
 // 判斷裝置類型：先看名稱（比較準），認不出來再看藍牙「裝置類別碼」（Class of Device）
 const DEVICE_RULES = [
+  ["inzonecase", /inzone[ -]*buds.*(?:充電盒|case)/i],
   ["budscase", /充電盒|充電倉|charging[ -]?case|(?:airpods|buds).*\bcase\b/i],
+  ["inzone", /inzone[ -]*buds|wf[ -]?g700n/i],
   ["headphones", /airpods[ -]?max|inzone h\d|inzone(?! buds)|wh-\d|headphone|headset|耳罩|頭戴|qc ?\d+|quietcomfort(?!.*earbuds)|arctis|cloud (ii|alpha|flight)|blackshark|kraken/i],
   ["buds", /buds|airpods|pods|earbud|wf-\d|wf-1000|linkbuds|freebuds|liberty|tws|ear ?\(|nothing ear|耳機/i],
-  ["gamepad", /controller|gamepad|xbox|dualsense|dualshock|joy-?con|8bitdo|手把/i],
+  ["gamepad", /ps5|controller|gamepad|xbox|dualsense|dualshock|joy-?con|8bitdo|手把/i],
   ["mouse", /mouse|mx[ -]?(master|anywhere|ergo|vertical)|trackball|deathadder|viper|basilisk|pebble(?!.*keyboard)|g\s?pro(?!.*keyboard)|\blift\b|滑鼠/i],
   ["keyboard", /keyboard|keys|鍵盤|k\d{3}\b|mx mechanical|nuphy|air\s?(60|75|96)|halo\s?(65|75|96)|keychron|hhkb|happy hacking|lofree|akko|ducky|blackwidow|magic keyboard/i],
   ["speaker", /speaker|soundlink|soundcore|homepod|jbl.*(?:flip|charge|xtreme)|boom|flip \d|charge \d|srs-|喇叭|音箱/i],
@@ -36,6 +38,33 @@ function deviceType(name = "", cod = null) {
   return typeFromClassOfDevice(cod) || "other";
 }
 
+// 通知和電量小組件使用不同清單。捷徑只會傳 iPhone / iPad，顯示名稱依使用者指定。
+const NOTIFICATION_MODELS = {
+  ps5: "DualSense Wireless Controller",
+  inzone: "INZONE Buds",
+  keyboard: "NuPhy Air60 V2-3",
+  mouse: "MX Master 3S M",
+  iphone: "iPhone 16 Pro",
+  ipad: "iPad Air",
+};
+function notificationKind({ name = "", cod }) {
+  if (/watch|手錶|air[ -]?pods/i.test(name)) return null;
+  const type = deviceType(name, cod);
+  if (type === "inzone" || type === "keyboard" || type === "mouse") return type;
+  if (type === "gamepad" && /dualsense|ps5/i.test(name)) return "ps5";
+  if (type === "phone" && /iphone/i.test(name)) {
+    if (/iphone\s*16\s*pro\b(?!\s*max)/i.test(name)) return "iphone";
+    if (!/iphone\s*(?:\d|se\b|x[rs]?\b)/i.test(name)) return "iphone"; // 捷徑與未標明型號的配對名稱
+  }
+  if (type === "tablet" && /ipad/i.test(name) && !/ipad\s*(?:pro|mini|\d)/i.test(name)) return "ipad";
+  return null;
+}
+function notificationName(device) {
+  const kind = notificationKind(device);
+  return kind === "iphone" || kind === "ipad" ? NOTIFICATION_MODELS[kind] : device.name;
+}
+if (typeof module !== "undefined") module.exports = { notificationKind, notificationName, NOTIFICATION_MODELS };
+
 // 裝置圖示：照 Mac「電池」小工具重畫的 Apple 風格（24×24，自己畫的，不是 Apple 的檔案）
 // 有螢幕的裝置是「外框＋淡淡的螢幕」雙色：外框挖空，螢幕再用半透明補回去，
 // 這樣不管底色是白、黑、藍，看起來都是雙色
@@ -57,6 +86,10 @@ const DEV_ICONS = {
   keyboard: `<path fill-rule="evenodd" d="${rr(1.35, 6.03, 21.3, 11.94, 2.28)}${keycaps}${rr(6.95, 14.01, 10.1, 1.84, .48)}"/>`,
   mouse: `<path fill-rule="evenodd" d="M12 2.2C8.16 2.2 6.37 4.95 6.24 8.9L6.2 14.39C6.2 19.35 8.67 21.8 12 21.8S17.8 19.35 17.8 14.39L17.76 8.9C17.63 4.95 15.84 2.2 12 2.2Z${rr(11.28, 3.66, 1.44, 5.16, .72)}"/>`,
   gamepad: `<path fill-rule="evenodd" d="M7.04 5.3C9.1 5.3 9.66 5.8 12 5.8S14.9 5.3 16.96 5.3C20.36 5.3 21.72 8.12 22.5 12.1C23.31 16.16 23.12 19.2 20.61 19.2C18.7 19.2 17.54 16.76 16.46 15.91C15.85 15.43 14.4 15.55 12 15.55S8.15 15.43 7.54 15.91C6.46 16.76 5.3 19.2 3.39 19.2C.88 19.2.69 16.16 1.5 12.1C2.28 8.12 3.64 5.3 7.04 5.3ZM6.1 8.05h1.68v1.73h1.73v1.68H7.78v1.73H6.1v-1.73H4.37V9.78H6.1Z${circ(17.05, 8.53, .97)}${circ(17.05, 12.71, .97)}${circ(14.96, 10.62, .97)}${circ(19.14, 10.62, .97)}"/>`,
+  inzonecase: `<path fill-rule="evenodd" d="${rr(1.7,4.4,20.6,15.2,4.5)}${rr(2,9.7,20,.95,.47)}${rr(10.2,12.4,3.6,1.25,.62)}"/>`,
+  inzone: ["", "translate(24 0) scale(-1 1)"].map(transform => `<g transform="${transform}">
+    <path fill-rule="evenodd" transform="rotate(12 6.5 12)" d="M1.7 9C1.7 2.7 11.1 2.5 11.1 9C11.1 12 9.2 12 9.2 16C9.2 21.2 1.7 21.2 1.7 16Z${rr(3.12, 8.1, 4.7, 9.8, 2.35)}"/>
+    </g>`).join(""),
   buds: ["", "translate(24 0) scale(-1 1)"].map((transform) => `<g transform="${transform}">
     <path fill-rule="evenodd" d="M3 5.9C5 2.9 10.7 2.3 11.4 6.2C12 9.2 9.4 11.9 7.1 12.3C8.8 9.5 6.6 5.9 3 5.9Z${circ(8.95,6.3,.86)}"/>
     <path d="M4.9 13.7Q6.5 14 8.2 13.1V20Q8.2 21 7.1 21H6Q4.9 21 4.9 20Z"/>

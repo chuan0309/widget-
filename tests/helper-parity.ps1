@@ -24,6 +24,7 @@ function Get-PnpDeviceProperty { param($InstanceId, $KeyName)
     [pscustomobject]@{ InstanceId = $n.InstanceId; KeyName = $KEY_BATTERY; Data = $n.b }
     [pscustomobject]@{ InstanceId = $n.InstanceId; KeyName = $KEY_COD; Data = $n.d }
   } }
+function Read-ControllerLevel { 65 }
 function Read-GattBattery($mac) { if ($mac -like '*7') { 77 } else { $null } }
 $rnd = New-Object Random 7
 $macs = 'A0B1C2D3E4F7', 'a0b1c2d3e4f8', '001122334455', 'FFEEDDCCBBA7', '1234567890AB'
@@ -35,17 +36,47 @@ for ($t = 0; $t -lt 400; $t++) {
     [pscustomobject]@{ InstanceId = ($ids[$rnd.Next($ids.Count)] -f $macs[$rnd.Next($macs.Count)]); FriendlyName = $names[$rnd.Next($names.Count)]
       c = @($true, $false, $null)[$rnd.Next(3)]; b = @($null, $null, [byte]0, [byte]55, [byte]100, [byte]101)[$rnd.Next(6)]; d = @($null, [uint32]0, [uint32]2360324)[$rnd.Next(3)] } })
   $script:fakeAudio = @(for ($i = $rnd.Next(3); $i -gt 0; $i--) { [pscustomobject]@{ FriendlyName = $audioNames[$rnd.Next($audioNames.Count)]; Status = 'OK' } })
-  $script:gattCache = @{}; $script:dsCache = @{ at = (Get-Date); level = 65 }
+  $script:gattCache = @{}
   $nodes = New-Object 'System.Collections.Generic.List[Node]'
   foreach ($n in $script:fake) { $x = New-Object Node; $x.Id = $n.InstanceId; $x.Name = if ($n.FriendlyName -eq $null) { [NullString]::Value } else { $n.FriendlyName }
     $x.Connected = ($n.c -eq $true); if ($n.b -ne $null) { $x.Battery = [int]$n.b }; if ($n.d -ne $null) { $x.Cod = [long]$n.d }; $nodes.Add($x) }
   $audio = New-Object 'System.Collections.Generic.List[Node]'
   foreach ($a in $script:fakeAudio) { $x = New-Object Node; $x.Name = if ($a.FriendlyName -eq $null) { [NullString]::Value } else { $a.FriendlyName }; $audio.Add($x) }
-  $new = [Devices]::ToJson([Devices]::Build($nodes, $audio, [Func[string, Nullable[int]]] { param($m) Read-GattBattery $m }, [Func[int]] { 65 }))
+  $new = [Devices]::ToJson([Devices]::Build($nodes, $audio, [Func[string, Nullable[int]]] { param($m) Read-GattBattery $m }, [Func[string, int]] { 65 }))
   Same "device list $t" (Norm (Get-BtJson)) (Norm $new)
 }
 Write-Host 'device logic: 400 random device lists identical'
+$script:fakeAudio = @()
+$script:fake = @(foreach ($mac in $macs[0..1]) {
+  [pscustomobject]@{ InstanceId = ($ids[0] -f $mac); FriendlyName = 'DualSense Wireless Controller'; c = $true; b = $null; d = $null }
+})
+$script:dsCache = @{ id = $null; at = [datetime]::MinValue; level = -1 }
+function Read-ControllerLevel { $script:level }
+$script:level = 45
+$script:fake[1].c = $false
+Same 'first controller' 45 (ConvertFrom-Json (Get-BtJson))[0].battery
+$script:fake[1].c = $true
+$script:fake[0].b = [byte]40
+$pair = ConvertFrom-Json (Get-BtJson)
+Same 'preserve native controller battery' 40 $pair[0].battery
+Same 'ambiguous controller battery' $null $pair[1].battery
+$script:fake[0].c = $false
+$script:level = 85
+Same 'second controller has its own battery' 85 (ConvertFrom-Json (Get-BtJson))[1].battery
 Remove-Item function:Get-PnpDevice, function:Get-PnpDeviceProperty
+
+# Sony INZONE USB receiver. Replay known responses without touching a physical receiver.
+Add-Type -Path (Join-Path $root 'helper\Inzone.cs')
+[byte[]]$packet = 2,18,4,255,15,0,150,195,20,4,16,1,0,0,100,0,100,255,97,170
+Same 'Sony both buds' '[100,100,97]' (ConvertTo-Json -Compress -InputObject ([Inzone]::Parse($packet,20,1)))
+$packet[14] = 255
+$packet[19] = 69
+Same 'Sony one bud' '[null,100,97]' (ConvertTo-Json -Compress -InputObject ([Inzone]::Parse($packet,20,1)))
+Same 'Sony stale report' $null ([Inzone]::Parse($packet,20,2))
+Same 'Sony short report' $null ([Inzone]::Parse($packet,19,1))
+$packet[19] = 0
+Same 'Sony invalid checksum' $null ([Inzone]::Parse($packet,20,1))
+Write-Host 'controller isolation and INZONE reports passed'
 
 # ---- 2. made-up AirPods packets ----
 $a = $src.IndexOf('$POD_MODELS = @{'); $b = $src.IndexOf('$podsRetry =')
