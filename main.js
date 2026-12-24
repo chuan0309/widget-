@@ -14,6 +14,7 @@ const { createSpotify } = require("./spotify");
 const { createCwa } = require("./cwa");
 const { createBus } = require("./bus");
 const { createPhonePush, KINDS: PHONE_KINDS } = require("./phone-push");
+const { notificationKind, notificationName, NOTIFICATION_MODELS } = require("./renderer/devices");
 const { createDevicePics } = require("./device-pics");
 const { createHue } = require("./hue");
 const { createMatterHome } = require("./matter-home");
@@ -73,7 +74,7 @@ const DEFAULTS = {
   weatherAuto: true, // 天氣自動定位
   // mode "rss"：讀公開網址；mode "api"：登入帳號（官方 API）
   pinterest: { mode: "rss", feed: "" },
-  bluetooth: { notifyConnect: true, notifyLow: true, lowThreshold: 20, muted: {} },
+  bluetooth: { notifyConnect: true, notifyLow: true, lowThreshold: 20, muted: {}, artwork: {} },
   calendar: {}, // calendar.google：Google 登入資料（google.js，加密存）
   batteryWidget: { hidden: {}, order: [] }, // 電量小組件：哪些裝置不要顯示、排列順序
   weatherSource: "openmeteo", // 天氣資料：openmeteo（免註冊）／cwa（中央氣象署，要授權碼）
@@ -109,7 +110,7 @@ function loadSettings() {
         .map((st) => ({ ...st, items: (st.items || []).filter((k) => ["battery", "clock", "weather", "aqi", "calendar", "pinterest", "home", "music", "bus"].includes(k)) }))
         .filter((st) => st.items.length > 0),
       pinterest: { ...DEFAULTS.pinterest, ...saved.pinterest },
-      bluetooth: { ...DEFAULTS.bluetooth, ...saved.bluetooth, muted: { ...saved.bluetooth?.muted } },
+      bluetooth: { ...DEFAULTS.bluetooth, ...saved.bluetooth, muted: { ...saved.bluetooth?.muted }, artwork: { ...saved.bluetooth?.artwork } },
     };
   } catch {
     return structuredClone(DEFAULTS);
@@ -534,7 +535,7 @@ const captureOrNothing = () => Promise.race([
 const popupPayload = (d) => {
   const theme = popupTheme();
   const glass = theme === "glass" ? behindShot || popupGlass() : theme === "smoke" ? popupGlass() : null;
-  return { ...d, theme, tint: settings.tint, glass, pic: devicePics.forName(d.name) };
+  return { ...d, name: notificationName(d), theme, tint: settings.tint, glass, artwork: settings.bluetooth.artwork[d.id], pic: devicePics.forName(d.name) };
 };
 // 把目前的通知送給畫面（通知視窗準備好、截圖也好了才送；兩邊誰後完成誰送）
 function sendPopup() {
@@ -544,6 +545,7 @@ function sendPopup() {
   popup.webContents.send("popup:device", popupPayload(popupDevice));
 }
 function showPopup(device) {
+  if (!notificationKind(device)) return;
   log("popup", device?.name, { exists: !!(popup && !popup.isDestroyed()), ready: popupReady });
   // 上一個通知還開著：後面那塊會截到通知自己，沿用上一張截圖
   const stillOpen = !!popupDevice && !!behindShot;
@@ -637,6 +639,7 @@ function startHelper() {
       helperAlive = Date.now();
       if (kind === "hb" && data.priv) helperMem = data;
       else if (kind === "bt" && Array.isArray(data)) handleDevices(data);
+      else if (kind === "inzone") handleInzone(data);
       else if (kind === "pods" && data && typeof data === "object") handlePods(data);
       else if (kind === "media" && data && typeof data === "object") handleMedia(data);
       else if (kind === "mart" && data && typeof data === "object") handleMediaArt(data);
@@ -810,7 +813,10 @@ ipcMain.handle("media:openUri", (_e, uri) => {
 function mergeSameDevice(list) {
   const byName = new Map();
   for (const d of list) {
-    const key = String(d.name).trim().toLowerCase();
+    const name = String(d.name).trim().toLowerCase();
+    // 同型號的手把共用名稱，每一支仍有自己的連線、電量與通知圖示。
+    const useId = d.id === "USB-INZONEBUDS" || isControllerName(name);
+    const key = d.id && useId ? "id:" + d.id : "name:" + name;
     const prev = byName.get(key);
     if (!prev) { byName.set(key, { ...d }); continue; }
     prev.connected = prev.connected || d.connected;
@@ -820,6 +826,8 @@ function mergeSameDevice(list) {
   }
   return [...byName.values()];
 }
+
+function isControllerName(name) { return /dualsense|wireless controller/i.test(name); }
 
 const lowAlerted = new Set();
 
@@ -874,7 +882,42 @@ function mergePushed(list, pushed) {
   }
 }
 
+// USB 音訊端點在耳機收起時依然存在。電量只採用接收器本次能確認的左右耳及盒子。
+let inzoneLevels = null;
+let initialInzone = false;
+function handleInzone(values) {
+  const previous = devices.find(d => d.id === "USB-INZONEBUDS");
+  inzoneLevels = values;
+  if (firstSnapshot) return;
+  evaluateDevices();
+  if (initialInzone) { initialInzone = false; return; }
+  const buds = devices.find(d => d.id === "USB-INZONEBUDS");
+  if (!buds?.connected || !settings.bluetooth.notifyConnect || settings.bluetooth.muted[buds.id]) return;
+  const left = buds.left != null && previous?.left == null;
+  const right = buds.right != null && previous?.right == null;
+  if (left || right) showPopup({ ...buds, joined: left && right ? "左右耳" : left ? "左耳" : "右耳" });
+}
+
+function addInzoneBattery(list, values) {
+  const usb = list.find(d => d.id === "USB-INZONEBUDS");
+  if (!usb) return;
+  const [left, right, box] = Array.isArray(values) ? values : [];
+  const valid = n => Number.isInteger(n) && n >= 0 && n <= 100;
+  const active = [left, right].filter(valid);
+  usb.connected = active.length > 0;
+  usb.battery = active.length ? Math.min(...active) : null;
+  usb.left = valid(left) ? left : null;
+  usb.right = valid(right) ? right : null;
+  usb.passive = true;
+  if (valid(box)) list.push({
+    id: "USB-INZONEBUDS-case", name: "INZONE Buds 充電盒", connected: true, passive: true, battery: box,
+  });
+}
+
 function handleDevices(raw) {
+  const hasBuds = raw.some(d => d.id === "USB-INZONEBUDS");
+  if (!hasBuds) inzoneLevels = null;
+  if (firstSnapshot || !hasBuds) initialInzone = firstSnapshot && hasBuds;
   rawDevices = mergeSameDevice(raw);
   evaluateDevices();
 }
@@ -884,11 +927,13 @@ function evaluateDevices() {
   for (const d of rawDevices) {
     if (d.connected) lastSeen.set(d.id, now);
     if (d.battery != null) lastBattery.set(d.id, d.battery);
+    else if (isControllerName(d.name)) lastBattery.delete(d.id);
   }
   const next = rawDevices.map((d) => {
     const connected = d.connected || now - (lastSeen.get(d.id) ?? -Infinity) < DISCONNECT_GRACE;
     return { ...d, connected, battery: d.battery ?? (connected ? lastBattery.get(d.id) ?? null : null) };
   });
+  addInzoneBattery(next, inzoneLevels);
   mergePushed(next, phonePush.list());
   next.push(...podsDevices(now, next));
 
@@ -905,7 +950,8 @@ function evaluateDevices() {
   firstSnapshot = false;
   const bt = settings.bluetooth;
   for (const d of next) {
-    if (d.passive) continue; // 廣播讀到的 AirPods、捷徑回報的裝置不跳連線／低電量通知（它們沒用藍牙連這台電腦）
+    const kind = notificationKind(d);
+    if (d.passive || !kind) continue; // 廣播讀到的 AirPods、捷徑回報的裝置不跳連線／低電量通知（它們沒用藍牙連這台電腦）
     const muted = !!bt.muted[d.id]; // 在管理程式裡關掉這台的通知
     // 真的新連上的裝置 → 跳通知（開程式前就連著的不跳）
     if (!first && d.connected && !wasConnected.has(d.id)) {
@@ -916,13 +962,13 @@ function evaluateDevices() {
     // 電量低 → 跳一次提醒，充回門檻 +5% 以上才會再提醒
     if (d.connected && d.battery != null && d.battery <= bt.lowThreshold && !lowAlerted.has(d.id)) {
       lowAlerted.add(d.id);
-      if (bt.notifyLow && !muted) showPopup({ ...d, alert: "low" });
+      if (bt.notifyLow && !muted && kind !== "inzone") showPopup({ ...d, alert: "low" });
     } else if (d.battery != null && d.battery > bt.lowThreshold + 5) {
       lowAlerted.delete(d.id);
     }
 
     // 通知還開著時，電量晚一點才讀到就順便更新
-    if (popupDevice && d.id === popupDevice.id && popupReady && popup && !popup.isDestroyed()) {
+    if (popupDevice && !popupDevice.preview && d.id === popupDevice.id && popupReady && popup && !popup.isDestroyed()) {
       popupDevice = { ...d, alert: popupDevice.alert };
       popup.webContents.send("popup:device", popupPayload(popupDevice));
     }
@@ -1012,6 +1058,11 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
     if ("notifyConnect" in b) settings.bluetooth.notifyConnect = !!b.notifyConnect;
     if ("notifyLow" in b) settings.bluetooth.notifyLow = !!b.notifyLow;
     if ("lowThreshold" in b) settings.bluetooth.lowThreshold = Math.min(50, Math.max(5, Number(b.lowThreshold) || 20));
+    if (b.artwork) for (const [id, art] of Object.entries(b.artwork)) {
+      if (!devices.some(d => d.id === id && notificationKind(d) === "ps5")) continue;
+      if (art === "") delete settings.bluetooth.artwork[id];
+      else if (["dualsense", "dualsenseBlack"].includes(art)) settings.bluetooth.artwork[id] = art;
+    }
     if (b.mute) for (const [id, m] of Object.entries(b.mute)) {
       if (m) settings.bluetooth.muted[id] = true; else delete settings.bluetooth.muted[id];
     }
@@ -1096,7 +1147,15 @@ ipcMain.on("cal:open-link", (_e, url) => {
   try { const u = new URL(String(url)); if (u.protocol === "https:" || u.protocol === "http:") shell.openExternal(u.href); } catch {}
 });
 ipcMain.on("mgr:open", (_e, section) => openManager(typeof section === "string" ? section : undefined));
-ipcMain.on("mgr:test-popup", () => showPopup({ id: "demo", name: "Aero Buds Pro", connected: true, battery: 85 }));
+function previewNotification(id) {
+  const kind = id == null ? "ps5" : String(id).startsWith("demo:") ? id.slice(5) : "";
+  const device = Object.hasOwn(NOTIFICATION_MODELS, kind)
+    ? { id: "demo:" + kind, name: NOTIFICATION_MODELS[kind], battery: 85,
+        ...(kind === "inzone" ? { left: 85, right: 85 } : {}) }
+    : devices.find(d => d.id === id);
+  if (device) showPopup({ ...device, preview: true });
+}
+ipcMain.on("mgr:test-popup", (_e, id) => previewNotification(id));
 ipcMain.on("mgr:open-folder", () => shell.openPath(app.getPath("userData")));
 ipcMain.on("mgr:quit", () => app.quit());
 // 管理程式改了 Pinterest 設定 → 通知 Pinterest 小組件重新讀
@@ -1139,7 +1198,7 @@ function buildTrayMenu() {
     { label: "開啟 Glass Widgets", click: () => openManager() },
     { label: "把小組件叫回來", click: showAllWidgets },
     { label: "重新整理小組件", click: reloadWidgets },
-    { label: "顯示測試通知", click: () => showPopup({ id: "demo", name: "Aero Buds Pro", connected: true, battery: 85 }) },
+    { label: "顯示測試通知", click: () => previewNotification() },
     { type: "separator" },
     { label: "離開", click: () => app.quit() },
   ]));
@@ -1276,11 +1335,11 @@ const phonePush = createPhonePush(settings, saveSettings, {
   onReport(kind, st, chargerEvent) {
     refreshPhones();
     const { name, re } = PHONE_KINDS[kind];
-    const dev = devices.find((d) => d.connected && re.test(d.name));
+    const dev = devices.find((d) => d.connected && re.test(d.name) && notificationKind(d) === kind);
     const id = dev?.id ?? `push-${kind}`;
     if (chargerEvent && st.charging && settings.bluetooth.notifyConnect && !settings.bluetooth.muted[id]) {
       showPopup({ id, name, connected: true, ...dev, charging: true, battery: st.level ?? dev?.battery });
-    } else if (dev && popupDevice?.id === dev.id && popupReady && popup && !popup.isDestroyed()) {
+    } else if (dev && popupDevice?.id === dev.id && !popupDevice.preview && popupReady && popup && !popup.isDestroyed()) {
       popup.webContents.send("popup:device", popupPayload(dev));
     }
   },

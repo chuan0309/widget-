@@ -78,6 +78,8 @@ img.art { object-fit: contain; }
 .ring svg.r { position: absolute; inset: 0; width: 26px; height: 26px; transform: rotate(-90deg); }
 .ring .track { fill: none; stroke: rgba(255, 255, 255, 0.18); stroke-width: 3.2; }
 .ring .fill { fill: none; stroke: var(--c, #30d158); stroke-width: 3.2; stroke-linecap: round; transition: stroke-dashoffset 0.8s cubic-bezier(0.3, 0.8, 0.3, 1) 0.25s; }
+.ring small { font-size: 11px; line-height: 1; }
+.batt .ring:not(:first-child) { margin-left: 3px; }
 .ring.low { --c: #ff453a; }
 .ring .bolt { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 8px; height: 12px; fill: #30d158; }
 

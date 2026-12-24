@@ -140,6 +140,74 @@
       <path d="M25 24 l14 14 -7 7 v-26 l7 7 -14 14" fill="none" stroke="#3478f6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>`,
   };
   // 特定型號（照裝置名稱挑）：比一般圖示更像實際的樣子
+  function controller(dark) {
+    const edge = dark ? "#080910" : "#788497";
+    const key = dark ? "#161820" : "#f2f4fc";
+    const rim = dark ? "#646878" : "#7e8295";
+    const colors = dark ? ["#545761", "#22242c", "#111218"] : ["#fffaff", "#e0def8", "#a9d1d8"];
+    return `${shadow(52, 31)}
+      <defs><linearGradient id="da-pad" x2=".45" y2="1">
+        <stop stop-color="${colors[0]}"/><stop offset=".48" stop-color="${colors[1]}"/><stop offset="1" stop-color="${colors[2]}"/>
+      </linearGradient></defs>
+      <path d="M17 13H47C55 13 60 23 62 41C63 55 56 56 52 51L46 41Q45 39 41 39H23Q19 39 18 41L12 51C8 56 1 55 2 41C4 23 9 13 17 13Z" fill="url(#da-pad)" stroke="${edge}" stroke-width=".9"/>
+      <path d="M19 13H45L43.5 22Q43 25 40 25H24Q21 25 20.5 22Z" fill="url(#da-pad)" stroke="${edge}" stroke-width="1.1"/>
+      ${pair(`<path d="M20.5 22Q10 30 9 52" fill="none" stroke="${edge}" stroke-width=".8"/>
+        <path d="M4 43Q6 15 17 14" fill="none" stroke="white" stroke-width="1.4" opacity="${dark ? .17 : .82}"/>
+        <path d="M11 49Q10 28 20 23Q13 36 14 44Z" fill="#10183e" opacity=".13"/>
+        <path d="M17 16V18" stroke="${rim}" stroke-linecap="round" stroke-width="1.3"/>
+        <circle cx="22.5" cy="32.5" r="5.6" fill="${edge}"/>
+        <circle cx="22.5" cy="31.6" r="4.8" fill="url(#da-pad)" stroke="${rim}" stroke-width=".7"/>
+        <circle cx="22.5" cy="31.3" r="3.55" fill="${key}" opacity=".7"/>`)}
+      <path d="M29 27.6H35M30 29H34M31 35H33" stroke="${rim}" stroke-width="1.15" stroke-linecap="round" stroke-dasharray=".4 1.5"/>
+      ${[[0,-4],[4,0],[0,4],[-4,0]].map(([x,y])=>`<rect x="${11+x}" y="${21+y}" width="3.7" height="3.7" rx="1" fill="${key}" stroke="${rim}" stroke-width=".8"/><circle cx="${51+x}" cy="${23+y}" r="1.95" fill="${key}" stroke="${rim}" stroke-width=".8"/>`).join("")}`;
+  }
+
+  // 左右耳共用同一個外殼，面板與矽膠耳塞朝向相反。
+  function inzoneArt(side) {
+    const bud = `<g transform="rotate(14 17 32)">
+      <path d="M18 27C26 23 31 26 31 31S26 39 19 36Z" fill="url(#da-w2)" stroke="#929ba8" stroke-width=".7"/>
+      <path d="M5 24C5 9 28 9 28 24C28 31 23 33 23 41C23 54 5 54 5 41Z" fill="url(#da-ceramic)" stroke="#8e99ae" stroke-width=".75"/>
+      <rect x="6.6" y="19" width="14.4" height="28.5" rx="7.2" fill="#f8fbff" stroke="#a3aab4" stroke-width=".55"/>
+      <rect x="7.3" y="19.5" width="13.4" height="27.3" rx="6.7" fill="url(#da-k)"/>
+      <path d="M8 28Q8 19 17 21Q10 21 8 37" fill="#fff" opacity=".32"/>
+      <circle cx="14" cy="40" r="5.1" fill="#121317"/><path d="M10 40H18M11 38H17M11 42H17" stroke="#3a3b43" stroke-width="1.4" stroke-dasharray=".6 1.2"/>
+      <path d="M10 17Q16 11 23 17" stroke="#fff" stroke-linecap="round" stroke-width="1.3" fill="none"/>
+      <circle cx="23" cy="23" r=".95" fill="#959fae"/>
+    </g>`;
+    if (!side) return shadow(52, 27) + pair(bud);
+    return shadow(56, 16) + `<g transform="${side === "right" ? "translate(64 0) scale(-1 1)" : ""} translate(11 -7) scale(1.23)">${bud}</g>`;
+  }
+
+  function airScreen() {
+    return `<defs>
+      <clipPath id="da-air"><rect x="14.4" y="6.9" width="35.2" height="50.2" rx="2.9"/></clipPath>
+      <linearGradient id="da-sky" x2=".7" y2="1"><stop stop-color="#f1fcff"/><stop offset=".38" stop-color="#84d9fd"/><stop offset=".66" stop-color="#3b92f5"/><stop offset="1" stop-color="#072582"/></linearGradient>
+    </defs>
+    <g clip-path="url(#da-air)">
+      <rect x="14" y="6" width="36" height="52" fill="#09205b"/>
+      ${[0,180].map(a=>`<g transform="rotate(${a} 32 32)">
+        <path d="M9 54Q14 26 30 22C40 19 45 12 43 3H9Z" fill="url(#da-sky)"/>
+        <path d="M10 36C18 12 45 17 35 2H10Z" fill="url(#da-sky)" stroke="#d1f6ff" stroke-width=".55"/>
+        <path d="M16 57C16 15 53 32 44 2C59 32 22 23 16 57Z" fill="#86d9ff"/>
+      </g>`).join("")}
+    </g>`;
+  }
+
+  function proScreen() {
+    return `<defs>
+      <clipPath id="da-pro"><rect x="19.45" y="4.95" width="25.1" height="53.6" rx="5.85"/></clipPath>
+      <linearGradient id="da-titanium" x2=".8" y2="1"><stop stop-color="#754934"/><stop offset=".34" stop-color="#ffe6c5"/><stop offset=".6" stop-color="#bd9070"/><stop offset="1" stop-color="#574332"/></linearGradient>
+      <radialGradient id="da-halo"><stop offset=".57" stop-color="#180d0d"/><stop offset=".81" stop-color="#713828"/><stop offset=".95" stop-color="#f6945b"/><stop offset="1" stop-color="#ffe4c0"/></radialGradient>
+    </defs>
+    <g clip-path="url(#da-pro)">
+      <rect x="19" y="4" width="26" height="55" fill="#281211"/>
+      <ellipse cx="26" cy="9" rx="19" ry="16" fill="url(#da-halo)"/>
+      <ellipse cx="46" cy="30" rx="17" ry="18" fill="url(#da-halo)"/>
+      <ellipse cx="19" cy="48" rx="16" ry="17" fill="url(#da-halo)"/>
+      <ellipse cx="46" cy="59" rx="13" ry="15" fill="url(#da-halo)"/>
+    </g>`;
+  }
+
   const MODEL = {
     magicmouse: `${shadow(59, 18)}<g>
       <rect x="16" y="5" width="32" height="55" rx="16" fill="url(#da-silver)"/>
@@ -158,29 +226,14 @@
       ${Array.from({length:8}, (_,i)=>`<path d="M12 ${22+i*2.8}H53" stroke="#969cac" stroke-dasharray="1 2" stroke-width=".65"/>`).join("")}
       <rect x="26" y="26" width="12" height="12" rx="2" fill="#fd5b35"/>
       <path d="M32 29V33M32 35V35.2" stroke="white" stroke-width="2.2" stroke-linecap="round"/></g>`,
-    // PS5 DualSense（珍珠白配色）：珍珠白帶一點粉紫／湖水綠的光澤，
-    // 中間也是淺色，觸控板兩邊有藍色光條，搖桿是淺灰色
-    dualsense: `${shadow(51, 31)}<g>
-      <defs>
-        <linearGradient id="da-pearl" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#f6f4fb"/><stop offset=".3" stop-color="#e6def3"/><stop offset=".55" stop-color="#dde9f1"/><stop offset=".8" stop-color="#cfe3e8"/><stop offset="1" stop-color="#b9c4d6"/>
-        </linearGradient>
-        <linearGradient id="da-pad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#efe9f8"/><stop offset="1" stop-color="#d4d0e6"/></linearGradient>
-        <radialGradient id="da-stick" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#f1f2f6"/><stop offset="1" stop-color="#747b92"/></radialGradient>
-      </defs>
-      <path d="M18 17 h28 c8.5 0 12.5 8 15 19.5 c2.2 10.5 -2.8 15.5 -7.5 13.5 c-4 -1.8 -6 -8.5 -10.5 -8.5 h-22 c-4.5 0 -6.5 6.7 -10.5 8.5 c-4.7 2 -9.7 -3 -7.5 -13.5 C5.5 25 9.5 17 18 17z" fill="url(#da-pearl)" stroke="#83889c" stroke-width=".9"/>
-      <path d="M8 36 c2 -9 5 -15 9 -17" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity=".8"/>
-      <rect x="22" y="17.5" width="20" height="11" rx="2.5" fill="url(#da-pad)" stroke="#b9b6cc" stroke-width=".5"/>
-      <path d="M21.6 19.5 c-.6 3 -.6 6 .3 9 M42.4 19.5 c.6 3 .6 6 -.3 9" fill="none" stroke="#36a3ff" stroke-width="1.3" stroke-linecap="round"/>
-      <path d="M21.6 19.5 c-.6 3 -.6 6 .3 9 M42.4 19.5 c.6 3 .6 6 -.3 9" fill="none" stroke="#36a3ff" stroke-width="3" stroke-linecap="round" opacity=".25"/>
-      <circle cx="25.5" cy="35.5" r="3.9" fill="url(#da-stick)" stroke="#a9adbb" stroke-width=".6"/><circle cx="38.5" cy="35.5" r="3.9" fill="url(#da-stick)" stroke="#a9adbb" stroke-width=".6"/>
-      <circle cx="25.5" cy="35.5" r="2.2" fill="none" stroke="#c9ccd6" stroke-width=".6"/><circle cx="38.5" cy="35.5" r="2.2" fill="none" stroke="#c9ccd6" stroke-width=".6"/>
-      <path d="M30.6 31.5 h2.8" stroke="#8d92a3" stroke-width="1" stroke-linecap="round"/>
-      ${[[0, -3], [3, 0], [0, 3], [-3, 0]].map(([x, y]) => `<rect x="${13.5 + x}" y="${24.6 + y}" width="3" height="2.6" rx=".8" fill="#b2b3cb" stroke="#73778f" stroke-width=".5"/>`).join("")}
-      ${[[0, -3], [3, 0], [0, 3], [-3, 0]].map(([x, y]) => `<circle cx="${49 + x}" cy="${26 + y}" r="1.45" fill="#fff" stroke="#555d76" stroke-width=".85"/>`).join("")}</g>`,
+    inzone: inzoneArt(),
+    inzoneLeft: inzoneArt("left"),
+    inzoneRight: inzoneArt("right"),
+    dualsense: controller(false),
+    dualsenseBlack: controller(true),
     // 羅技 MX Master 3S（淺灰色）：外形照使用者的照片描出來的輪廓；
     // 左下大拇指托是一片往外鼓的白色邊，跟機身之間有一條淡淡的凹槽；下半部稍微暗一點
-    mxmaster: `${shadow(59, 18)}<g>
+    mxmaster: `${shadow(59, 18)}<g transform="rotate(-16 32 32)">
       <defs>
         <linearGradient id="da-mx" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#f1f2f4"/><stop offset="1" stop-color="#b7bfc9"/></linearGradient>
         <linearGradient id="da-mxt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fafbfc"/><stop offset=".7" stop-color="#e7e9ec"/><stop offset="1" stop-color="#d3d7dc"/></linearGradient>
@@ -193,27 +246,35 @@
       <g clip-path="url(#da-mxc)">${[0, 1, 2, 3, 4].map((i) => `<path d="M${10 + i * 1.2} ${38 + i * 4} C${16 + i * 1.2} ${42 + i * 4} ${21 + i * 1.5} ${46 + i * 4} ${26 + i * 1.6} ${52 + i * 4}" fill="none" stroke="#bbc2ce" stroke-width=".78"/>`).join("")}</g>
       <path d="M33.4 4.4 V21.4 M40.6 4.4 V21.4" stroke="#a9b1bf" stroke-width=".82"/>
       <path d="M24.8 24.2 C28.6 23.8 31.4 23 33.4 21.4 M40.6 21.4 C43 23.3 46.4 24.4 50.2 24.4" fill="none" stroke="#a9b1bf" stroke-width=".82"/>
+      <g transform="rotate(-25 21 29)">
+        <rect x="15" y="26" width="12" height="5.4" rx="2.7" fill="#404958"/>
+        <rect x="16" y="26.4" width="8" height="4.6" rx="1.4" fill="url(#da-metal)"/>
+        <path d="M17 27H23" stroke="#596575" stroke-dasharray=".55 .75" stroke-width="3.8" transform="translate(0 1.6)"/>
+      </g>
       <rect x="34" y="8.5" width="6" height="10" rx="1.4" fill="#5d636b"/>
       <rect x="34.7" y="9.1" width="4.6" height="8.8" rx="1" fill="url(#da-mxw)"/>
       ${Array.from({ length: 8 }, (_, i) => `<path d="M34.8 ${10 + i * 1.05} H39.2" stroke="#7b818a" stroke-width=".35"/>`).join("")}
       <rect x="35.4" y="22.4" width="3.2" height="3" rx=".8" fill="#eceef0" stroke="#b5bac1" stroke-width=".5"/>
+      <path d="M27 37Q29 44 43 54M30 35Q32 41 46 50M34 34Q37 40 48 45" stroke="#fff" stroke-width=".85" opacity=".6" fill="none"/>
       <text x="26.2" y="20" font-family="Inter, sans-serif" font-size="3.2" font-weight="600" fill="#606a7d" transform="rotate(-8 26.2 20)">logi</text></g>`,
     // NuPhy Air60（照使用者的影片）：淺灰鋁框、白鍵帽、灰色功能鍵、
     // 黃色空白鍵、紅橘色 Enter、湖水綠 Esc
-    nuphy: `${shadow(47, 30)}<g>
+    nuphy: `${shadow(48, 30)}<g>
+      <rect x="3" y="22" width="58" height="26.3" rx="3" fill="url(#da-metal)" stroke="#808a96" stroke-width=".6"/>
       <defs><linearGradient id="da-alu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6e9ec"/><stop offset="1" stop-color="#b9bfc5"/></linearGradient></defs>
       <rect x="3" y="18.5" width="58" height="28" rx="3" fill="url(#da-alu)" stroke="#8e98a4" stroke-width=".65"/><rect x="4.3" y="19.6" width="55.4" height="25.7" fill="#515d6c" rx="1.6"/>
+      <path d="M3.6 21V25M60.4 21V25" stroke="#03bdf5" stroke-width="1.05" stroke-linecap="round"/>
       ${(() => {
         const W = "#f7f7f5", G = "#a3abb1", out = [];
         const key = (x, y, w, c) => out.push(`<rect x="${x.toFixed(2)}" y="${y}" width="${w.toFixed(2)}" height="4" rx=".8" fill="${c}" stroke="rgba(0,0,0,.16)" stroke-width=".35"/><rect x="${(x + .5).toFixed(2)}" y="${y + .4}" width="${(w - 1).toFixed(2)}" height="2.6" rx=".6" fill="#fff" opacity="${c === W ? .55 : .18}"/>`);
         const u = 3.6, x0 = 5, step = 0.62;
         // 每一列：[寬度(單位), 顏色]
         const rows = [
-          [[1, "#5cc8b9"], ...Array(12).fill([1, W]), [2, G]],
+          [[1, "#249c99"], ...Array(12).fill([1, W]), [2, G]],
           [[1.5, G], ...Array(12).fill([1, W]), [1.5, W]],
-          [[1.75, G], ...Array(11).fill([1, W]), [2.25, "#ea5a3d"]],
+          [[1.75, G], ...Array(11).fill([1, W]), [2.25, "#c82029"]],
           [[2.25, G], ...Array(10).fill([1, W]), [1.75, G], [1, G]],
-          [[1.25, G], [1.25, G], [1.25, G], [6.25, "#f4c04b"], [1, G], [1, G], [1, G], [1, G], [1, G]],
+          [[1.25, G], [1.25, G], [1.25, G], [6.25, "#ffbf36"], [1, G], [1, G], [1, G], [1, G], [1, G]],
         ];
         rows.forEach((r, ri) => {
           let x = x0;
@@ -223,14 +284,14 @@
         return out.join("");
       })()}</g>`,
     ipad: `${shadow(59.5, 23)}
-      <rect x="12" y="4.5" width="40" height="55" rx="5.2" fill="#0b0c11" stroke="url(#da-rim)" stroke-width="1.35"/>
-      ${display(14.5, 7, 35, 50, 2.9)}
+      <rect x="12" y="4.5" width="40" height="55" rx="5.2" fill="#0b0c11" stroke="url(#da-silver)" stroke-width="1.35"/>
+      ${airScreen()}
       <circle cx="50.8" cy="32" r=".62" fill="#495465"/>
       <rect x="25.5" y="54.4" width="13" height="1" rx=".5" fill="#fff" opacity=".9"/>`,
     iphone: `${shadow(60, 16)}
-      <path d="M17.6 15v3m0 4v6m0 3v6M46.4 22v10" stroke="#7c8491" stroke-width="1.65" stroke-linecap="round"/>
-      <rect x="18" y="3.5" width="28" height="56.5" rx="7.2" fill="#0e0b11" stroke="url(#da-silver)" stroke-width="1.35"/>
-      ${display(19.6, 5.1, 24.8, 53.3, 5.75, true)}
+      <path d="M17.6 15v3m0 4v6m0 3v6M46.4 22v10m0 10v6" stroke="#7c8491" stroke-width="1.65" stroke-linecap="round"/>
+      <rect x="18" y="3.5" width="28" height="56.5" rx="7.2" fill="#0e0b11" stroke="url(#da-titanium)" stroke-width="1.35"/>
+      ${proScreen()}
       <rect x="26.7" y="7" width="10.6" height="3.1" rx="1.55" fill="#090813"/>
       <rect x="26.5" y="55.6" width="11" height="1" rx=".5" fill="white"/>`,
     airpodsmax: `${shadow(57, 27)}
@@ -273,7 +334,8 @@
   };
   // 先分種類再選型號，避免充電盒、耳罩或名稱含 iPhone 的周邊誤用手機與耳塞圖。
   const MODEL_MATCH = {
-    gamepad: [[/dualsense|ps5.*controller/i, "dualsense"], [/xbox/i, "xbox"]],
+    inzone: [[/inzone[ -]*buds|wf[ -]?g700n/i, "inzone"]],
+    gamepad: [[/dualsense|ps5/i, "dualsense"], [/xbox/i, "xbox"]],
     mouse: [[/mx[ -]?master/i, "mxmaster"], [/magic[ -]?mouse/i, "magicmouse"]],
     speaker: [[/homepod/i, "homepod"], [/jbl.*(?:flip|charge|xtreme)/i, "portable"]],
     keyboard: [[/magic[ -]?keyboard/i, "magicboard"], [/nuphy|air\s?(60|75|96)|halo\s?(65|75|96)/i, "nuphy"]],
@@ -285,13 +347,15 @@
   ART.headset = ART.headphones;
   // 只掛入該型號會用到的漸層；快取鍵取自固定圖庫，不儲存裝置名稱。
   const cache = new Map();
-  function artwork(name, type) {
-    const model = Object.hasOwn(MODEL_MATCH, type) && MODEL_MATCH[type].find(([pattern]) => pattern.test(name))?.[1];
+  function artwork(name, type, preferred) {
+    const model = type === "inzone" && ["inzoneLeft", "inzoneRight"].includes(preferred) ? preferred
+      : type === "gamepad" && ["dualsense", "dualsenseBlack"].includes(preferred) ? preferred
+      : Object.hasOwn(MODEL_MATCH, type) && MODEL_MATCH[type].find(([pattern]) => pattern.test(name))?.[1];
     const drawing = model ? MODEL[model] : Object.hasOwn(ART, type) ? ART[type] : ART.other;
     const key = model || (Object.hasOwn(ART, type) ? type : "other");
     if (!cache.has(key)) {
       const defs = Object.entries(gradients).filter(([id]) => drawing.includes(`url(#${id})`)).map(([, svg]) => svg).join("");
-      cache.set(key, `<svg class="art" viewBox="0 0 64 64" aria-hidden="true"><defs>${defs}</defs>${drawing}</svg>`);
+      cache.set(key, `<svg class="art" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true"><defs>${defs}</defs>${drawing}</svg>`);
     }
     return cache.get(key);
   }

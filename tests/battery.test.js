@@ -10,7 +10,7 @@ const end = host.indexOf("\n};", host.indexOf("WIDGETS.battery =")) + 3;
 
 function setup(items) {
   const store = { devices: items.map((it, id) => ({ id, connected: true, ...it })), batteryPrefs: {} };
-  const ctx = { store, WIDGETS: {}, esc: String, setHTML: (pane, html) => { pane.html = html; } };
+  const ctx = { store, WIDGETS: {}, esc: String, icon: () => "", setHTML: (pane, html) => { pane.html = html; } };
   vm.runInNewContext(devices + "\n" + host.slice(start, end), ctx);
   return {
     store,
@@ -73,4 +73,27 @@ test("percentage and list layouts keep their existing charging indicators", () =
   }
   assert.match(render({}, "m"), /class="bbig">90%/);
   assert.match(render({}, "l"), /bglyph charging/);
+});
+
+test("INZONE USB shows the lower earbud and separate case without guessed charging or alerts", () => {
+  const main = fs.readFileSync(require.resolve("../main.js"), "utf8");
+  const ctx = {};
+  vm.runInNewContext(main.slice(main.indexOf("function addInzoneBattery("), main.indexOf("function handleDevices(")), ctx);
+  const { store, render } = setup([]);
+  const update = levels => {
+    store.devices = [{ id: "USB-INZONEBUDS", name: "INZONE Buds", connected: true }];
+    ctx.addInzoneBattery(store.devices, levels);
+    assert.ok(store.devices.every(d => d.passive));
+    return render({}, "m");
+  };
+  const both = update([30, 75, 20]);
+  assert.match(both, /INZONE Buds 30% · 左耳 30% · 右耳 75%/);
+  assert.match(both, /INZONE Buds 充電盒 20%/);
+  const single = update([null, 75, 30]);
+  assert.match(single, /INZONE Buds 75% · 左耳 — · 右耳 75%/);
+  assert.doesNotMatch(single, /bbolt/);
+  assert.match(update([0, 100, 255]), /INZONE Buds 0%/);
+  assert.equal(store.devices.length, 1);
+  assert.doesNotMatch(update(null), /INZONE Buds/);
+  assert.doesNotMatch(update([-1, 101, null]), /INZONE Buds/);
 });

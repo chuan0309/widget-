@@ -88,7 +88,7 @@ contextBridge.exposeInMainWorld("api", {
   mgrSet: (patch) => ipcRenderer.invoke("mgr:set", patch),
   mgrResetPositions: () => ipcRenderer.send("mgr:reset-positions"),
   mgrShowWidgets: () => ipcRenderer.send("mgr:show-widgets"),
-  mgrTestPopup: () => ipcRenderer.send("mgr:test-popup"),
+  mgrTestPopup: (id) => ipcRenderer.send("mgr:test-popup", id),
   mgrOpenFolder: () => ipcRenderer.send("mgr:open-folder"),
   mgrQuit: () => ipcRenderer.send("mgr:quit"),
   updateGet: () => ipcRenderer.invoke("update:get"),

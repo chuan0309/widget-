@@ -8,12 +8,14 @@ function render(device) {
   if (!device) return;
   const low = device.alert === "low";
   notch.classList.toggle("low", low);
-  $("name").textContent = device.name; // 直接用 Windows 裡的名稱
+  $("name").textContent = device.name;
   const charging = device.charging === true;
-  $("sub").textContent = low ? "電量偏低，記得充電" : charging ? "充電中" : "已連線";
+  const sides = [["左", device.left], ["右", device.right]].filter(([, n]) => Number.isInteger(n) && n >= 0 && n <= 100);
+  $("sub").textContent = device.preview ? "通知預覽" : low ? "電量偏低，記得充電" : charging ? "充電中" : (device.joined || "") + "已連線";
   // 同一次通知的電量更新沿用現有圖稿，避免反覆建立 SVG、重播入場動畫。
   const dev = $("dev");
-  const art = device.pic || deviceArtFor(device.name, deviceType(device.name, device.cod));
+  const artwork = sides.length === 1 ? (device.left != null ? "inzoneLeft" : "inzoneRight") : device.artwork;
+  const art = device.pic || deviceArtFor(device.name, deviceType(device.name, device.cod), artwork);
   if (dev.dataset.deviceId !== String(device.id) || dev.currentArt !== art) {
     dev.dataset.deviceId = String(device.id);
     dev.currentArt = art;
@@ -31,8 +33,15 @@ function render(device) {
   // 充電中：圓環一定是綠色，中間一個閃電
   const bolt = charging ? `<svg class="bolt" viewBox="0 0 12 18"><path d="M7.2 0 0 10.2h4.6L3.6 18 12 7.2H7.1z"/></svg>` : "";
   const C = 2 * Math.PI * 11.4;
-  $("batt").innerHTML = b == null ? "" : `<span class="ring ${charging ? "charging" : b <= 20 ? "low" : ""}"><svg class="r" viewBox="0 0 26 26"><circle class="track" cx="13" cy="13" r="11.4"/><circle class="fill" cx="13" cy="13" r="11.4" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}"/></svg>${bolt}</span>${b}%`;
-  return () => { const f = $("batt").querySelector(".fill"); if (f) f.style.strokeDashoffset = String(C * (1 - Math.max(0, Math.min(100, b)) / 100)); };
+  const ring = (label, value) => `<span class="ring ${charging ? "charging" : value <= 20 ? "low" : ""}"><svg class="r" viewBox="0 0 26 26"><circle class="track" cx="13" cy="13" r="11.4"/><circle class="fill" cx="13" cy="13" r="11.4" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}"/></svg>${bolt}${label ? `<small>${label}</small>` : ""}</span>${value}%`;
+  const levels = sides.length ? sides : b == null ? [] : [["", b]];
+  $("batt").innerHTML = levels.map(([label, value]) => ring(label, value)).join("");
+  return () => {
+    $("batt").querySelectorAll(".fill").forEach((f, i) => {
+      const value = levels[i]?.[1] ?? 0;
+      f.style.strokeDashoffset = String(C * (1 - Math.max(0, Math.min(100, value)) / 100));
+    });
+  };
 }
 
 // 透明：通知後面放一塊模糊的桌布（跟小組件的玻璃一樣）；桌布那一塊很亮就換黑字

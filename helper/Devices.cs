@@ -34,7 +34,7 @@ public static class Devices {
   }
 
   // gatt: battery of a connected LE device (or null). dualSense: PlayStation controller battery (or -1)
-  public static List<Device> Build(IEnumerable<Node> nodes, IEnumerable<Node> audio, Func<string, int?> gatt, Func<int> dualSense) {
+  public static List<Device> Build(IEnumerable<Node> nodes, IEnumerable<Node> audio, Func<string, int?> gatt, Func<string, int> dualSense) {
     var byId = new Dictionary<string, Device>();
     foreach (Node n in nodes) {
       string mac = Mac(n.Id);
@@ -85,10 +85,11 @@ public static class Devices {
     }
 
     // PlayStation controllers: read the battery the way Steam does (see DualSense)
-    var ds = list.Where(d => d.Connected && d.Battery == null && Regex.IsMatch(d.Name, "DualSense|Wireless Controller", I)).ToList();
-    if (ds.Count > 0) {
-      int level = dualSense();
-      if (level >= 0) foreach (Device d in ds) d.Battery = level;
+    var ds = list.Where(d => d.Connected && Regex.IsMatch(d.Name, "DualSense|Wireless Controller", I)).ToList();
+    // HID reports the first controller only. Never share it across multiple controllers.
+    if (ds.Count == 1 && ds[0].Battery == null) {
+      int level = dualSense(ds[0].Id);
+      if (level >= 0) ds[0].Battery = level;
     }
     return list;
   }
