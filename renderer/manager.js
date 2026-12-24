@@ -257,20 +257,6 @@ function renderDevices() {
       select.onchange = () => save({ bluetooth: { artwork: { [d.id]: select.value } } }, "已更新通知圖示");
       row.insertBefore(select, button);
     }
-    // 卡片通知裡的產品：原本的圖，或會轉的動畫
-    const artwork = state.settings.bluetooth.artwork?.[d.id], motions = deviceMotions(title, type, artwork);
-    if (motions.length) {
-      const kind = notificationKind(d), pick = document.createElement("select");
-      pick.className = "select";
-      pick.setAttribute("aria-label", "卡片通知的產品畫面 " + d.name + suffix);
-      for (const m of ["still", ...motions]) pick.add(new Option({ still: "原本的圖", gemini: "Gemini 旋轉", "3d": "3D 旋轉" }[m], m));
-      pick.value = deviceMotion(title, type, artwork, state.motion?.[kind]);
-      pick.onchange = async () => {
-        await save({ bluetooth: { motion: { [kind]: pick.value } } }, `已改成「${pick.selectedOptions[0].text}」`);
-        window.api.mgrTestPopup(d.id);
-      };
-      row.insertBefore(pick, button);
-    }
     row.querySelector("input").addEventListener("change", (e) =>
       save({ bluetooth: { mute: { [d.id]: !e.target.checked } } }, e.target.checked ? "會通知" : "不會再通知這台"));
     return row;
