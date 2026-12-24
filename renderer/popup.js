@@ -12,7 +12,35 @@ function stopSpin() {
   curSpin = null;
 }
 
-function render(device) {
+// 這台裝置要用哪個圖、哪支動畫
+const brokenSpins = new Set(); // 播不出來的就不再試，直接用畫的
+function artFor(device) {
+  const sides = [device.left, device.right].filter((n) => Number.isInteger(n) && n >= 0 && n <= 100);
+  const artwork = sides.length === 1 ? (device.left != null ? "inzoneLeft" : "inzoneRight") : device.artwork;
+  const type = deviceType(device.name, device.cod);
+  const spin = device.shape === "card" ? deviceSpinFor(device.name, type, artwork) : null;
+  return { spin: brokenSpins.has(spin) ? null : spin, drawn: () => deviceArtFor(device.name, type, artwork) };
+}
+// 先在看不見的地方把動畫準備好（讀檔、解碼、畫好第一格）再換卡片；
+// 以前是先換再準備，換裝置時產品會空白一下
+async function prepareSpin(device) {
+  const dev = $("dev"), { spin } = artFor(device);
+  if (!spin || (dev.dataset.deviceId === String(device.id) && dev.currentArt === spin)) return null;
+  document.body.classList.add("card"); // 尺寸要照卡片的算
+  const canvas = document.createElement("canvas");
+  canvas.className = "art spin";
+  canvas.style.cssText = "position:absolute;visibility:hidden";
+  dev.append(canvas);
+  const player = createSpin(canvas, () => window.api.spinLoad(spin));
+  const bad = () => brokenSpins.add(spin);
+  player.ready.catch(bad);
+  player.broken.catch(bad);
+  await Promise.race([player.ready.catch(() => {}), new Promise((r) => setTimeout(r, 1000))]);
+  if (brokenSpins.has(spin)) { player.stop(); canvas.remove(); return null; }
+  return { spin, canvas, player, drop() { player.stop(); canvas.remove(); } };
+}
+
+function render(device, ready) {
   if (!device) return;
   const low = device.alert === "low";
   notch.classList.toggle("low", low);
@@ -22,28 +50,26 @@ function render(device) {
   $("sub").textContent = device.preview ? "通知預覽" : low ? "電量偏低，記得充電" : charging ? "充電中" : (device.joined || "") + "已連線";
   // 同一次通知的電量更新沿用現有圖稿，避免反覆建立 SVG、重播入場動畫。
   const dev = $("dev");
-  const artwork = sides.length === 1 ? (device.left != null ? "inzoneLeft" : "inzoneRight") : device.artwork;
-  const card = device.shape === "card";
-  document.body.classList.toggle("card", card);
-  const type = deviceType(device.name, device.cod);
-  const spin = card ? deviceSpinFor(device.name, type, artwork) : null;
+  document.body.classList.toggle("card", device.shape === "card");
+  const { spin, drawn } = artFor(device);
   const pic = spin ? "" : device.pic;
-  const art = spin || pic || deviceArtFor(device.name, type, artwork);
+  const art = spin || pic || drawn();
   if (dev.dataset.deviceId !== String(device.id) || dev.currentArt !== art) {
     dev.dataset.deviceId = String(device.id);
     dev.currentArt = art;
-    dev.innerHTML = pic ? `<img class="art" alt="">` : spin ? `<canvas class="art spin"></canvas>` : art;
-    if (pic) dev.firstChild.src = art;
     stopSpin();
-    if (spin) {
-      const mine = curSpin = createSpin(dev.firstChild, () => window.api.spinLoad(spin));
-      const drawn = () => { // 動畫播不出來就用畫的
+    if (spin && ready) {
+      ready.canvas.style.cssText = "";
+      dev.replaceChildren(ready.canvas);
+      const mine = curSpin = ready.player;
+      mine.broken.catch(() => { // 播到一半壞掉就用畫的
         if (curSpin !== mine) return;
         stopSpin();
-        dev.innerHTML = deviceArtFor(device.name, type, artwork);
-      };
-      mine.ready.catch(drawn);
-      mine.broken.catch(drawn);
+        dev.innerHTML = dev.currentArt = drawn();
+      });
+    } else {
+      dev.innerHTML = pic ? `<img class="art" alt="">` : spin ? drawn() : art;
+      if (pic) dev.firstChild.src = art;
     }
   }
   const glass = device.theme === "glass" || device.theme === "smoke";
@@ -149,10 +175,11 @@ let opening = 0;
 async function open(device) {
   const id = ++opening;
   clearTimeout(closeTimer);
-  const fillRing = render(device);
+  const ready = await prepareSpin(device);
+  if (id !== opening) { ready?.drop(); return; } // 準備的時候又來一個新的
+  const fillRing = render(device, ready);
   const fontReady = document.fonts.load(`700 15px "Noto Sans TC"`, device.name || "").catch(() => {});
-  const spinReady = curSpin && Promise.race([curSpin.ready.catch(() => {}), new Promise((r) => setTimeout(r, 400))]);
-  await Promise.all([Promise.race([fontReady, new Promise((r) => setTimeout(r, 120))]), spinReady]);
+  await Promise.race([fontReady, new Promise((r) => setTimeout(r, 120))]);
   notch.getBoundingClientRect(); // 先排版
   await nextFrame(); await nextFrame();
   if (id !== opening) return;
