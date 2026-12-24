@@ -461,7 +461,7 @@ function ensurePopup() {
   });
   popup.webContents.on("did-fail-load", (_e, code, desc) => log("popup load failed", code, desc));
   popup.webContents.on("render-process-gone", (_e, d) => log("popup renderer gone", d));
-  { const win = popup; popup.on("closed", () => { if (popup === win) { popup = null; popupReady = false; } }); }
+  { const win = popup; popup.on("closed", () => { if (popup === win) { popup = null; popupReady = popupOnScreen = false; } }); }
   return popup;
 }
 
@@ -522,6 +522,7 @@ function popupGlass() {
 // 通知後面真正的畫面：通知後面常常是瀏覽器之類的視窗，不是桌布，拿桌布來模糊顏色會對不上。
 // 所以通知跳出來之前，先截一小塊通知後面的螢幕（反正要模糊，縮成 1/4 就夠）
 let behindShot = null, popupCapturing = null, shotSeq = 0;
+let popupOnScreen = false; // 卡片還在畫面上（包含正在收）：這時截圖會截到卡片自己
 async function captureBehind() {
   const d = screen.getPrimaryDisplay(), b = d.bounds, M = 40, k = 0.25;
   const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: Math.round(b.width * k), height: Math.round(b.height * k) } });
@@ -551,13 +552,14 @@ function sendPopup() {
   if (!popupDevice || !popupReady || popupCapturing || !popup || popup.isDestroyed()) return;
   placePopup();
   popup.setAlwaysOnTop(true, "screen-saver"); // 全螢幕程式之後也要在最上面
+  popupOnScreen = true;
   popup.webContents.send("popup:device", popupPayload(popupDevice));
 }
 function showPopup(device) {
   if (!notificationKind(device)) return;
   log("popup", device?.name, { exists: !!(popup && !popup.isDestroyed()), ready: popupReady });
-  // 上一個通知還開著：後面那塊會截到通知自己，沿用上一張截圖
-  const stillOpen = !!popupDevice && !!behindShot;
+  // 上一個通知還在畫面上：後面那塊會截到通知自己，沿用上一張截圖（上次沒截到就用桌布）
+  const stillOpen = popupOnScreen && !!popup && !popup.isDestroyed();
   popupDevice = device;
   clearTimeout(popupTimer);
   clearTimeout(popupKill);
@@ -576,8 +578,8 @@ function showPopup(device) {
 
 function hidePopup() {
   clearTimeout(popupTimer);
-  popupDevice = null;
-  behindShot = popupCapturing = null;
+  popupDevice = popupCapturing = null;
+  setTimeout(() => { if (!popupDevice) { popupOnScreen = false; behindShot = null; } }, 1200); // 等收起來的動畫跑完
   if (popup && !popup.isDestroyed()) {
     popup.setIgnoreMouseEvents(true, { forward: true });
     popup.webContents.send("popup:close");
@@ -590,6 +592,13 @@ function schedulePopupKill() {
   popupKill = setTimeout(() => { if (!popupDevice && popup && !popup.isDestroyed()) popup.destroy(); }, 60000);
 }
 
+// 產品旋轉動畫的檔案（只給 renderer/spin 裡的）
+ipcMain.handle("spin:load", (_e, file) => {
+  if (!/^spin\/\w+\.ivf$/.test(file)) throw new Error("bad spin file");
+  return fs.promises.readFile(path.join(__dirname, "renderer", file));
+});
+// 動畫播完記一筆：畫了幾格、等了幾次，之後說卡才有數字可以查
+ipcMain.on("spin:stats", (_e, s) => log("popup spin", { drawn: Number(s?.drawn), held: Number(s?.held), late: Number(s?.late) }));
 ipcMain.on("popup:mouse", (_e, inside) => popup?.setIgnoreMouseEvents(!inside, { forward: true }));
 
 /* ───────── 背景小幫手（一個程式負責藍牙、正在播放、固定到桌面）───────── */
@@ -896,6 +905,8 @@ let inzoneLevels = null;
 let initialInzone = false;
 function handleInzone(values) {
   const previous = devices.find(d => d.id === "USB-INZONEBUDS");
+  const sides = (v) => Array.isArray(v) ? v.map((n) => n == null ? "-" : "on").join() : "none";
+  if (sides(values) !== sides(inzoneLevels)) log("inzone left,right,case", JSON.stringify(values)); // 左右耳判斷不對時可以查
   inzoneLevels = values;
   if (firstSnapshot) return;
   evaluateDevices();
@@ -1151,6 +1162,7 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
     // 兩種外型的視窗大小、位置不一樣：關掉，下次通知再用新的大小建
     clearTimeout(popupTimer);
     popupDevice = behindShot = popupCapturing = null;
+    popupOnScreen = false;
     if (popup && !popup.isDestroyed()) popup.destroy();
     popup = null; popupReady = false;
   }
@@ -1564,7 +1576,7 @@ ipcMain.handle("google:calendars", async () => {
   catch (e) { return { error: e.message, loginExpired: !!e.loginExpired }; }
 });
 ipcMain.handle("google:choose", (_e, id, on) => { google.chooseCalendar(String(id), !!on); return calendar.refresh(); });
-ipcMain.on("popup:close", () => { clearTimeout(popupTimer); popupDevice = behindShot = popupCapturing = null; popup?.setIgnoreMouseEvents(true, { forward: true }); schedulePopupKill(); }); // 瀏海收回去了
+ipcMain.on("popup:close", () => { clearTimeout(popupTimer); popupDevice = behindShot = popupCapturing = null; popupOnScreen = false; popup?.setIgnoreMouseEvents(true, { forward: true }); schedulePopupKill(); }); // 瀏海收回去了
 
 /* ───────── 智慧家庭：Philips Hue（本機 Bridge） ───────── */
 const hue = createHue(settings, saveSettings, log);

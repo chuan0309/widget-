@@ -4,6 +4,14 @@ const notch = $("notch");
 const SHOW_MS = 4500, CARD_MS = 8000; // 打開後停多久（卡片久一點，看得到產品轉一圈）
 let closeTimer = null;
 
+let curSpin = null; // 正在轉的產品動畫
+function stopSpin() {
+  if (!curSpin) return;
+  if (curSpin.stats.drawn > 1) window.api.spinStats(curSpin.stats);
+  curSpin.stop();
+  curSpin = null;
+}
+
 function render(device) {
   if (!device) return;
   const low = device.alert === "low";
@@ -24,13 +32,19 @@ function render(device) {
   if (dev.dataset.deviceId !== String(device.id) || dev.currentArt !== art) {
     dev.dataset.deviceId = String(device.id);
     dev.currentArt = art;
-    dev.innerHTML = pic ? `<img class="art" alt="">` : spin ? `<video class="art spin" loop muted playsinline preload="auto"></video>` : art;
-    if (pic || spin) dev.firstChild.src = art;
-    // 蘋果的產品轉一圈 6 秒；片長差一點的調成一樣
-    if (spin) dev.firstChild.onloadedmetadata = (e) => { const v = e.target; if (v.duration > 5 && v.duration < 8) v.playbackRate = v.duration / 6; };
-    if (spin) dev.firstChild.onerror = () => { // 動畫播不出來就用畫的
-      if (dev.currentArt === art) dev.innerHTML = deviceArtFor(device.name, type, artwork);
-    };
+    dev.innerHTML = pic ? `<img class="art" alt="">` : spin ? `<canvas class="art spin"></canvas>` : art;
+    if (pic) dev.firstChild.src = art;
+    stopSpin();
+    if (spin) {
+      const mine = curSpin = createSpin(dev.firstChild, () => window.api.spinLoad(spin));
+      const drawn = () => { // 動畫播不出來就用畫的
+        if (curSpin !== mine) return;
+        stopSpin();
+        dev.innerHTML = deviceArtFor(device.name, type, artwork);
+      };
+      mine.ready.catch(drawn);
+      mine.broken.catch(drawn);
+    }
   }
   const glass = device.theme === "glass" || device.theme === "smoke";
   const body = document.body;
@@ -38,7 +52,7 @@ function render(device) {
   body.classList.toggle("glass", glass);
   body.classList.toggle("smoke", device.theme === "smoke");
   if (glass) body.style.setProperty("--t", String(Math.max(0, Math.min(100, device.tint ?? 30)) / 100));
-  setGlass(glass ? device.glass : null);
+  setGlass(glass && device.glass ? { ...device.glass, tint: device.tint } : null);
   const b = device.battery;
   // 充電中：圓環一定是綠色，中間一個閃電
   const bolt = charging ? `<svg class="bolt" viewBox="0 0 12 18"><path d="M7.2 0 0 10.2h4.6L3.6 18 12 7.2H7.1z"/></svg>` : "";
@@ -63,6 +77,7 @@ function setGlass(g) {
   document.body.classList.toggle("no-wall", !g);
   glassKey = key;
   el.style.cssText = "";
+  el.replaceChildren();
   document.body.classList.remove("glass-light", "mixed");
   if (!g) return;
   // 位置是對整個通知視窗算的，換成對瀏海本身（瀏海在視窗裡置中、貼著上緣）
@@ -82,6 +97,7 @@ function setGlass(g) {
   };
   img.onload = () => {
     if (glassKey !== key) return;
+    if (!g.tile) bakeGlass(el, img, g.x - ox + GLASS_BLEED, g.y - oy + GLASS_BLEED, g.w, g.h);
     // 量瀏海後面那一塊的平均亮度
     const c = document.createElement("canvas");
     c.width = 40; c.height = 8;
@@ -92,6 +108,19 @@ function setGlass(g) {
     lumOf(ctx.getImageData(0, 0, 40, 8).data);
   };
   img.src = g.url;
+}
+// 模糊先算好畫成一張固定的圖；用 CSS 濾鏡的話，產品在上面轉的時候後面那塊可能每一格都要重算
+function bakeGlass(el, img, x, y, w, h) {
+  const c = document.createElement("canvas");
+  c.width = el.offsetWidth; c.height = el.offsetHeight;
+  const ctx = c.getContext("2d");
+  if (!ctx) return;
+  ctx.filter = getComputedStyle(el).filter;
+  ctx.drawImage(img, x, y, w, h);
+  c.style.cssText = "display:block;width:100%;height:100%";
+  el.replaceChildren(c);
+  el.style.backgroundImage = "none";
+  el.style.filter = "none";
 }
 const GLASS_BLEED = 40; // 模糊的那塊比瀏海大一圈，邊緣才不會變淡
 function lumOf(data, color) {
@@ -122,10 +151,8 @@ async function open(device) {
   clearTimeout(closeTimer);
   const fillRing = render(device);
   const fontReady = document.fonts.load(`700 15px "Noto Sans TC"`, device.name || "").catch(() => {});
-  const video = $("dev").querySelector("video");
-  const videoReady = !video || video.readyState >= 2 ? null
-    : new Promise((r) => { video.onloadeddata = r; setTimeout(r, 400); });
-  await Promise.all([Promise.race([fontReady, new Promise((r) => setTimeout(r, 120))]), videoReady]);
+  const spinReady = curSpin && Promise.race([curSpin.ready.catch(() => {}), new Promise((r) => setTimeout(r, 400))]);
+  await Promise.all([Promise.race([fontReady, new Promise((r) => setTimeout(r, 120))]), spinReady]);
   notch.getBoundingClientRect(); // 先排版
   await nextFrame(); await nextFrame();
   if (id !== opening) return;
@@ -133,7 +160,7 @@ async function open(device) {
   await nextFrame();
   notch.classList.add("open");
   fillRing?.();
-  if (video && !matchMedia("(prefers-reduced-motion: reduce)").matches) video.play().catch(() => {});
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) curSpin?.play();
   closeTimer = setTimeout(close, device.shape === "card" ? CARD_MS : SHOW_MS);
 }
 // 常用的字先載好（第一次跳通知就不用等）
@@ -143,14 +170,15 @@ function close() {
   clearTimeout(closeTimer);
   notch.classList.remove("open");
   // 先縮回小瀏海，再收進螢幕上緣，最後告訴主程式把視窗藏起來
-  setTimeout(() => notch.classList.remove("pill"), 380);
+  // 收到一半又跳新通知（opening 變了）就都不做，不然會把新的那張當成已經收起來
   const id = opening;
+  setTimeout(() => { if (id === opening) notch.classList.remove("pill"); }, 380);
   setTimeout(() => {
     // 收起來後把動畫放掉，不佔記憶體；這段時間又跳新通知就留著
     const dev = $("dev");
-    if (id === opening && dev.querySelector("video")) { dev.innerHTML = ""; dev.currentArt = null; }
+    if (id === opening && curSpin) { stopSpin(); dev.innerHTML = ""; dev.currentArt = null; }
   }, 850);
-  setTimeout(() => window.api.closePopup(), 900);
+  setTimeout(() => { if (id === opening) window.api.closePopup(); }, 900);
 }
 
 window.api.onPopupDevice((d) => (d ? open(d) : null));
