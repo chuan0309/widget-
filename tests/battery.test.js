@@ -97,3 +97,29 @@ test("INZONE USB shows the lower earbud and separate case without guessed chargi
   assert.doesNotMatch(update(null), /INZONE Buds/);
   assert.doesNotMatch(update([-1, 101, null]), /INZONE Buds/);
 });
+
+test("the most recently connected device comes first, and nothing rotates", () => {
+  const main = fs.readFileSync(require.resolve("../main.js"), "utf8");
+  const ctx = {};
+  vm.runInNewContext(main.slice(main.indexOf("const STARTUP_MS"), main.indexOf("function evaluateDevices(")), ctx);
+  const recent = { a: 100, b: 200 };
+  const dev = (id, extra) => ({ id, name: id, battery: 50, connected: true, ...extra });
+  const T = 1e6;
+  let prev = [], cur;
+  const step = (now, list) => { cur = list; const changed = ctx.stampRecent(cur, prev, now, recent); prev = cur; return changed; };
+  assert.equal(step(T, [dev("a"), dev("b")]), false); // 開程式時本來就連著的，沿用上次的順序
+  assert.equal(step(T + 5e3, [dev("a"), dev("b"), dev("c", { reportedAt: 150 })]), true);
+  assert.deepEqual(cur.map(d => d.since), [100, 200, 150]);
+  assert.equal(step(T + 60e3, [dev("a", { connected: false }), dev("b"), dev("c", { reportedAt: 150 })]), false);
+  step(T + 90e3, [dev("a"), dev("b"), dev("c", { reportedAt: 150 })]); // a 重新連上
+  assert.equal(recent.a, T + 90e3);
+  step(T + 95e3, [dev("a"), dev("b"), dev("c", { reportedAt: T + 94e3 })]); // c 又回報
+  step(T + 99e3, [dev("a"), dev("b"), dev("c", { reportedAt: T + 94e3 }), dev("d"), dev("e")]);
+  const { store, render } = setup([]);
+  store.devices = cur;
+  store.batteryPrefs.order = ["b", "a"];
+  const shown = html => [...html.matchAll(/batt-cell" title="(\w)/g)].map(m => m[1]).join("");
+  const html = render({});
+  assert.equal(shown(html), "deca"); // b 最久沒用，放不下
+  assert.doesNotMatch(html, /class="dots"/);
+});

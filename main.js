@@ -922,6 +922,25 @@ function handleDevices(raw) {
   evaluateDevices();
 }
 
+// 電量小組件的順序（跟 iPhone 一樣，最近用的在前面）：記住每台最近一次連上、或捷徑回報的時間
+// 剛開程式的 30 秒內，裝置是陸續被找到的，不是剛連上，沿用上次記的時間
+const STARTUP_MS = 30e3;
+let recentFrom = 0;
+function stampRecent(next, previous, now, recent) {
+  recentFrom ||= now;
+  const was = new Set(previous.filter((d) => d.connected).map((d) => d.id));
+  let changed = false;
+  for (const d of next) {
+    if (!d.connected) continue;
+    const old = recent[d.id] || 0;
+    let at = Math.max(old, d.reportedAt || 0);
+    if (!was.has(d.id) && now - recentFrom > STARTUP_MS) at = now;
+    if (at !== old) { recent[d.id] = at; changed = true; }
+    d.since = at;
+  }
+  return changed;
+}
+
 function evaluateDevices() {
   const now = Date.now();
   for (const d of rawDevices) {
@@ -936,6 +955,7 @@ function evaluateDevices() {
   addInzoneBattery(next, inzoneLevels);
   mergePushed(next, phonePush.list());
   next.push(...podsDevices(now, next));
+  if (stampRecent(next, devices, now, (settings.batteryWidget.recent ||= {}))) saveSettings();
 
   const wasConnected = new Set(devices.filter((d) => d.connected && !d.passive).map((d) => d.id));
   devices = next;

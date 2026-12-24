@@ -303,22 +303,13 @@ function renderBatteryList() {
   const prefs = state.settings.batteryWidget || { hidden: {}, order: [] };
   $("battSmall").value = prefs.small || "ios";
   const known = [...state.devices];
-  const order = (prefs.order || []).filter((id) => known.some((d) => d.id === id));
-  for (const d of known.sort((a, b) => a.name.localeCompare(b.name))) if (!order.includes(d.id)) order.push(d.id);
+  // 跟小組件同一個順序：最近連上或使用的在最前面
+  const order = known.sort((a, b) => Number(b.connected) - Number(a.connected) || (b.since || 0) - (a.since || 0) || a.name.localeCompare(b.name)).map((d) => d.id);
   if (order.length === 0) {
     $("battList").innerHTML = `<div class="row"><span class="row-text"><small>還沒有偵測到裝置</small></span></div>`;
     return;
   }
-  const move = (i, dir) => {
-    const next = [...order];
-    [next[i], next[i + dir]] = [next[i + dir], next[i]];
-    save({ batteryWidget: { order: next } });
-  };
-  if (!$("battList").dataset.sortable) {
-    $("battList").dataset.sortable = "1";
-    makeSortable($("battList"), (ids) => save({ batteryWidget: { order: ids } }, "順序改好了"));
-  }
-  $("battList").replaceChildren(...order.map((id, i) => {
+  $("battList").replaceChildren(...order.map((id) => {
     const d = known.find((x) => x.id === id);
     const row = document.createElement("div");
     row.className = "row";
@@ -326,14 +317,9 @@ function renderBatteryList() {
     const batteryStatus = d.id === "USB-INZONEBUDS" && d.connected
       ? ['左耳 ' + (d.left == null ? '—' : d.left + '%'), '右耳 ' + (d.right == null ? '—' : d.right + '%')].join(" · ")
       : d.connected ? (d.battery != null ? `電量 ${d.battery}%` : "已連線・讀不到電量") : "未連線";
-    row.innerHTML = `<span class="drag" title="按住拖曳排序">⋮⋮</span>
-      <span class="row-icon ${d.connected ? "blue" : ""}">${deviceIcon(deviceType(d.name, d.cod))}</span>
+    row.innerHTML = `<span class="row-icon ${d.connected ? "blue" : ""}">${deviceIcon(deviceType(d.name, d.cod))}</span>
       <span class="row-text"><b>${escapeHTML(d.name)}</b><small>${batteryStatus}</small></span>
-      <span class="move"><button title="往上" ${i === 0 ? "disabled" : ""}>↑</button><button title="往下" ${i === order.length - 1 ? "disabled" : ""}>↓</button></span>
       <input type="checkbox" class="switch" title="顯示在電量小組件" ${prefs.hidden?.[id] ? "" : "checked"} />`;
-    const [up, down] = row.querySelectorAll(".move button");
-    up.addEventListener("click", () => move(i, -1));
-    down.addEventListener("click", () => move(i, 1));
     row.querySelector("input").addEventListener("change", (e) =>
       save({ batteryWidget: { hide: { [id]: !e.target.checked } } }, e.target.checked ? "會顯示" : "不顯示在電量小組件"));
     return row;
