@@ -590,6 +590,13 @@ function schedulePopupKill() {
   popupKill = setTimeout(() => { if (!popupDevice && popup && !popup.isDestroyed()) popup.destroy(); }, 60000);
 }
 
+// 產品旋轉動畫的檔案（只給 renderer/spin 裡的）
+ipcMain.handle("spin:load", (_e, file) => {
+  if (!/^spin\/\w+\.ivf$/.test(file)) throw new Error("bad spin file");
+  return fs.promises.readFile(path.join(__dirname, "renderer", file));
+});
+// 動畫播完記一筆：畫了幾格、等了幾次，之後說卡才有數字可以查
+ipcMain.on("spin:stats", (_e, s) => log("popup spin", { drawn: Number(s?.drawn), held: Number(s?.held), late: Number(s?.late) }));
 ipcMain.on("popup:mouse", (_e, inside) => popup?.setIgnoreMouseEvents(!inside, { forward: true }));
 
 /* ───────── 背景小幫手（一個程式負責藍牙、正在播放、固定到桌面）───────── */

@@ -76,6 +76,8 @@ contextBridge.exposeInMainWorld("api", {
   huePrefs: (p) => ipcRenderer.invoke("hue:prefs", p),
   onDevices: (cb) => ipcRenderer.on("devices", (_e, list) => cb(list)),
   onPopupDevice: (cb) => ipcRenderer.on("popup:device", (_e, d) => cb(d)),
+  spinLoad: (file) => ipcRenderer.invoke("spin:load", file),
+  spinStats: (s) => ipcRenderer.send("spin:stats", s),
   closePopup: () => ipcRenderer.send("popup:close"),
   onPopupClose: (cb) => ipcRenderer.on("popup:close", () => cb()),
   getPins: () => ipcRenderer.invoke("pins:get"),
