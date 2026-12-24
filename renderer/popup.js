@@ -26,6 +26,8 @@ function render(device) {
     dev.currentArt = art;
     dev.innerHTML = pic ? `<img class="art" alt="">` : spin ? `<video class="art spin" loop muted playsinline preload="auto"></video>` : art;
     if (pic || spin) dev.firstChild.src = art;
+    // 蘋果的產品轉一圈 6 秒；片長差一點的調成一樣（太短的是左右擺動，不調）
+    if (spin) dev.firstChild.onloadedmetadata = (e) => { const v = e.target; if (v.duration > 5 && v.duration < 8) v.playbackRate = v.duration / 6; };
     if (spin) dev.firstChild.onerror = () => { // 動畫播不出來就用畫的
       if (dev.currentArt === art) dev.innerHTML = deviceArtFor(device.name, type, artwork);
     };

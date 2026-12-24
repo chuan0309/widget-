@@ -180,3 +180,8 @@ test("motion choice is saved per device kind and ignores unknown values", () => 
   vm.runInNewContext(main.slice(main.indexOf("if (patch.bluetooth)"), main.indexOf('if ("weatherAuto" in patch)')), ctx);
   assert.deepEqual(ctx.settings.bluetooth.motion, { iphone: "3d", ipad: "still" });
 });
+
+test("card slides back up when closing instead of shrinking into the notch pill", () => {
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "../renderer/popup.css"), "utf8");
+  assert.match(css, /body\.card \.notch\.pill:not\(\.open\) \.notch-bg \{ transform: translateY\(calc\(-100% - 40px\)\)/);
+});
