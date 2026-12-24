@@ -336,6 +336,26 @@
     }
     return cache.get(key);
   }
+  // 會轉的產品動畫（去背）：只有大卡片通知用，跳出來時才載入。第一個是還沒選過時的預設；
+  // gemini＝Gemini 生成的影片去背，3d＝自己做的 3D 模型。檔名：spin/型號-種類.webm
+  const SPIN = { inzone: ["gemini", "3d"], iphone: ["gemini", "3d"], ipad: ["gemini"], mxmaster: ["gemini", "3d"],
+    nuphy: ["3d"], dualsense: ["3d"], dualsenseBlack: ["3d"] };
+  const spinModel = (name, type, preferred) => {
+    const model = type === "gamepad" && preferred === "dualsenseBlack" ? preferred
+      : preferred === "inzoneLeft" || preferred === "inzoneRight" ? null // 只戴一耳：動畫是一對的，不能用
+      : Object.hasOwn(MODEL_MATCH, type) && MODEL_MATCH[type].find(([pattern]) => pattern.test(name))?.[1];
+    return model && Object.hasOwn(SPIN, model) ? model : null;
+  };
+  window.deviceMotions = (name, type, preferred) => SPIN[spinModel(name, type, preferred)] || [];
+  // 沒選過：有 Gemini 的用 Gemini，其他維持原本的圖
+  window.deviceMotion = (name, type, preferred, motion) => {
+    const list = window.deviceMotions(name, type, preferred);
+    return motion === "still" || list.includes(motion) ? motion : list.includes("gemini") ? "gemini" : "still";
+  };
+  window.deviceSpinFor = (name, type, preferred, motion) => {
+    const pick = window.deviceMotion(name, type, preferred, motion);
+    return pick === "still" ? null : `spin/${spinModel(name, type, preferred)}-${pick}.webm`;
+  };
   window.deviceArtFor = artwork;
   window.deviceArt = type => artwork("", type);
 })();

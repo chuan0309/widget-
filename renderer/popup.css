@@ -17,7 +17,9 @@ body {
   position: relative;
   width: 400px; height: 76px;
   cursor: pointer;
+  pointer-events: none; /* 收起來後視窗還會留 1 分鐘，這時不能擋到後面的點擊 */
 }
+.notch.open { pointer-events: auto; }
 .notch-bg {
   position: absolute; inset: 0;
   border-radius: 0 0 30px 30px;
@@ -30,7 +32,7 @@ body {
 }
 /* 影子：固定畫好一次，只淡入淡出（以前直接動畫 box-shadow，每一格都要重畫一大塊模糊，會卡） */
 .notch-bg::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit;
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.35);
   opacity: 0; transition: opacity 0.3s;
   will-change: opacity;
@@ -79,7 +81,10 @@ img.art { object-fit: contain; }
 .ring .track { fill: none; stroke: rgba(255, 255, 255, 0.18); stroke-width: 3.2; }
 .ring .fill { fill: none; stroke: var(--c, #30d158); stroke-width: 3.2; stroke-linecap: round; transition: stroke-dashoffset 0.8s cubic-bezier(0.3, 0.8, 0.3, 1) 0.25s; }
 .ring small { font-size: 11px; line-height: 1; }
-.batt .ring:not(:first-child) { margin-left: 3px; }
+.lv { display: flex; align-items: center; gap: 7px; }
+.lv i { font-style: normal; }
+.batt .lv:not(:first-child) { margin-left: 3px; }
+.x { display: none; }
 .ring.low { --c: #ff453a; }
 .ring .bolt { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 8px; height: 12px; fill: #30d158; }
 
@@ -126,3 +131,38 @@ body.glass.glass-light:not(.smoke) .ring .bolt { fill: #07883d; }
 body.glass.glass-light:not(.smoke) .notch.low small { color: #9f1122; }
 body.glass.glass-light:not(.smoke) .ring .track { stroke: rgb(0 0 0 / .14); }
 body.glass.glass-light:not(.smoke) .ring:not(.low) { --c: #07883d; }
+
+/* ── 大卡片：像 iPhone 連上 AirPods，從螢幕上方中間滑下來 ──
+   一樣只動 transform 和 opacity。 */
+body.card .notch { width: 344px; height: 372px; margin-top: 12px; }
+body.card .notch-bg {
+  border-radius: 46px; corner-shape: superellipse(1.35);
+  transform: translateY(calc(-100% - 40px));
+  transition: transform .34s cubic-bezier(.4, 0, .9, .6);
+}
+body.card .content {
+  height: 100%; flex-direction: column; justify-content: flex-start; gap: 0; padding: 30px 24px 26px;
+  opacity: 1; transform: translateY(calc(-100% - 40px));
+  transition: transform .34s cubic-bezier(.4, 0, .9, .6);
+}
+body.card .notch.open :is(.notch-bg, .content) {
+  transform: none; transition: transform .56s cubic-bezier(.22, 1.12, .36, 1); transition-delay: 0s;
+}
+body.card .notch-bg::after { box-shadow: 0 6px 22px rgba(0, 0, 0, .3); }
+body.card.light .notch-bg::after { box-shadow: 0 6px 22px rgba(0, 0, 0, .2), 0 0 0 .5px rgba(0, 0, 0, .07); }
+body.card:not(.light, .glass) .notch-bg { background: #1c1c1e; }
+body.card .text { order: 0; flex: none; width: 100%; padding: 0 34px; text-align: center; gap: 3px; }
+body.card .text b { font-size: 23px; font-weight: 700; line-height: 1.2; }
+body.card .text small { font-size: 13.5px; }
+body.card .dev { order: 1; flex: 1; width: 100%; height: auto; min-height: 0; }
+body.card .dev .art { width: 148px; height: 148px; animation: none; }
+body.card .dev .spin { width: 256px; height: 180px; }
+body.card .batt { order: 2; gap: 44px; font-size: 16px; font-weight: 500; }
+body.card .lv { flex-direction: column; gap: 5px; margin: 0; }
+body.card .ring, body.card .ring svg.r { width: 32px; height: 32px; }
+body.card .ring .bolt { width: 9px; height: 13.5px; }
+body.card .x {
+  position: absolute; top: 20px; right: 20px; width: 28px; height: 28px; border-radius: 50%;
+  display: grid; place-items: center; background: rgb(127 127 135 / .16);
+}
+body.card .x svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; opacity: .75; }

@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const notch = $("notch");
 
-const SHOW_MS = 4500; // 打開後停多久
+const SHOW_MS = 4500, CARD_MS = 8000; // 打開後停多久（卡片久一點，看得到產品轉一圈）
 let closeTimer = null;
 
 function render(device) {
@@ -15,12 +15,20 @@ function render(device) {
   // 同一次通知的電量更新沿用現有圖稿，避免反覆建立 SVG、重播入場動畫。
   const dev = $("dev");
   const artwork = sides.length === 1 ? (device.left != null ? "inzoneLeft" : "inzoneRight") : device.artwork;
-  const art = device.pic || deviceArtFor(device.name, deviceType(device.name, device.cod), artwork);
+  const card = device.shape === "card";
+  document.body.classList.toggle("card", card);
+  const type = deviceType(device.name, device.cod);
+  const spin = card ? deviceSpinFor(device.name, type, artwork, device.motion) : null;
+  const pic = spin ? "" : device.pic;
+  const art = spin || pic || deviceArtFor(device.name, type, artwork);
   if (dev.dataset.deviceId !== String(device.id) || dev.currentArt !== art) {
     dev.dataset.deviceId = String(device.id);
     dev.currentArt = art;
-    dev.innerHTML = device.pic ? `<img class="art" alt="">` : art;
-    if (device.pic) dev.firstChild.src = device.pic;
+    dev.innerHTML = pic ? `<img class="art" alt="">` : spin ? `<video class="art spin" loop muted playsinline preload="auto"></video>` : art;
+    if (pic || spin) dev.firstChild.src = art;
+    if (spin) dev.firstChild.onerror = () => { // 動畫播不出來就用畫的
+      if (dev.currentArt === art) dev.innerHTML = deviceArtFor(device.name, type, artwork);
+    };
   }
   const glass = device.theme === "glass" || device.theme === "smoke";
   const body = document.body;
@@ -33,9 +41,9 @@ function render(device) {
   // 充電中：圓環一定是綠色，中間一個閃電
   const bolt = charging ? `<svg class="bolt" viewBox="0 0 12 18"><path d="M7.2 0 0 10.2h4.6L3.6 18 12 7.2H7.1z"/></svg>` : "";
   const C = 2 * Math.PI * 11.4;
-  const ring = (label, value) => `<span class="ring ${charging ? "charging" : value <= 20 ? "low" : ""}"><svg class="r" viewBox="0 0 26 26"><circle class="track" cx="13" cy="13" r="11.4"/><circle class="fill" cx="13" cy="13" r="11.4" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}"/></svg>${bolt}${label ? `<small>${label}</small>` : ""}</span>${value}%`;
+  const ring = (label, value) => `<span class="ring ${charging ? "charging" : value <= 20 ? "low" : ""}"><svg class="r" viewBox="0 0 26 26"><circle class="track" cx="13" cy="13" r="11.4"/><circle class="fill" cx="13" cy="13" r="11.4" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}"/></svg>${bolt}${label ? `<small>${label}</small>` : ""}</span><i>${value}%</i>`;
   const levels = sides.length ? sides : b == null ? [] : [["", b]];
-  $("batt").innerHTML = levels.map(([label, value]) => ring(label, value)).join("");
+  $("batt").innerHTML = levels.map(([label, value]) => `<span class="lv">${ring(label, value)}</span>`).join("");
   return () => {
     $("batt").querySelectorAll(".fill").forEach((f, i) => {
       const value = levels[i]?.[1] ?? 0;
@@ -112,7 +120,10 @@ async function open(device) {
   clearTimeout(closeTimer);
   const fillRing = render(device);
   const fontReady = document.fonts.load(`700 15px "Noto Sans TC"`, device.name || "").catch(() => {});
-  await Promise.race([fontReady, new Promise((r) => setTimeout(r, 120))]);
+  const video = $("dev").querySelector("video");
+  const videoReady = !video || video.readyState >= 2 ? null
+    : new Promise((r) => { video.onloadeddata = r; setTimeout(r, 400); });
+  await Promise.all([Promise.race([fontReady, new Promise((r) => setTimeout(r, 120))]), videoReady]);
   notch.getBoundingClientRect(); // 先排版
   await nextFrame(); await nextFrame();
   if (id !== opening) return;
@@ -120,7 +131,8 @@ async function open(device) {
   await nextFrame();
   notch.classList.add("open");
   fillRing?.();
-  closeTimer = setTimeout(close, SHOW_MS);
+  if (video && !matchMedia("(prefers-reduced-motion: reduce)").matches) video.play().catch(() => {});
+  closeTimer = setTimeout(close, device.shape === "card" ? CARD_MS : SHOW_MS);
 }
 // 常用的字先載好（第一次跳通知就不用等）
 document.fonts.load(`700 15px "Noto Sans TC"`, "已連線充電中電量偏低記得").catch(() => {});
@@ -130,6 +142,12 @@ function close() {
   notch.classList.remove("open");
   // 先縮回小瀏海，再收進螢幕上緣，最後告訴主程式把視窗藏起來
   setTimeout(() => notch.classList.remove("pill"), 380);
+  const id = opening;
+  setTimeout(() => {
+    // 收起來後把動畫放掉，不佔記憶體；這段時間又跳新通知就留著
+    const dev = $("dev");
+    if (id === opening && dev.querySelector("video")) { dev.innerHTML = ""; dev.currentArt = null; }
+  }, 850);
   setTimeout(() => window.api.closePopup(), 900);
 }
 

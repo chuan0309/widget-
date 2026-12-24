@@ -74,7 +74,7 @@ const DEFAULTS = {
   weatherAuto: true, // 天氣自動定位
   // mode "rss"：讀公開網址；mode "api"：登入帳號（官方 API）
   pinterest: { mode: "rss", feed: "" },
-  bluetooth: { notifyConnect: true, notifyLow: true, lowThreshold: 20, muted: {}, artwork: {} },
+  bluetooth: { notifyConnect: true, notifyLow: true, lowThreshold: 20, muted: {}, artwork: {}, motion: {} },
   calendar: {}, // calendar.google：Google 登入資料（google.js，加密存）
   batteryWidget: { hidden: {}, order: [] }, // 電量小組件：哪些裝置不要顯示、排列順序
   weatherSource: "openmeteo", // 天氣資料：openmeteo（免註冊）／cwa（中央氣象署，要授權碼）
@@ -110,7 +110,7 @@ function loadSettings() {
         .map((st) => ({ ...st, items: (st.items || []).filter((k) => ["battery", "clock", "weather", "aqi", "calendar", "pinterest", "home", "music", "bus"].includes(k)) }))
         .filter((st) => st.items.length > 0),
       pinterest: { ...DEFAULTS.pinterest, ...saved.pinterest },
-      bluetooth: { ...DEFAULTS.bluetooth, ...saved.bluetooth, muted: { ...saved.bluetooth?.muted }, artwork: { ...saved.bluetooth?.artwork } },
+      bluetooth: { ...DEFAULTS.bluetooth, ...saved.bluetooth, muted: { ...saved.bluetooth?.muted }, artwork: { ...saved.bluetooth?.artwork }, motion: { ...saved.bluetooth?.motion } },
     };
   } catch {
     return structuredClone(DEFAULTS);
@@ -418,8 +418,16 @@ function showAllWidgets() {
   pinToDesktop(hostWin);
 }
 
-/* ───────── 藍牙通知：MacBook 瀏海那樣，從螢幕正上方中間掉下來 ───────── */
-const NOTCH_W = 520, NOTCH_H = 140; // 視窗大小（瀏海本身比較小，動畫在視窗裡面跑）
+/* ───────── 藍牙通知 ─────────
+   卡片：像 iPhone 連 AirPods，從螢幕上方中間滑下來的大卡片，產品會慢慢轉（預設）
+   瀏海：像 MacBook，從螢幕正上方中間掉下來 */
+const POPUP_SIZE = { card: { w: 400, h: 440 }, notch: { w: 520, h: 140 } }; // 視窗大小（畫面本身比較小，動畫在視窗裡面跑）
+const popupShape = () => settings.popupShape === "notch" ? "notch" : "card";
+// 通知視窗在主螢幕上的位置：都在上方中間；瀏海貼著螢幕邊，卡片避開放在上方的工作列
+function popupBox() {
+  const { bounds: b, workArea: a } = screen.getPrimaryDisplay(), { w, h } = POPUP_SIZE[popupShape()];
+  return { x: Math.round(b.x + (b.width - w) / 2), y: popupShape() === "card" ? a.y : b.y, width: w, height: h };
+}
 let popup = null;
 let popupDevice = null;
 let popupTimer = null;
@@ -430,11 +438,9 @@ let popupReady = false;
 let popupKill = null;
 function ensurePopup() {
   if (popup && !popup.isDestroyed()) return popup;
-  const { bounds } = screen.getPrimaryDisplay();
   popupReady = false;
   popup = new BrowserWindow({
-    width: NOTCH_W, height: NOTCH_H,
-    x: popupLeft(bounds), y: bounds.y,
+    ...popupBox(),
     transparent: true, frame: false, backgroundColor: "#00000000",
     resizable: false, movable: false, maximizable: false, minimizable: false, fullscreenable: false,
     skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false,
@@ -455,14 +461,13 @@ function ensurePopup() {
   });
   popup.webContents.on("did-fail-load", (_e, code, desc) => log("popup load failed", code, desc));
   popup.webContents.on("render-process-gone", (_e, d) => log("popup renderer gone", d));
-  popup.on("closed", () => { popup = null; popupReady = false; });
+  { const win = popup; popup.on("closed", () => { if (popup === win) { popup = null; popupReady = false; } }); }
   return popup;
 }
 
 function placePopup() {
   if (!popup || popup.isDestroyed()) return;
-  const { bounds } = screen.getPrimaryDisplay(); // 換過螢幕也對齊主螢幕正上方
-  const x = popupLeft(bounds), y = bounds.y;
+  const { x, y } = popupBox(); // 換過螢幕也對齊主螢幕
   const [cx, cy] = popup.getPosition();
   if (cx !== x || cy !== y) popup.setPosition(x, y); // 位置沒變就不要動視窗（動視窗會讓動畫頓一下）
 }
@@ -495,7 +500,9 @@ const bgLight = () => settings.background === "light" || (sysLight && ["auto", "
 
 // 通知樣式：設定裡選的「透明／黑／白」；沒選過就跟著小組件背景，未主動選透明時只用桌布，不新增螢幕擷取
 const POPUP_THEMES = ["glass", "smoke", "dark", "light"];
-const popupTheme = () => POPUP_THEMES.includes(settings.popupStyle) ? settings.popupStyle
+// 卡片沒選過就是白色（跟 iPhone 一樣）；兩種外型的顏色分開記
+const popupTheme = () => popupShape() === "card" ? (POPUP_THEMES.includes(settings.cardStyle) ? settings.cardStyle : "light")
+  : POPUP_THEMES.includes(settings.popupStyle) ? settings.popupStyle
   : ["glass", "clear"].includes(settings.background) ? "glass" : bgLight() ? "light" : "dark";
 // 透明（玻璃）：跟小組件一樣，把桌布在通知後面的那一塊拿來模糊。算出桌布在通知視窗裡的位置和大小
 function popupGlass() {
@@ -509,12 +516,11 @@ function popupGlass() {
   else if (wallInfo.mode !== "stretch") { const k = Math.max(area.width / iw, area.height / ih); w = iw * k; h = ih * k; }
   const tile = wallInfo.mode === "tile";
   const wx = tile ? area.x : area.x + (area.width - w) / 2, wy = tile ? area.y : area.y + (area.height - h) / 2;
-  const px = popupLeft(area), py = area.y; // 通知視窗的位置
+  const { x: px, y: py } = popupBox(); // 通知視窗的位置
   return { url: wallInfo.url, w, h, x: wx - px, y: wy - py, tile };
 }
 // 通知後面真正的畫面：通知後面常常是瀏覽器之類的視窗，不是桌布，拿桌布來模糊顏色會對不上。
 // 所以通知跳出來之前，先截一小塊通知後面的螢幕（反正要模糊，縮成 1/4 就夠）
-const popupLeft = (b) => Math.round(b.x + (b.width - NOTCH_W) / 2);
 let behindShot = null, popupCapturing = null, shotSeq = 0;
 async function captureBehind() {
   const d = screen.getPrimaryDisplay(), b = d.bounds, M = 40, k = 0.25;
@@ -523,9 +529,12 @@ async function captureBehind() {
   const img = src?.thumbnail;
   if (!img || img.isEmpty()) return null;
   const sz = img.getSize(), kx = sz.width / b.width, ky = sz.height / b.height;
-  const rx = popupLeft(b) - b.x - M, rw = NOTCH_W + 2 * M, rh = NOTCH_H + M;
-  const crop = img.crop({ x: Math.max(0, Math.round(rx * kx)), y: 0, width: Math.round(rw * kx), height: Math.round(rh * ky) });
-  return { id: ++shotSeq, url: crop.toDataURL(), w: rw, h: rh, x: -M, y: 0 };
+  // 通知視窗外圍多截 M，超出螢幕的部分不要
+  const box = popupBox(), px = box.x - b.x, py = box.y - b.y;
+  const x0 = Math.max(0, px - M), y0 = Math.max(0, py - M);
+  const x1 = Math.min(b.width, px + box.width + M), y1 = Math.min(b.height, py + box.height + M);
+  const crop = img.crop({ x: Math.round(x0 * kx), y: Math.round(y0 * ky), width: Math.round((x1 - x0) * kx), height: Math.round((y1 - y0) * ky) });
+  return { id: ++shotSeq, url: crop.toDataURL(), w: x1 - x0, h: y1 - y0, x: x0 - px, y: y0 - py };
 }
 // 截圖最多等 0.5 秒，太慢（或失敗）就用桌布，通知不會因為截不到而出不來
 const captureOrNothing = () => Promise.race([
@@ -535,9 +544,12 @@ const captureOrNothing = () => Promise.race([
 const popupPayload = (d) => {
   const theme = popupTheme();
   const glass = theme === "glass" ? behindShot || popupGlass() : theme === "smoke" ? popupGlass() : null;
-  return { ...d, name: notificationName(d), theme, tint: settings.tint, glass, artwork: settings.bluetooth.artwork[d.id], pic: devicePics.forName(d.name) };
+  return { ...d, name: notificationName(d), shape: popupShape(), theme, tint: settings.tint, glass, artwork: settings.bluetooth.artwork[d.id], pic: devicePics.forName(d.name), motion: motionFor(notificationKind(d), d.name) };
 };
 // 把目前的通知送給畫面（通知視窗準備好、截圖也好了才送；兩邊誰後完成誰送）
+// 通知裡的產品要用原本的圖還是哪一種旋轉動畫；自己放過圖片又沒選過的，就維持那張圖
+const MOTIONS = ["still", "gemini", "3d"];
+const motionFor = (kind, name) => settings.bluetooth.motion[kind] || (devicePics.forName(name) ? "still" : "");
 function sendPopup() {
   if (!popupDevice || !popupReady || popupCapturing || !popup || popup.isDestroyed()) return;
   placePopup();
@@ -553,7 +565,7 @@ function showPopup(device) {
   clearTimeout(popupTimer);
   clearTimeout(popupKill);
   ensurePopup();
-  if (settings.popupStyle === "glass" && !stillOpen) {
+  if ((popupShape() === "card" ? settings.cardStyle : settings.popupStyle) === "glass" && !stillOpen) {
     behindShot = null;
     const cap = popupCapturing = captureOrNothing().then((g) => {
       if (popupCapturing !== cap) return;
@@ -1058,6 +1070,7 @@ function managerState() {
     sysLight,
     settings: { ...rest, positions: undefined },
     devices,
+    motion: Object.fromEntries(Object.entries(NOTIFICATION_MODELS).map(([kind, name]) => [kind, motionFor(kind, name)])),
     autostart: app.getLoginItemSettings().openAtLogin,
     desktopLayer: settings.desktopLayer !== false,
     weatherSource: settings.weatherSource || "openmeteo",
@@ -1083,6 +1096,8 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
       if (art === "") delete settings.bluetooth.artwork[id];
       else if (["dualsense", "dualsenseBlack"].includes(art)) settings.bluetooth.artwork[id] = art;
     }
+    if (b.motion) for (const [kind, m] of Object.entries(b.motion))
+      if (Object.hasOwn(NOTIFICATION_MODELS, kind) && MOTIONS.includes(m)) settings.bluetooth.motion[kind] = m;
     if (b.mute) for (const [id, m] of Object.entries(b.mute)) {
       if (m) settings.bluetooth.muted[id] = true; else delete settings.bluetooth.muted[id];
     }
@@ -1136,6 +1151,15 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
     sendToKind(null, "glass:font", widgetFontSettings());
   }
   if (POPUP_THEMES.includes(patch.popupStyle)) settings.popupStyle = patch.popupStyle;
+  if (POPUP_THEMES.includes(patch.cardStyle)) settings.cardStyle = patch.cardStyle;
+  if (["card", "notch"].includes(patch.popupShape) && patch.popupShape !== popupShape()) {
+    settings.popupShape = patch.popupShape;
+    // 兩種外型的視窗大小、位置不一樣：關掉，下次通知再用新的大小建
+    clearTimeout(popupTimer);
+    popupDevice = behindShot = popupCapturing = null;
+    if (popup && !popup.isDestroyed()) popup.destroy();
+    popup = null; popupReady = false;
+  }
   if (BG_STYLES.includes(patch.background) || CLEAR_TONES.includes(patch.clearTone)) {
     if (BG_STYLES.includes(patch.background)) settings.background = patch.background;
     if (CLEAR_TONES.includes(patch.clearTone)) settings.clearTone = patch.clearTone;
