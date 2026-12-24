@@ -133,36 +133,40 @@ body.glass.glass-light:not(.smoke) .ring .track { stroke: rgb(0 0 0 / .14); }
 body.glass.glass-light:not(.smoke) .ring:not(.low) { --c: #07883d; }
 
 /* ── 大卡片：像 iPhone 連上 AirPods，從螢幕上方中間滑下來 ──
+   尺寸、速度照 iPhone 螢幕錄影量的（390pt 寬的卡片縮到 344px）：滑進來一路減速不回彈，收起來很快。
    一樣只動 transform 和 opacity。 */
-body.card .notch { width: 344px; height: 372px; margin-top: 12px; }
+body.card .notch { width: 344px; height: 354px; margin-top: 12px; }
 body.card .notch-bg {
   border-radius: 46px; corner-shape: superellipse(1.35);
   transform: translateY(calc(-100% - 40px));
-  transition: transform .34s cubic-bezier(.4, 0, .9, .6);
+  transition: transform .18s cubic-bezier(.4, 0, 1, 1);
 }
 body.card .content {
-  height: 100%; flex-direction: column; justify-content: flex-start; gap: 0; padding: 30px 24px 26px;
+  height: 100%; flex-direction: column; justify-content: flex-start; gap: 0; padding: 33px 24px 46px;
   opacity: 1; transform: translateY(calc(-100% - 40px));
-  transition: transform .34s cubic-bezier(.4, 0, .9, .6);
+  transition: transform .18s cubic-bezier(.4, 0, 1, 1);
 }
+body.card .notch.pill:not(.open) .notch-bg { transform: translateY(calc(-100% - 40px)); } /* 蓋過瀏海的「縮成小條」 */
 body.card .notch.open :is(.notch-bg, .content) {
-  transform: none; transition: transform .56s cubic-bezier(.22, 1.12, .36, 1); transition-delay: 0s;
+  transform: none; transition: transform .5s linear(0, 0.098, 0.283, 0.467, 0.621, 0.738, 0.822, 0.882, 0.922, 0.95, 0.968, 0.979, 0.987, 0.992, 0.995, 0.997, 0.998, 0.999, 0.999, 1, 1); transition-delay: 0s;
 }
 body.card .notch-bg::after { box-shadow: 0 6px 22px rgba(0, 0, 0, .3); }
 body.card.light .notch-bg::after { box-shadow: 0 6px 22px rgba(0, 0, 0, .2), 0 0 0 .5px rgba(0, 0, 0, .07); }
 body.card:not(.light, .glass) .notch-bg { background: #1c1c1e; }
-body.card .text { order: 0; flex: none; width: 100%; padding: 0 34px; text-align: center; gap: 3px; }
-body.card .text b { font-size: 23px; font-weight: 700; line-height: 1.2; }
+body.card .text { order: 0; flex: none; width: 100%; padding: 0 26px; text-align: center; gap: 3px; }
+body.card .text b { font-size: 25.5px; font-weight: 800; line-height: 1.24; }
+body.card .notch:not(.low) .text small { display: none; } /* 蘋果的卡片只有名稱，沒有「已連線」 */
 body.card .text small { font-size: 13.5px; }
 body.card .dev { order: 1; flex: 1; width: 100%; height: auto; min-height: 0; }
-body.card .dev .art { width: 148px; height: 148px; animation: none; }
-body.card .dev .spin { width: 256px; height: 180px; }
-body.card .batt { order: 2; gap: 44px; font-size: 16px; font-weight: 500; }
+body.card .dev .art { width: 136px; height: 136px; animation: none; }
+body.card .dev .spin { width: 210px; height: 148px; }
+body.card .batt { order: 2; gap: 0; font-size: 17px; font-weight: 500; }
+body.card .batt .lv { width: 116px; margin: 0; } /* 兩個圓環各自對齊上面的左右耳 */
 body.card .lv { flex-direction: column; gap: 5px; margin: 0; }
 body.card .ring, body.card .ring svg.r { width: 32px; height: 32px; }
 body.card .ring .bolt { width: 9px; height: 13.5px; }
 body.card .x {
-  position: absolute; top: 20px; right: 20px; width: 28px; height: 28px; border-radius: 50%;
+  position: absolute; top: 25px; right: 25px; width: 28px; height: 28px; border-radius: 50%;
   display: grid; place-items: center; background: rgb(127 127 135 / .16);
 }
-body.card .x svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; opacity: .75; }
+body.card .x svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; }

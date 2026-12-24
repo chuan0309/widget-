@@ -152,9 +152,9 @@ test("each device offers its original art plus the spins that really exist", () 
     ["iPhone 16 Pro", "phone", undefined, ["gemini", "3d"], "gemini"],
     ["iPad Air", "tablet", undefined, ["gemini"], "gemini"],
     ["MX Master 3S M", "mouse", undefined, ["gemini", "3d"], "gemini"],
-    ["NuPhy Air60 V2-3", "keyboard", undefined, ["3d"], "still"],
-    [pad, "gamepad", undefined, ["3d"], "still"],
-    [pad, "gamepad", "dualsenseBlack", ["3d"], "still"],
+    ["NuPhy Air60 V2-3", "keyboard", undefined, ["gemini", "3d"], "gemini"],
+    [pad, "gamepad", undefined, ["gemini", "3d"], "gemini"],
+    [pad, "gamepad", "dualsenseBlack", ["gemini", "3d"], "gemini"],
     ["INZONE Buds", "inzone", "inzoneLeft", [], "still"],
     ["Magic Keyboard", "keyboard", undefined, [], "still"],
     ["Xbox Wireless Controller", "gamepad", undefined, [], "still"],
@@ -179,4 +179,9 @@ test("motion choice is saved per device kind and ignores unknown values", () => 
     patch: { bluetooth: { motion: { iphone: "3d", ipad: "still", mouse: "bad", constructor: "3d" } } } };
   vm.runInNewContext(main.slice(main.indexOf("if (patch.bluetooth)"), main.indexOf('if ("weatherAuto" in patch)')), ctx);
   assert.deepEqual(ctx.settings.bluetooth.motion, { iphone: "3d", ipad: "still" });
+});
+
+test("card slides back up when closing instead of shrinking into the notch pill", () => {
+  const css = require("node:fs").readFileSync(require("node:path").join(__dirname, "../renderer/popup.css"), "utf8");
+  assert.match(css, /body\.card \.notch\.pill:not\(\.open\) \.notch-bg \{ transform: translateY\(calc\(-100% - 40px\)\)/);
 });
