@@ -50,18 +50,16 @@ body {
 }
 .notch.open .content { opacity: 1; transform: none; transition-delay: 0.15s; }
 
-/* 左邊：白色立體產品插圖，打開時轉進來、然後輕輕浮動（像 iPhone 的 AirPods 彈窗） */
-.dev { width: 54px; height: 54px; flex-shrink: 0; display: grid; place-items: center; perspective: 220px; }
-.dev .art { width: 54px; height: 54px; will-change: transform, opacity; }
-img.art { object-fit: contain; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.3)); }
-.notch.open .dev .art { animation: art-in 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.15) 0.12s both, art-float 2.6s ease-in-out 1s infinite alternate; }
-@keyframes art-in {
-  from { opacity: 0; transform: translateY(8px) rotateY(-70deg) scale(0.7); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes art-float {
-  from { transform: translateY(0) rotateY(0deg); }
-  to { transform: translateY(-2px) rotateY(12deg); }
+/* 入場結束後回到原始像素位置，避免小圖持續旋轉、重新取樣。 */
+.dev { width: 54px; height: 54px; flex-shrink: 0; display: grid; place-items: center; }
+.dev .art { width: 54px; height: 54px; display: block; }
+img.art { object-fit: contain; }
+@media (prefers-reduced-motion: no-preference) {
+  .notch.open .dev .art { animation: art-in .42s cubic-bezier(.18,.8,.32,1) .12s backwards; }
+  @keyframes art-in {
+    from { opacity: 0; transform: translateY(4px) scale(.88); }
+    to { opacity: 1; transform: none; }
+  }
 }
 
 /* 中間：名稱（跟 Windows 裡的名稱一樣，太長就換行） */

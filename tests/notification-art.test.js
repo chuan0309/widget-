@@ -18,7 +18,8 @@ const samples = [
   ["NuPhy Air60 V2-3", "keyboard"], ["Magic Keyboard", "keyboard"],
   ["DualSense Wireless Controller", "gamepad"], ["Xbox Wireless Controller", "gamepad"], ["Gamepad", "gamepad"],
   ["HomePod mini", "speaker"], ["JBL Flip 6", "speaker"], ["MacBook Air", "laptop"],
-  ["Desktop PC", "pc"], ["Bluetooth Accessory", "other"],
+  ["Desktop PC", "pc"], ["Bluetooth Accessory", "other"], ["Galaxy Tab", "tablet"],
+  ["Bluetooth Keyboard", "keyboard"], ["Bluetooth Speaker", "speaker"],
 ];
 
 test("device families and supported models have distinct artwork with valid SVG references", () => {
@@ -28,11 +29,13 @@ test("device families and supported models have distinct artwork with valid SVG 
     const svg = deviceArtFor(name, type);
     assert.match(svg, /^<svg class="art"/);
     assert.doesNotMatch(svg, /NaN|undefined/);
+    assert.doesNotMatch(svg, /feDropShadow|<filter/);
     assert.ok(!drawings.has(svg), name);
     drawings.add(svg);
     const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map(m => m[1]);
     assert.equal(new Set(ids).size, ids.length, name);
     for (const match of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.includes(match[1]), name);
+    for (const match of svg.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(match[1]), name);
   }
 });
 
@@ -60,5 +63,8 @@ test("custom pictures take priority, and battery updates reuse the current image
   assert.equal(dev.firstChild.src, item.pic);
   assert.equal(writes, 1);
   ctx.render({ ...item, pic: null });
-  assert.equal(dev.markup, renderer.deviceArt("tablet"));
+  assert.equal(dev.markup, renderer.deviceArtFor("iPad", "tablet"));
+  assert.notEqual(dev.markup, renderer.deviceArt("tablet"));
+  ctx.render({ ...item, pic: null, battery: 79 });
+  assert.equal(writes, 2);
 });
