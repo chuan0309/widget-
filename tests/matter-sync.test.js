@@ -29,7 +29,11 @@ function restoredHome(withPower = false) {
     path: require("node:path"),
     "@matter/main": { Environment: { default: { vars: { set() {} } } } },
     "@matter/main/types": {},
-    "@matter/main/clusters": { Thermostat: "thermostat", OnOff: "power", FanControl: "fan", BridgedDeviceBasicInformation: "label" },
+    "@matter/main/clusters/thermostat": { Thermostat: "thermostat" },
+    "@matter/main/clusters/on-off": { OnOff: "power" },
+    "@matter/main/clusters/fan-control": { FanControl: "fan" },
+    "@matter/main/clusters/bridged-device-basic-information": { BridgedDeviceBasicInformation: "label" },
+    "@matter/main/clusters/general-commissioning": {},
     "@project-chip/matter.js": { CommissioningController: class {
       async start() {}
       getCommissionedNodes() { return [1n]; }
