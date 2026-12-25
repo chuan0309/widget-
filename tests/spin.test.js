@@ -21,3 +21,27 @@ test("every spin file is a 360-frame, 60fps clip with colour stacked on alpha", 
     assert.equal(n, 360, f);
   }
 });
+
+test("a spin plays exactly one turn, ends on the front and stops", async () => {
+  const shown = [], raf = [];
+  const gl = new Proxy({}, { get: (_t, k) => k === "texImage2D" ? (...a) => shown.push(a.at(-1).timestamp) : k === "getExtension" ? () => null : () => ({}) });
+  const ctx = {
+    window: {}, devicePixelRatio: 1, requestAnimationFrame: (f) => raf.push(f), cancelAnimationFrame: () => { raf.length = 0; },
+    EncodedVideoChunk: class { constructor(o) { Object.assign(this, o); } },
+    VideoDecoder: class {
+      constructor(o) { this.o = o; this.decodeQueueSize = 0; }
+      configure() { this.state = "configured"; }
+      decode(c) { Promise.resolve().then(() => this.o.output({ timestamp: c.timestamp, close() {} })); }
+      close() { this.state = "closed"; }
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(dir, "spin.js"), "utf8"), ctx);
+  const spin = ctx.window.createSpin({ getContext: () => gl, clientWidth: 1, clientHeight: 1 }, async () => fs.readFileSync(path.join(dir, "spin", "mxmaster.ivf")));
+  await spin.ready;
+  let done = false;
+  spin.done.then(() => { done = true; });
+  spin.play();
+  for (let i = 0; i < 500 && raf.length; i++) { raf.shift()(1000 + i * 1000 / 60); await new Promise((r) => setImmediate(r)); }
+  assert.deepEqual(shown, Array.from({ length: 361 }, (_, i) => i)); // 第 360 格就是第一格（正面）
+  assert.ok(done && spin.ended && !raf.length);
+});

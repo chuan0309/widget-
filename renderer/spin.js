@@ -1,6 +1,6 @@
 /* 會轉的產品動畫：自己解碼、自己畫，每次螢幕更新剛好前進一格。
    不用 <video>：它照自己的時鐘走，跟螢幕更新對不齊，60 格的影片在 60Hz 上也會一直停一下、跳一下。
-   檔案是 IVF（VP9，60 格／秒），上半是顏色（已乘透明度）、下半是透明度；接到結尾直接從頭續播，沒有空檔。 */
+   檔案是 IVF（VP9，60 格／秒），上半是顏色（已乘透明度）、下半是透明度；轉完一圈回到第一格就停住。 */
 (() => {
   const FPS = 60, AHEAD = 10;
   function parseIvf(buf) {
@@ -39,15 +39,17 @@
       gl.texParameteri(gl.TEXTURE_2D, gl["TEXTURE_" + k], gl[v]);
     return gl;
   }
-  /* 回傳 { ready, play, stop, stats }；ready 等到第一格畫好才完成，任何一步失敗就 reject（外面改用畫的圖） */
+  /* 回傳 { ready, done, ended, play, stop, stats }；done 在轉完一圈時完成、ended 說轉完了沒；ready 等到第一格畫好才完成，任何一步失敗就 reject（外面改用畫的圖） */
   window.createSpin = (canvas, load) => {
-    let gl, dec, raf = 0, stopped = false, clip, fed = 0, at = 0, last = 0, queue = [], fail;
+    let gl, dec, raf = 0, stopped = false, clip, fed = 0, at = 0, last = 0, queue = [], fail, finish;
     const stats = { drawn: 0, held: 0, late: 0 };
+    let ended = false;
     const broken = new Promise((_, no) => { fail = no; });
     broken.catch(() => {});
+    const done = new Promise((ok) => { finish = ok; });
     const feed = () => {
-      while (!stopped && dec.state === "configured" && queue.length + dec.decodeQueueSize < AHEAD) {
-        const i = fed % clip.frames.length;
+      while (!stopped && fed <= clip.frames.length && dec.state === "configured" && queue.length + dec.decodeQueueSize < AHEAD) {
+        const i = fed % clip.frames.length; // 最後多解一次第一格，停在正面
         dec.decode(new EncodedVideoChunk({ type: i ? "delta" : "key", timestamp: fed++, data: clip.frames[i] }));
       }
     };
@@ -63,7 +65,7 @@
       const next = at + (last ? window.spinStep(t - last) : 0);
       if (last && t - last > 40) stats.late++;
       last = t;
-      const want = Math.floor(next + 1e-3);
+      const end = clip.frames.length, want = Math.min(end, Math.floor(next + 1e-3));
       if (want > Math.floor(at + 1e-3)) {
         // 還沒解碼到就停在原地等，不要硬跳
         if (!queue.length || queue[queue.length - 1].timestamp < want) { stats.held++; feed(); return; }
@@ -72,6 +74,7 @@
         draw(f); f.close();
       }
       at = next;
+      if (want === end) { cancelAnimationFrame(raf); dec.close(); ended = true; finish(); return; }
       feed();
     };
     const stop = () => {
@@ -103,6 +106,6 @@
       });
     };
     const ready = Promise.race([start(), broken]).catch((e) => { stop(); throw e; });
-    return { ready, broken, stats, stop, play: () => { if (!stopped && !raf) raf = requestAnimationFrame(tick); } };
+    return { ready, broken, done, get ended() { return ended; }, stats, stop, play: () => { if (!stopped && !raf) raf = requestAnimationFrame(tick); } };
   };
 })();
