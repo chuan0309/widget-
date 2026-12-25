@@ -141,6 +141,7 @@ function layoutBackdrop(inst, x = inst.x, y = inst.y) {
 
 // 彈出視窗（家庭控制、新增行程）也是液態玻璃：後面放一塊模糊的桌布，跟小組件一樣
 function fitPopGlass(el, x, y) {
+  x += view.x; // 面板的位置是視窗裡的，換成整個螢幕上的
   let clip = el.querySelector(":scope > .pop-glass");
   if (!clip) {
     clip = document.createElement("div");
@@ -274,6 +275,7 @@ function updateInk(inst, x = inst.x, y = inst.y) {
 api.onHostInit?.((d) => {
   const resized = d.host.width !== hostRect.width || d.host.height !== hostRect.height;
   hostRect = d.host;
+  if (d.view) { view = d.view; viewWant = `${view.x},${view.width}`; }
   // 換了螢幕：格子重算，已經在桌面上的小組件跟著改大小（重新對齊交給接著來的 host:layout）
   if (resized) {
     ClearLens.reset();
@@ -376,8 +378,43 @@ function placeInstance(inst) {
   const ratio = window.devicePixelRatio || 1;
   const x = Math.round(inst.x * ratio) / ratio;
   const y = Math.round(inst.y * ratio) / ratio;
-  inst.el.style.transform = `translate(${x}px, ${y}px)`;
+  inst.el.style.transform = `translate(${x - view.x}px, ${y}px)`;
   layoutBackdrop(inst, x, y);
+}
+
+/* ───────── 省記憶體：視窗只留小組件那幾排 ─────────
+   inst.x 一直是「在整個螢幕上的位置」；視窗縮小後，畫的時候再扣掉視窗的左邊界 view.x */
+const POP_ROOM = 380; // 旁邊留給彈出面板的空間（最寬 340）
+let view = { x: 0, width: 0 };
+let viewWant = "";
+let viewBusy = Promise.resolve();
+let viewTimer = null;
+function wantedView() {
+  const W = hostRect.width, all = [...instances.values()];
+  const x0 = Math.min(...all.map((i) => i.x)), x1 = Math.max(...all.map((i) => i.x + SIZES[i.size][0]));
+  if (!all.length) return { x: W - 400, width: 400 };
+  const left = Math.max(0, Math.floor((x0 - POP_ROOM) / 20) * 20); // 20 的倍數：縮放 125%、150% 時也剛好在整數像素上
+  const right = x1 + POP_ROOM >= W ? W : Math.min(W, Math.ceil((x1 + POP_ROOM) / 20) * 20);
+  return right - left > W * 0.8 ? { x: 0, width: W } : { x: left, width: right - left };
+}
+function setView({ x, width }) {
+  const key = `${x},${width}`;
+  if (!api.hostView || key === viewWant || !hostRect.width) return;
+  viewWant = key;
+  viewBusy = viewBusy.then(async () => {
+    if (viewWant !== key) return; // 後面又有新的
+    view = await api.hostView(x, width) || view;
+    for (const inst of instances.values()) { inst.el.classList.remove("snapping"); placeInstance(inst); }
+    const frame = () => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 150); }); // 視窗看不見時 rAF 不會跑
+    await frame(); await frame();
+    api.hostViewDone();
+  }).catch((err) => console.error("view", err));
+}
+// 拖完、面板關掉之後才縮回去
+function fitView(delay = 0) {
+  clearTimeout(viewTimer);
+  if (!delay) return setView(wantedView());
+  viewTimer = setTimeout(() => dragging || homeAdjusting || homePanel || calPanel ? fitView(delay) : setView(wantedView()), delay);
 }
 
 function destroyInstance(inst) {
@@ -411,6 +448,7 @@ api.onHostLayout?.((items) => {
   }
   syncSecondTimer();
   untangle();
+  fitView();
 });
 
 // 有小組件疊在一起時（例如改了大小、舊版存的位置），把後面的推到最近的空格並記住
@@ -462,14 +500,15 @@ document.addEventListener("pointerdown", (e) => {
   if (e.button !== 0 || e.target.closest(NO_DRAG)) return;
   const inst = instOf(e.target);
   if (!inst) return;
-  dragging = { inst, sx: e.clientX, sy: e.clientY, x: inst.x, y: inst.y, moved: false, target: e.target };
+  dragging = { inst, sx: e.screenX, sy: e.screenY, x: inst.x, y: inst.y, moved: false, target: e.target };
   e.target.setPointerCapture?.(e.pointerId);
   inst.el.classList.add("dragging");
 });
 document.addEventListener("pointermove", (e) => {
   if (!dragging) return;
-  const dx = e.clientX - dragging.sx, dy = e.clientY - dragging.sy;
+  const dx = e.screenX - dragging.sx, dy = e.screenY - dragging.sy;
   if (!dragging.moved && Math.hypot(dx, dy) < 4) return;
+  if (!dragging.moved) { clearTimeout(viewTimer); setView({ x: 0, width: hostRect.width }); } // 拖曳時要能放到螢幕任何地方
   dragging.moved = true;
   const { inst } = dragging;
   inst.x = dragging.x + dx;
@@ -488,6 +527,7 @@ document.addEventListener("pointerup", (e) => {
   placeInstance(inst);
   setTimeout(() => inst.el.classList.remove("snapping"), 300);
   api.hostMove(inst.key, inst.x, inst.y);
+  fitView(5000);
   setInteractive(!!document.elementFromPoint(e.clientX, e.clientY)?.closest(".card"));
 });
 
@@ -2347,4 +2387,4 @@ window.addEventListener("online", () => {
 // 新加了天氣或 Pinterest 小組件時，馬上去抓資料
 api.onHostLayout?.(() => setTimeout(() => { loadWeather(); loadAqi(); if (!store.pins) loadPins(); if (!store.media) loadMedia(); if (!store.spot) loadSpotFav(); }, 50));
 // 第一次把小組件畫出來之後（等兩個畫面更新，確定真的畫到螢幕上了）告訴主程式可以把視窗顯示出來
-api.onHostLayout?.(() => requestAnimationFrame(() => requestAnimationFrame(() => api.hostPainted?.())));
+api.onHostLayout?.(() => requestAnimationFrame(() => requestAnimationFrame(() => viewBusy.then(() => api.hostPainted?.()))));

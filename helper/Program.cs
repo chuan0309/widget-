@@ -18,7 +18,7 @@ using System.Text;
 using System.Threading;
 
 static class Program {
-  const int PollSeconds = 8, GattEverySeconds = 120, DualSenseEverySeconds = 60;
+  const int PollSeconds = 8, GattEverySeconds = 120, DualSenseEverySeconds = 60, GcSeconds = 60;
 
   static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
   static StreamWriter stdout, stderr;
@@ -67,7 +67,7 @@ static class Program {
   }
 
   static void Loop() {
-    DateTime btDue = DateTime.MinValue, mediaDue = DateTime.MinValue;
+    DateTime btDue = DateTime.MinValue, mediaDue = DateTime.MinValue, gcDue = DateTime.UtcNow.AddSeconds(GcSeconds);
     bool mediaOn = false, hasBuds = false;
     while (true) {
       string line;
@@ -112,6 +112,12 @@ static class Program {
         using (var me = Process.GetCurrentProcess())
           stdout.WriteLine("hb " + Json.Obj("mb", me.WorkingSet64 >> 20, "priv", me.PrivateMemorySize64 >> 20));
         btDue = DateTime.UtcNow.AddSeconds(PollSeconds);
+      }
+      // .NET waits for garbage about the size of the CPU's L3 cache before collecting: on a 96 MB cache this
+      // tiny heap (3 MB in use) grew to 50+ MB and kept thousands of handles. Collecting it takes a few ms.
+      if (DateTime.UtcNow >= gcDue) {
+        GC.Collect();
+        gcDue = DateTime.UtcNow.AddSeconds(GcSeconds);
       }
       Try("inzone", () => {
         string snapshot = Inzone.Tick(hasBuds);

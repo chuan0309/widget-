@@ -188,7 +188,10 @@ function defaultPosition(kind) {
 }
 
 let hostWin = null;
-let hostArea = null; // 視窗蓋住的範圍＝主螢幕扣掉工作列
+let hostArea = null; // 小組件可以擺的範圍＝主螢幕扣掉工作列
+// 視窗實際蓋住的那一段（相對 hostArea 的 x 和寬）。4K 螢幕上整片透明視窗光畫面快取就要大約 100 MB，
+// 所以平常只留小組件那幾排，拖曳時才放大到整個螢幕（由畫面那邊決定）
+let hostView = null;
 
 // 給畫面的排版：每個小組件在視窗裡的位置（相對座標），超出螢幕的拉回來
 function layoutItems() {
@@ -224,12 +227,13 @@ function wallpaperArea() {
 }
 function sendHostInit() {
   if (!hostWin || hostWin.isDestroyed()) return;
-  hostWin.webContents.send("host:init", { host: hostArea, wall: wallInfo, ...wallpaperArea(), tint: settings.tint, background: bgPayload(), ...widgetFontSettings(), pinInterval: settings.pinInterval, worldClocks: settings.worldClocks });
+  hostWin.webContents.send("host:init", { host: hostArea, view: hostView, wall: wallInfo, ...wallpaperArea(), tint: settings.tint, background: bgPayload(), ...widgetFontSettings(), pinInterval: settings.pinInterval, worldClocks: settings.worldClocks });
   sendLayout();
 }
 
 function createHost() {
   hostArea = screen.getPrimaryDisplay().workArea;
+  hostView = { x: 0, width: hostArea.width };
   hostWin = new BrowserWindow({
     ...hostArea,
     transparent: true, frame: false, backgroundColor: "#00000000", hasShadow: false,
@@ -251,8 +255,9 @@ function createHost() {
   const hw = hostWin;
   hw.setOpacity(0);
   const reveal = (why) => {
-    if (hw.isDestroyed() || hw.getOpacity() === 1) return;
+    if (hw.isDestroyed() || hw.revealed) return;
     log("host reveal", why);
+    hw.revealed = true;
     hw.setOpacity(1);
   };
   const show = (why) => {
@@ -287,11 +292,29 @@ function createHost() {
 function fitHostToScreen() {
   if (!hostWin || hostWin.isDestroyed()) return;
   hostArea = screen.getPrimaryDisplay().workArea;
+  hostView = { x: 0, width: hostArea.width };
   hostWin.setBounds(hostArea);
   sendHostInit();
 }
 
 ipcMain.on("host:interactive", (_e, on) => hostWin?.setIgnoreMouseEvents(!on, { forward: true }));
+// 換視窗範圍：視窗先動、裡面的小組件晚一兩格才跟上，會閃到旁邊去，所以中間先變透明，畫好再出來
+let hostViewTimer = null;
+const showHostView = () => { clearTimeout(hostViewTimer); if (hostWin && !hostWin.isDestroyed() && hostWin.revealed) hostWin.setOpacity(1); };
+ipcMain.handle("host:view", (_e, x, width) => {
+  if (!hostArea || !hostWin || hostWin.isDestroyed()) return hostView;
+  const w = Math.min(Math.max(Math.round(Number(width)) || hostArea.width, 100), hostArea.width);
+  const left = Math.min(Math.max(Math.round(Number(x)) || 0, 0), hostArea.width - w);
+  if (hostView.x === left && hostView.width === w) return hostView;
+  if (hostWin.revealed) hostWin.setOpacity(0);
+  hostView = { x: left, width: w };
+  hostWin.setBounds({ x: hostArea.x + left, y: hostArea.y, width: w, height: hostArea.height });
+  log("host view", hostView);
+  clearTimeout(hostViewTimer);
+  hostViewTimer = setTimeout(showHostView, 500); // 萬一畫面沒回報
+  return hostView;
+});
+ipcMain.on("host:view-done", showHostView);
 ipcMain.on("host:move", (_e, key, x, y) => {
   if (!hostArea || !widgetKeys().includes(key)) return;
   settings.positions[key] = { x: Math.round(hostArea.x + Number(x)), y: Math.round(hostArea.y + Number(y)) };

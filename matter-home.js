@@ -34,7 +34,9 @@ function createMatterHome({ storageDir, log = () => {}, onChange = () => {} }) {
       Environment: main.Environment,
       CommissioningController: require("@project-chip/matter.js").CommissioningController,
       types: require("@matter/main/types"),
-      clusters: require("@matter/main/clusters"),
+      // 只載用到的幾種設備：整包 clusters（一百多種）載進來要多吃大約 36 MB
+      clusters: Object.assign({}, ...["on-off", "thermostat", "fan-control", "bridged-device-basic-information", "general-commissioning"]
+        .map((name) => require(`@matter/main/clusters/${name}`))),
     };
     return M;
   }
