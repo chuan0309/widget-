@@ -1,7 +1,8 @@
 const $ = (id) => document.getElementById(id);
 const notch = $("notch");
 
-const SHOW_MS = 4500, CARD_MS = 8000; // 打開後停多久（卡片久一點，看得到產品轉一圈）
+const SHOW_MS = 4500, CARD_MS = 8000; // 打開後停多久（會轉的卡片不看這個，轉完一圈就收）
+const REST_MS = 500; // 轉完一圈，在正面停一下再收
 let closeTimer = null;
 
 let curSpin = null; // 正在轉的產品動畫
@@ -25,7 +26,7 @@ function artFor(device) {
 // 以前是先換再準備，換裝置時產品會空白一下
 async function prepareSpin(device) {
   const dev = $("dev"), { spin } = artFor(device);
-  if (!spin || (dev.dataset.deviceId === String(device.id) && dev.currentArt === spin)) return null;
+  if (!spin || (dev.dataset.deviceId === String(device.id) && dev.currentArt === spin && !curSpin?.ended)) return null; // 轉完了又來通知就重轉一圈
   document.body.classList.add("card"); // 尺寸要照卡片的算
   const canvas = document.createElement("canvas");
   canvas.className = "art spin";
@@ -54,7 +55,7 @@ function render(device, ready) {
   const { spin, drawn } = artFor(device);
   const pic = spin ? "" : device.pic;
   const art = spin || pic || drawn();
-  if (dev.dataset.deviceId !== String(device.id) || dev.currentArt !== art) {
+  if (ready || dev.dataset.deviceId !== String(device.id) || dev.currentArt !== art) {
     dev.dataset.deviceId = String(device.id);
     dev.currentArt = art;
     stopSpin();
@@ -187,8 +188,16 @@ async function open(device) {
   await nextFrame();
   notch.classList.add("open");
   fillRing?.();
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) curSpin?.play();
-  closeTimer = setTimeout(close, device.shape === "card" ? CARD_MS : SHOW_MS);
+  const spin = curSpin;
+  if (spin && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    spin.play();
+    closeTimer = setTimeout(close, CARD_MS * 2); // 保險：動畫卡住也收得起來
+    spin.done.then(() => {
+      if (id !== opening || spin !== curSpin || notch.matches(":hover")) return; // 滑鼠停在上面就等它離開
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(close, REST_MS);
+    });
+  } else closeTimer = setTimeout(close, device.shape === "card" ? CARD_MS : SHOW_MS);
 }
 // 常用的字先載好（第一次跳通知就不用等）
 document.fonts.load(`700 15px "Noto Sans TC"`, "已連線充電中電量偏低記得").catch(() => {});
@@ -215,6 +224,7 @@ window.api.onPopupClose?.(() => notch.classList.contains("pill") && close());
 notch.addEventListener("mouseenter", () => { window.api.popupMouse(true); clearTimeout(closeTimer); });
 notch.addEventListener("mouseleave", () => {
   window.api.popupMouse(false);
-  if (notch.classList.contains("open")) closeTimer = setTimeout(close, 1500);
+  // 還在轉就讓它轉完再收（見 open 裡的 done）
+  if (notch.classList.contains("open")) closeTimer = setTimeout(close, curSpin && !curSpin.ended ? CARD_MS * 2 : 1500);
 });
 notch.addEventListener("click", close);
