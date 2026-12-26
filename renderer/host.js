@@ -139,7 +139,7 @@ function layoutBackdrop(inst, x = inst.x, y = inst.y) {
   updateInk(inst, x, y);
 }
 
-// 彈出視窗（家庭控制、新增行程）也是液態玻璃：後面放一塊模糊的桌布，跟小組件一樣
+// 家庭控制的彈出視窗也是液態玻璃：後面放一塊模糊的桌布，跟小組件一樣
 function fitPopGlass(el, x, y) {
   x += view.x; // 面板的位置是視窗裡的，換成整個螢幕上的
   let clip = el.querySelector(":scope > .pop-glass");
@@ -1924,7 +1924,6 @@ function placeCalPop(el, card) {
   const y = Math.max(M, Math.min(innerHeight - h - M, r.top));
   el.style.left = x + "px";
   el.style.top = y + "px";
-  fitPopGlass(el, x, y);
 }
 
 /* ───────── 日曆：點行程看細節（像 iPhone 的行程詳細資料） ───────── */
@@ -1952,7 +1951,7 @@ function openCalShell(extraClass) {
   closeCalPanel();
   closeHomePanel?.();
   const el = document.createElement("div");
-  el.className = `hm-pop-box cal-pop ${extraClass}` + (lightUI() ? " light" : "");
+  el.className = `hm-pop-box cal-pop light ${extraClass}`;
   document.body.append(el);
   calPanel = { el };
   setInteractive(true);

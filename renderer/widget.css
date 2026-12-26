@@ -731,9 +731,11 @@ body.bg-dark .card.home-card.bright-wall:not(.no-wall) .hm-tile:not(.on, .adjust
 }
 
 /* ───────── 日曆：新增行程面板（照 iPhone「行事曆」的新增行程） ───────── */
-.cal-pop { --cs-grp: rgba(255, 255, 255, 0.1); --cs-sep: rgba(84, 84, 88, 0.65); --cs-dim: rgba(235, 235, 245, 0.6); --cs-ph: rgba(235, 235, 245, 0.35); --cs-fill: rgba(120, 120, 128, 0.24);
-  width: 340px; max-height: calc(100vh - 16px); padding: 14px 14px 16px; gap: 0; align-items: stretch; background: rgba(24, 26, 34, 0.5); }
-.cal-pop.light { --cs-grp: rgba(255, 255, 255, 0.6); --cs-sep: rgba(60, 60, 67, 0.18); --cs-dim: rgba(60, 60, 67, 0.6); --cs-ph: rgba(60, 60, 67, 0.3); --cs-fill: rgba(120, 120, 128, 0.14); background: rgba(255, 255, 255, 0.55); }
+/* 固定白底、淺灰分組，不透桌布的顏色 */
+.cal-pop { --cs-grp: #f2f2f7; --cs-sep: rgba(60, 60, 67, 0.18); --cs-dim: rgba(60, 60, 67, 0.68); --cs-ph: rgba(60, 60, 67, 0.4); --cs-fill: rgba(120, 120, 128, 0.16);
+  width: 340px; max-height: calc(100vh - 16px); padding: 14px 14px 16px; gap: 0; align-items: stretch; }
+.cal-pop.light { background: #fff; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.24), 0 0 0 0.5px rgba(0, 0, 0, 0.1); }
+.cal-pop .cs-round:not(.ok, .ghost) { background: var(--cs-grp); }
 .cs-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .cs-top b { flex: 1; text-align: center; font-size: 16px; font-weight: 700; }
 .cs-round { width: 40px; height: 40px; border-radius: 50%; border: 0; display: grid; place-items: center; flex-shrink: 0; font: inherit; font-size: 17px; font-weight: 700; color: inherit; background: rgba(120, 120, 128, 0.32); cursor: pointer; }
@@ -795,7 +797,7 @@ body.bg-dark .card.home-card.bright-wall:not(.no-wall) .hm-tile:not(.on, .adjust
 .cs-done b { font-size: 19px; }
 .cs-done small { font-size: 13px; opacity: 0.7; }
 .cp-msg { font-size: 13px; line-height: 1.45; opacity: 0.85; padding: 4px 6px; }
-.cp-msg.err { color: #ff6961; opacity: 1; }
+.cp-msg.err { color: var(--red); opacity: 1; }
 .cp-msg:empty { display: none; }
 .cp-btn { align-self: center; border: 0; border-radius: 12px; padding: 9px 16px; margin-top: 8px; font: inherit; font-size: 14px; font-weight: 700; color: inherit; background: rgba(120, 120, 128, 0.32); cursor: pointer; }
 .cp-btn.primary { background: var(--blue); color: #fff; }
@@ -806,7 +808,6 @@ body.bg-dark .card.home-card.bright-wall:not(.no-wall) .hm-tile:not(.on, .adjust
   position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 3; max-height: 240px; overflow: auto;
   border-radius: 14px; padding: 4px; background: rgba(44, 44, 48, 0.98); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
 }
-.cal-pop.light .cp-suggest { background: rgba(250, 250, 252, 0.98); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18), inset 0 0 0 0.5px rgba(0, 0, 0, 0.08); }
 .cp-suggest[hidden] { display: none; }
 .cp-suggest button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; border: 0; border-radius: 10px; padding: 7px 10px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .cp-suggest button:hover, .cp-suggest button.on { background: rgba(10, 132, 255, 0.85); color: #fff; }
