@@ -218,8 +218,7 @@ body .card.lens .pane.battery { --batt-glyph: rgb(var(--fg) / .88); --batt-track
 .bbig { font-size: 19px; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 /* 中：4 台全圓環＋大百分比 */
 .b-rings { display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; padding: 0 10px; }
-/* 中：8 台開口圓弧（2 排）；小：4 台（2×2） */
-.b-arcs8 { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr 1fr; place-items: center; padding: 10px 12px; }
+/* 小：4 台（2×2） */
 .b-arcs4, .b-ios { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; place-items: center; padding: 12px; }
 /* 170px 卡片：兩個 67px 全圓，中心距 78px。 */
 .b-ios {

@@ -62,6 +62,12 @@ test("unplugging removes the notch and restores low battery color without changi
   assert.equal(arc(charging), arc(unplugged));
 });
 
+test("small and medium never show more than four devices; only large shows more", () => {
+  const { render } = setup(Array.from({ length: 6 }, (_, i) => ({ name: `Device ${i}`, battery: 60 })));
+  const shown = (size) => new Set(render({}, size).match(/Device \d/g)).size;
+  assert.deepEqual(["s", "m", "l"].map(shown), [4, 4, 6]);
+});
+
 test("percentage and list layouts keep their existing charging indicators", () => {
   const { render, store } = setup([{ name: "MX Master 3S", battery: 90, charging: true }]);
   for (const style of ["one", "arcs4"]) {

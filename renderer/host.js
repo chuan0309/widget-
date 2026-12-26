@@ -1042,11 +1042,11 @@ function battRing(it, { size = 58, sw = 5.5, open = false, pct = false, ic = 0.4
 const battGlyph = (it) => it.battery == null ? "" :
   `<span class="bglyph ${it.charging ? "charging" : it.battery <= 20 ? "low" : ""}"><i style="width:${Math.max(6, it.battery)}%"></i>${it.charging ? `<svg viewBox="-1 -1 14 20"><path d="${BOLT_PATH}"/></svg>` : ""}</span>`;
 
-// 版型：大＝清單 8 台；中＝4 台以內全圓環（% 在下面），超過就 8 台開口圓弧；
+// 版型：大＝清單 8 台；中＝最多 4 台全圓環（% 在下面），跟 iPhone 一樣；
 // 小＝看管理程式選的樣式：開口圓弧 4 台／iOS 全圓 4 台（預設）／只放 1 台
-function battLayout(inst, count) {
+function battLayout(inst) {
   if (inst.size === "l") return { kind: "list", per: 8 };
-  if (inst.size === "m") return count <= 4 ? { kind: "rings", per: 4 } : { kind: "arcs8", per: 8 };
+  if (inst.size === "m") return { kind: "rings", per: 4 };
   const style = store.batteryPrefs.small || "ios";
   if (style === "one") return { kind: "one", per: 1 };
   return { kind: style === "ios" ? "ios" : "arcs4", per: 4 };
@@ -1059,7 +1059,7 @@ WIDGETS.battery = {
       setHTML(pane, `<div class="setup-msg">${battRing({ type: "other", battery: null }, { size: 52, sw: 5 })}<small>沒有連線中的裝置</small></div>`);
       return;
     }
-    const { kind, per } = battLayout(inst, list.length);
+    const { kind, per } = battLayout(inst);
     const show = list.slice(0, per); // 放不下的不翻頁，等它最近被用到就會排到前面
     const tip = (it) => esc(it.name) + (it.battery != null ? ` ${it.battery}%` : "") +
       (it.left != null || it.right != null ? ` · 左耳 ${it.left == null ? "—" : it.left + "%"} · 右耳 ${it.right == null ? "—" : it.right + "%"}` : "") +
