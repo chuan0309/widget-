@@ -14,18 +14,15 @@
   <aside class="side">
     <div class="brand">
       <span class="brand-icon" data-icon="widgets"></span>
-      <div><b>Glass Widgets</b><small>桌面小組件</small></div>
+      <b>Glass Widgets</b>
     </div>
     <nav id="nav">
       <button data-go="widgets"><span data-icon="widgets"></span>小組件</button>
       <button data-go="look"><span data-icon="palette"></span>外觀</button>
-      <button data-go="bluetooth"><span data-icon="other"></span>藍牙通知</button>
-      <button data-go="calendar"><span data-icon="calendar"></span>Google 日曆</button>
-      <button data-go="spotify"><span data-icon="music"></span>Spotify</button>
-      <button data-go="pinterest"><span data-icon="pin"></span>Pinterest</button>
+      <button data-go="bluetooth"><span data-icon="notifications"></span>裝置與通知</button>
+      <button data-go="accounts"><span data-icon="link"></span>帳號</button>
       <button data-go="home"><span data-icon="home"></span>智慧家庭</button>
-      <button data-go="weather"><span data-icon="partly_cloudy"></span>天氣</button>
-      <button data-go="clock"><span data-icon="schedule"></span>世界時鐘</button>
+      <button data-go="world"><span data-icon="partly_cloudy"></span>天氣與時鐘</button>
       <button data-go="general"><span data-icon="settings"></span>一般</button>
     </nav>
   </aside>
@@ -34,15 +31,14 @@
     <!-- 小組件 -->
     <section data-section="widgets">
       <h1>小組件</h1>
-      <p class="lead">選要放在桌面上的小組件和大小。按住小組件就能拖到任何位置；在小組件上按右鍵也能改大小。</p>
       <div class="widget-grid" id="widgetGrid"></div>
       <div class="actions">
-        <button class="btn" id="showWidgets"><span data-icon="visibility"></span>把小組件叫回來</button>
+        <button class="btn" id="showWidgets"><span data-icon="visibility"></span>顯示小組件</button>
         <button class="btn ghost" id="resetPos"><span data-icon="restart_alt"></span>重設位置</button>
       </div>
 
-
-      <h2>疊放（好幾個小組件疊在同一格，用滑鼠滾輪上下換）</h2>
+      <h2>疊放</h2>
+      <p class="note">好幾個疊在同一格，用滾輪切換</p>
       <div id="stackList"></div>
       <div class="actions" style="margin-top:12px">
         <button class="btn ghost" id="addStack"><span data-icon="widgets"></span>新增疊放</button>
@@ -52,11 +48,10 @@
     <!-- 外觀 -->
     <section data-section="look">
       <h1>外觀</h1>
-      <p class="lead">「透明」會淡化照片和圖示的色彩，讓桌布透出來。「全彩」保留內容原色。「原色玻璃」沿用舊版透明玻璃的配色。</p>
       <h2>背景</h2>
       <div class="bg-grid">
-        <button class="bg-card" data-bg="clear"><span class="bg-swatch clear"><b>22°</b></span><span>透明</span><small>Clear</small></button>
-        <button class="bg-card" data-bg="auto"><span class="bg-swatch auto"><b>22°</b></span><span>全彩</span><small>自動深淺色</small></button>
+        <button class="bg-card" data-bg="clear"><span class="bg-swatch clear"><b>22°</b></span><span>透明</span></button>
+        <button class="bg-card" data-bg="auto"><span class="bg-swatch auto"><b>22°</b></span><span>全彩</span></button>
         <button class="bg-card" data-bg="glass"><span class="bg-swatch glass"><b>22°</b></span><span>原色玻璃</span></button>
         <button class="bg-card" data-bg="dark"><span class="bg-swatch dark"><b>22°</b></span><span>深色</span></button>
         <button class="bg-card" data-bg="light"><span class="bg-swatch light"><b>22°</b></span><span>淺色</span></button>
@@ -64,7 +59,7 @@
       </div>
       <div class="group" id="clearOptions" hidden>
         <div class="row">
-          <span class="row-text"><b>透明外觀</b><small>自動會跟隨 Windows 的深淺色模式</small></span>
+          <span class="row-text"><b>深淺色</b></span>
           <div class="seg" role="group" aria-label="透明外觀">
             <button data-tone="light">淺色</button>
             <button data-tone="dark">深色</button>
@@ -72,10 +67,10 @@
           </div>
         </div>
       </div>
-      <h2>小工具字重</h2>
+      <h2>字體</h2>
       <div class="group">
         <label class="row">
-          <span class="row-text"><b>粗體文字</b><small>加粗桌面小工具的文字和數字，保留滑桿設定。</small></span>
+          <span class="row-text"><b>粗體文字</b></span>
           <input type="checkbox" role="switch" class="switch" id="boldText" aria-label="粗體文字" />
         </label>
       </div>
@@ -97,105 +92,106 @@
         <input type="range" id="tint" min="0" max="100" step="1" />
         <span class="tint-icon tinted" title="不同色調"><i></i><i></i></span>
       </div>
-      <p class="hint">往左「透明」會更透明，看得到更多桌布；往右「不同色調」會更不透明，字比較清楚。拖動時桌面小組件即時預覽，下一則透明通知也會套用。</p>
       </div>
     </section>
 
-    <!-- 藍牙 -->
+    <!-- 裝置與通知 -->
     <section data-section="bluetooth">
-      <h1>藍牙通知</h1>
-      <p class="lead">通知 PS5 手把、鍵盤、滑鼠、iPhone 16 Pro 和 iPad Air。INZONE Buds 只在耳機連線時通知，充電盒只顯示電量。</p>
+      <h1>裝置與通知</h1>
+
+      <h2>我的裝置</h2>
+      <div class="group" id="deviceList"></div>
+      <details class="adv" id="removedBox" hidden>
+        <summary>已移除的裝置</summary>
+        <div class="group" id="removedList"></div>
+      </details>
+
+      <h2>通知</h2>
       <div class="group">
         <label class="row">
-          <span class="row-text"><b>連線時跳出通知</b><small>指定裝置連上電腦或捷徑回報接上電源時</small></span>
+          <span class="row-text"><b>連線時通知</b></span>
           <input type="checkbox" class="switch" id="btConnect" />
         </label>
         <label class="row">
-          <span class="row-text"><b>電量低時提醒</b><small>每台裝置只提醒一次，充電後才會再提醒</small></span>
+          <span class="row-text"><b>電量低時提醒</b></span>
           <input type="checkbox" class="switch" id="btLow" />
         </label>
-        <div class="row">
-          <span class="row-text"><b>低電量門檻</b><small>電量低於這個數字就提醒</small></span>
-          <span class="range"><input type="range" id="btThreshold" min="5" max="50" step="5" /><output id="btThresholdOut"></output></span>
+        <div class="row" id="btThresholdRow">
+          <span class="row-text"><b>低於多少提醒</b></span>
+          <span class="range"><input type="range" id="btThreshold" aria-label="低電量門檻" min="5" max="50" step="5" /><output id="btThresholdOut"></output></span>
         </div>
         <div class="row">
-          <span class="row-text"><b>通知外型</b><small>「卡片」像 iPhone 連 AirPods，從螢幕上方滑下來，產品會慢慢轉。「瀏海」是貼著螢幕邊的一小條。</small></span>
+          <span class="row-text"><b>外型</b></span>
           <span class="seg" id="popupShape"><button data-shape="card">卡片</button><button data-shape="notch">瀏海</button></span>
         </div>
         <div class="row">
-          <span class="row-text"><b>通知樣式</b><small>跟隨玻璃背景或選「深色玻璃」時使用桌布。手動選「透明」會擷取通知後方畫面並在本機模糊處理。</small></span>
+          <span class="row-text"><b>顏色</b></span>
           <span class="seg" id="popupStyle"><button data-ps="glass">透明</button><button data-ps="smoke">深色玻璃</button><button data-ps="dark">黑</button><button data-ps="light">白</button></span>
         </div>
         <div class="row">
-          <span class="row-text"><b>測試通知</b><small>示範電量為 85%</small></span>
+          <span class="row-text"><b>試跳一次</b></span>
           <select class="select" id="btDemo" aria-label="預覽裝置"></select>
-          <button class="btn small" id="btTest">顯示</button>
+          <button class="btn small ghost" id="btTest">顯示</button>
         </div>
+      </div>
+
+      <h2>電量小組件</h2>
+      <div class="group">
+        <label class="row"><span class="row-text"><b>小尺寸的樣式</b></span>
+          <select id="battSmall" class="select">
+            <option value="ios">4 台圓環</option>
+            <option value="arc">4 台圓弧＋數字</option>
+            <option value="one">只放 1 台</option>
+          </select></label>
+        <label class="row"><span class="row-text"><b>顯示附近的 AirPods</b><small>別人的也可能出現</small></span>
+          <input type="checkbox" class="switch" id="battPods" /></label>
       </div>
 
       <h2>iPhone、iPad 電量</h2>
       <div class="group">
         <label class="row">
-          <span class="row-text"><b>用「捷徑」通知電腦</b><small>插上充電線馬上就會顯示，沒連藍牙也看得到電量。離開家裡 Wi-Fi 大約 10 分鐘後，會自動從小組件上消失。</small></span>
+          <span class="row-text"><b>用「捷徑」回報電量</b><small>沒連藍牙也看得到</small></span>
           <input type="checkbox" class="switch" id="phOn" />
         </label>
         <div id="phBox" hidden>
-          <div class="row"><span class="row-text"><b>要設定哪一台</b><small id="phStatus"></small></span>
-            <select id="phKind" class="select"><option value="iphone">iPhone</option><option value="ipad">iPad</option></select></div>
           <div class="row" id="phWarning" role="alert" hidden><span class="row-text"><b>捷徑回報衝突</b><small id="phConflict"></small></span></div>
-          <div class="row"><span class="row-text"><b id="phBinding"></b><small>解除後會清除這台的舊電量。下次回報會自動綁定，請先確認捷徑使用正確的網址。</small></span>
-            <button class="btn small ghost" id="phUnbind">解除綁定</button></div>
-          <div class="row"><span class="row-text"><b>只更新電量</b><small class="mono" id="phLevel"></small></span><button class="btn small" data-copy="phLevel">複製</button></div>
-          <div class="row"><span class="row-text"><b id="phPlugName">接上充電器時的網址</b><small class="mono" id="phPlug"></small></span><button class="btn small" data-copy="phPlug">複製</button></div>
-          <div class="row"><span class="row-text"><b id="phUnplugName">拔掉充電器時的網址</b><small class="mono" id="phUnplug"></small></span><button class="btn small" data-copy="phUnplug">複製</button></div>
-          <div class="row"><img id="phPic" alt="" hidden /><span class="row-text"><b>通知裡的圖片</b><small>可以換成自己的 PNG 或 JPG，去背的 PNG 最好看。圖片只存在這台電腦。</small></span><button class="btn small ghost" id="phPicClear" hidden>用內建的</button><button class="btn small" id="phPicPick">選圖片</button></div>
-          <div class="row"><span class="row-text"><b id="phRemoveName"></b><small id="phRemoveNote"></small></span><button class="btn small" id="phRemove"></button></div>
-          <div class="row"><span class="row-text"><b>說找不到伺服器的話</b><small id="phBackup"></small></span></div>
-          <div class="row"><span class="row-text"><b>換一組密碼</b><small>網址外流的話按這個，每台裝置上的網址都要跟著換</small></span><button class="btn small" id="phToken">換密碼</button></div>
+          <div class="row"><span class="row-text"><b>裝置</b><small id="phStatus"></small></span>
+            <select id="phKind" class="select"><option value="iphone">iPhone</option><option value="ipad">iPad</option></select></div>
+          <details class="fold"><summary class="row">捷徑網址</summary>
+            <div class="row"><span class="row-text"><b id="phPlugName"></b><small class="mono" id="phPlug"></small></span><button class="btn small ghost" data-copy="phPlug">複製</button></div>
+            <div class="row"><span class="row-text"><b id="phUnplugName"></b><small class="mono" id="phUnplug"></small></span><button class="btn small ghost" data-copy="phUnplug">複製</button></div>
+            <div class="row"><span class="row-text"><b>只更新電量</b><small class="mono" id="phLevel"></small></span><button class="btn small ghost" data-copy="phLevel">複製</button></div>
+          </details>
+          <details class="fold"><summary class="row">設定步驟</summary>
+            <ol class="ph-steps">
+              <li>手機和電腦連同一個 Wi-Fi。Windows 問要不要允許網路時，按允許。</li>
+              <li>「捷徑」→「自動化」→ ＋ →「充電器」→「已連接」→「立即執行」。</li>
+              <li>加入「取得電池電量」，再加入「取得 URL 內容」。</li>
+              <li>URL 貼「接上充電器」的網址，最後面插入變數「電池電量」。</li>
+              <li>再做一個「已中斷連接」的，貼「拔掉充電器」的網址。</li>
+              <li>iPad 要用 iPad 自己的網址，不能跟 iPhone 共用。</li>
+              <li>想不插線也更新：另建捷徑用「只更新電量」的網址，一樣在最後插入電量。</li>
+            </ol>
+          </details>
+          <details class="fold"><summary class="row">進階</summary>
+            <div class="row"><img id="phPic" alt="" hidden /><span class="row-text"><b>通知裡的圖片</b><small>去背的 PNG 最好看</small></span><button class="btn small ghost" id="phPicClear" hidden>用內建的</button><button class="btn small ghost" id="phPicPick">選圖片</button></div>
+            <div class="row"><span class="row-text"><b id="phBinding"></b><small>解除後會清掉舊電量，下次回報再自動綁定</small></span>
+              <button class="btn small ghost" id="phUnbind">解除綁定</button></div>
+            <div class="row"><span class="row-text"><b id="phRemoveName"></b><small id="phRemoveNote"></small></span><button class="btn small ghost" id="phRemove"></button></div>
+            <div class="row"><span class="row-text"><b>找不到伺服器時</b><small id="phBackup"></small></span></div>
+            <div class="row"><span class="row-text"><b>換一組密碼</b><small>網址外流時用，換完要重貼網址</small></span><button class="btn small ghost" id="phToken">換密碼</button></div>
+          </details>
         </div>
       </div>
-      <ol class="hint ph-steps" id="phSteps" hidden>
-        <li>各裝置只使用自己的網址。iPhone 網址沒有 d=ipad，iPad 網址有 d=ipad。每台只需一組接上和拔掉的自動化。</li>
-        <li>電腦和這台裝置要連同一個 Wi-Fi。第一次打開時 Windows 會問要不要允許網路存取，勾「私人網路」按允許。</li>
-        <li>在那台裝置上打開「捷徑」→「自動化」→ 右上角 ＋ → 選「充電器」→ 勾「已連接」→ 選「立即執行」→ 下一步。</li>
-        <li>按「新增空白自動化」→ 加入動作「取得電池電量」→ 再加入「取得 URL 內容」。</li>
-        <li>把上面「接上充電器時的網址」貼到 URL 欄，然後在網址最後面點一下，插入變數「電池電量」（網址最後是 level= 加上電池電量）。</li>
-        <li>再做一個一樣的自動化，但是選「已中斷連接」，網址貼「拔掉充電器時的網址」。</li>
-        <li>不用插拔充電線也能更新。另建捷徑，使用「只更新電量」網址，在 level= 後插入電量變數。可以手動執行，或設成打開常用 App、電量達到指定值時自動執行。</li>
-      </ol>
-
-      <h2>裝置通知</h2>
-      <div class="group" id="deviceList"></div>
-      <p class="hint">同名手把可以逐支連線，依「已連線」狀態選擇圖示。關掉通知後，電量小組件仍會顯示。</p>
-
-      <h2>電量小組件的樣式</h2>
-      <div class="group">
-        <label class="row"><span class="row-text"><b>小尺寸</b><small>中、大尺寸會自動排：中 4 台以內是圓環，超過就換 8 台小圓弧；大是清單</small></span>
-          <select id="battSmall" class="select">
-            <option value="arc">4 台圓弧＋百分比</option>
-            <option value="ios">4 台圓環（像 iPhone，不顯示數字）</option>
-            <option value="one">只放 1 台（大圓弧）</option>
-          </select></label>
-      </div>
-
-      <h2>電量小組件要顯示的裝置</h2>
-      <div class="group" id="battList"></div>
-      <div class="group">
-        <label class="row"><span class="row-text"><b>顯示附近的 AirPods</b><small>AirPods 沒連這台電腦也能看到電量。但分不出是誰的，別人的也可能會出現，自己有 AirPods 再打開</small></span>
-          <input type="checkbox" class="switch" id="battPods" /></label>
-      </div>
-      <p class="hint">開關決定要不要顯示在電量小組件。最近連線或使用的會自動排在最前面，放不下的就先不顯示；沒連線的裝置不會出現。</p>
     </section>
 
     <!-- Google 日曆 -->
     <section data-section="calendar">
       <h1>Google 日曆</h1>
-      <p class="lead">登入 Google 帳號，把行程顯示在桌面上。</p>
-
       <div class="group" id="gAccount"></div>
 
       <div id="gCalsWrap" hidden>
-        <h2>要顯示的日曆</h2>
+        <h2>顯示的日曆</h2>
         <div class="group" id="gCals"></div>
       </div>
 
@@ -204,18 +200,17 @@
     <!-- Spotify -->
     <section data-section="spotify">
       <h1>Spotify</h1>
-      <p class="lead">音樂小組件平常顯示正在播放的歌（不用登入）。登入 Spotify 之後，沒在播放時會改成顯示你最近一個月常聽的歌、歌手和播放清單，點一下就在 Spotify 打開。</p>
       <div class="group" id="spAccount"></div>
       <div id="spSetup" hidden>
-        <h2>第一次要先建立 Spotify App（只要做一次）</h2>
+        <h2>第一次使用要先建立 Spotify App</h2>
         <div class="group steps">
-          <div class="row"><span class="num">1</span><span class="row-text"><b>到 developer.spotify.com/dashboard 登入，按「Create app」</b>
-            <small>名稱、說明隨便填（例如 Glass Widgets）；「Which API/SDKs」勾 Web API</small></span>
+          <div class="row"><span class="num">1</span><span class="row-text"><b>登入 Spotify 開發者網站，按「Create app」</b>
+            <small>名稱隨便填，「Which API/SDKs」勾 Web API</small></span>
             <button class="btn small ghost" id="spOpenDash"><span data-icon="open_in_new"></span>打開</button></div>
-          <div class="row"><span class="num">2</span><span class="row-text"><b>Redirect URI 填這個，一字不差</b><small>貼上後要按旁邊的 Add，再按最下面的 Save</small></span>
+          <div class="row"><span class="num">2</span><span class="row-text"><b>Redirect URI 填這個，一字不差</b><small>貼上後按 Add，再按 Save</small></span>
             <span class="copy"><code id="spRedirect">http://127.0.0.1:47834/callback</code>
               <button class="btn small ghost" id="spCopy"><span data-icon="content_copy"></span>複製</button></span></div>
-          <div class="row stack"><span class="num">3</span><span class="row-text"><b>把 App 頁面上的 Client ID 貼到這裡</b><small>Client ID 不是密碼，不用擔心；不需要 Client secret</small></span>
+          <div class="row stack"><span class="num">3</span><span class="row-text"><b>貼上 Client ID</b><small>不需要 Client secret</small></span>
             <div class="fields"><input id="spClientId" placeholder="Client ID（32 個英數字）" spellcheck="false" />
               <button class="btn small" id="spSaveId">儲存</button></div></div>
         </div>
@@ -225,21 +220,18 @@
     <!-- Pinterest -->
     <section data-section="pinterest">
       <h1>Pinterest</h1>
-      <p class="lead">Pinterest 小組件要顯示哪裡的圖。</p>
-
       <div class="group" id="pnStatus"></div>
 
       <div class="group" id="pnQuick" hidden>
         <div class="row">
-          <span class="row-text"><b>用你的 Pinterest 帳號登入</b><small id="pnQuickErr">會打開瀏覽器，按「允許」就完成</small></span>
-          <button class="btn signin pinterest" id="pnQuickLogin"><span data-icon="pin"></span>使用 Pinterest 帳號登入</button>
+          <span class="row-text"><b>還沒登入</b><small id="pnQuickErr"></small></span>
+          <button class="btn signin pinterest" id="pnQuickLogin"><span data-icon="pin"></span>登入 Pinterest</button>
         </div>
       </div>
 
-      <h2>換圖間隔</h2>
       <div class="group">
         <div class="row">
-          <span class="row-text"><b>每隔多久換一批圖</b><small>小組件：小 1 張、中 3 張、大 6 張，時間到了會一格一格慢慢換</small></span>
+          <span class="row-text"><b>多久換一批圖</b></span>
           <select id="pnInterval" class="select">
             <option value="10">10 分鐘</option><option value="15">15 分鐘</option><option value="20">20 分鐘</option>
             <option value="30">30 分鐘</option><option value="45">45 分鐘</option><option value="60">1 小時</option>
@@ -254,30 +246,30 @@
       </div>
 
       <div id="pnLoginWrap">
-        <h2 id="pnManualTitle">登入帳號（官方 API）</h2>
+        <h2 id="pnManualTitle">登入帳號</h2>
         <div class="group">
           <div class="row stack">
-            <span class="row-text"><b>App ID 和 App secret</b><small>在 developers.pinterest.com →「我的應用程式」裡</small></span>
+            <span class="row-text"><b>App ID 和 App secret</b><small>在 developers.pinterest.com 的「我的應用程式」</small></span>
             <div class="fields">
               <input id="pnAppId" placeholder="App ID" inputmode="numeric" spellcheck="false" />
               <input id="pnSecret" placeholder="App secret" type="password" spellcheck="false" />
             </div>
           </div>
           <div class="row">
-            <span class="row-text"><b>重新導向 URI</b><small>要加在 Pinterest App 設定裡，一字不差</small></span>
+            <span class="row-text"><b>重新導向 URI</b><small>加到 Pinterest App 設定裡</small></span>
             <span class="copy"><code id="pnRedirect">http://localhost:8085/</code>
               <button class="btn small ghost" id="pnCopy"><span data-icon="content_copy"></span>複製</button></span>
           </div>
           <div class="row">
-            <span class="row-text"><b id="pnLoginMsg">按下後會打開瀏覽器，按「允許」就完成</b><small class="err" id="pnLoginErr"></small></span>
+            <span class="row-text"><b id="pnLoginMsg">到瀏覽器按「允許」就完成</b><small class="err" id="pnLoginErr"></small></span>
             <button class="btn small" id="pnLogin"><span data-icon="login"></span>到瀏覽器登入</button>
           </div>
         </div>
       </div>
 
       <details class="adv">
-        <summary>進階：用公開網址（不用登入）</summary>
-        <div class="group" style="margin-top:12px">
+        <summary>不登入，改用公開網址</summary>
+        <div class="group">
           <div class="row">
             <input class="grow" id="pnUrl" placeholder="pinterest.com/你的帳號/圖版名稱" spellcheck="false" />
             <button class="btn small" id="pnUrlSave">套用</button>
@@ -290,60 +282,56 @@
     <!-- 智慧家庭 -->
     <section data-section="home">
       <h1>智慧家庭</h1>
-      <p class="lead">把 Philips Hue 的場景、房間和燈放到「家庭」小組件，點一下就套用場景或開關燈。只在家裡網路跟 Hue Bridge 溝通，不經過雲端。</p>
-      <div class="group" id="hueBox"></div>
-      <h2>Matter 設備（Tapo 冷氣、電扇…）</h2>
-      <div class="group" id="matterBox"></div>
       <div id="hueItemsWrap" hidden>
-        <h2>要顯示的方塊</h2>
+        <h2 class="h2-row">小組件上的方塊<small id="hueCount"></small><button class="link" id="hueClear">全部拿掉</button></h2>
         <div class="group" id="hueItems"></div>
-        <p class="hint">小組件：小放 4 個、中放 8 個、大放 16 個，照這裡的順序。按住一列上下拖（或按 ↑ ↓）換位置；不想顯示的關掉就好。</p>
+        <h2>加入更多</h2>
+        <div class="find-bar">
+          <input type="search" id="hueFindBox" placeholder="搜尋場景、燈" aria-label="搜尋場景、燈" spellcheck="false" />
+          <span class="seg" id="hueKinds" role="group" aria-label="分類"></span>
+        </div>
+        <div class="add-grid" id="hueMore"></div>
+        <p class="note" id="hueNone" hidden></p>
       </div>
+      <h2>Philips Hue</h2>
+      <div class="group" id="hueBox"></div>
+      <h2>Matter 設備</h2>
+      <div class="group" id="matterBox"></div>
     </section>
 
     <!-- 天氣 -->
     <section data-section="weather">
       <h1>天氣</h1>
-      <p class="lead">天氣小組件顯示的城市。</p>
-      <div class="group">
-        <label class="row">
-          <span class="row-text"><b>自動定位</b><small id="locMsg">用 Windows 定位服務找你在哪裡；沒開的話用網路估大概的城市</small></span>
-          <input type="checkbox" class="switch" id="weatherAuto" />
-        </label>
-        <div class="row">
-          <span class="row-text"><small>位置要準一點：Windows「設定 → 隱私權與安全性 → 位置」打開「讓桌面應用程式存取您的位置」</small></span>
-          <button class="btn small ghost" id="locateNow"><span data-icon="location_on"></span>重新定位</button>
-        </div>
-      </div>
-      <h2>現在的城市</h2>
       <div class="group">
         <div class="row">
           <span class="row-icon" data-icon="location_on"></span>
-          <span class="row-text"><b id="cityName"></b><small id="cityCoord"></small></span>
+          <span class="row-text"><b id="cityName"></b><small id="locMsg"></small></span>
+          <button class="btn small ghost" id="locateNow">重新定位</button>
         </div>
-      </div>
-      <h2>手動換城市（會關掉自動定位）</h2>
-      <div class="group">
+        <label class="row">
+          <span class="row-text"><b>自動定位</b></span>
+          <input type="checkbox" class="switch" id="weatherAuto" />
+        </label>
         <form class="row" id="citySearch">
-          <input class="grow" id="cityInput" placeholder="輸入城市名稱，例如：台中、東京、Seoul" spellcheck="false" />
-          <button class="btn small" type="submit"><span data-icon="search"></span>搜尋</button>
+          <input class="grow" id="cityInput" aria-label="搜尋城市" placeholder="換成別的城市，例如：台中、東京" spellcheck="false" />
+          <button class="btn small ghost" type="submit">搜尋</button>
         </form>
       </div>
       <div class="group" id="cityResults" hidden></div>
-      <h2>天氣資料來源</h2>
+      <h2>資料來源</h2>
       <div class="group">
         <label class="row">
-          <span class="row-text"><b>Open-Meteo</b><small>全世界都有，不用註冊</small></span>
+          <span class="row-text"><b>Open-Meteo</b><small>全世界都有</small></span>
           <input type="radio" name="wsrc" value="openmeteo" class="radio" />
         </label>
         <label class="row">
-          <span class="row-text"><b>中央氣象署</b><small>臺灣的鄉鎮預報，比較準；要先申請免費的授權碼。抓不到時會自動改用 Open-Meteo</small></span>
+          <span class="row-text"><b>中央氣象署</b><small>台灣比較準，要免費授權碼</small></span>
           <input type="radio" name="wsrc" value="cwa" class="radio" />
         </label>
       </div>
       <div class="group" id="cwaBox" hidden>
         <div class="row">
-          <span class="row-text"><b>授權碼</b><small id="cwaMsg">到氣象資料開放平臺註冊後，在「會員資訊 → 取得授權碼」複製過來</small></span>
+          <span class="row-text"><b>授權碼</b><small id="cwaMsg"></small></span>
           <button class="btn small ghost" id="cwaSite"><span data-icon="open_in_new"></span>開啟網站</button>
         </div>
         <form class="row" id="cwaForm">
@@ -351,13 +339,12 @@
           <button class="btn small" type="submit">儲存並測試</button>
         </form>
       </div>
-      <p class="hint" id="wsrcHint">天氣資料來自 Open-Meteo（免費、不用註冊）。</p>
     </section>
 
     <!-- 世界時鐘 -->
     <section data-section="clock">
       <h1>世界時鐘</h1>
-      <p class="lead">時鐘小組件設成「大」時，會像 iPhone 的世界時鐘一樣顯示 4 個城市（那個城市晚上時錶面會變深色）。</p>
+      <p class="note">時鐘設成「大」時顯示這 4 個城市</p>
       <div class="group" id="worldList"></div>
     </section>
 
@@ -366,11 +353,11 @@
       <h1>一般</h1>
       <div class="group">
         <label class="row">
-          <span class="row-text"><b>開機自動啟動</b><small>開電腦後小組件自動出現在桌面</small></span>
+          <span class="row-text"><b>開機自動啟動</b></span>
           <input type="checkbox" class="switch" id="autostart" />
         </label>
         <label class="row">
-          <span class="row-text"><b>放在桌面那一層</b><small>開著：其他視窗永遠蓋在小組件上面。小組件不見的話可以試著關掉</small></span>
+          <span class="row-text"><b>固定在桌面</b><small>其他視窗會蓋住小組件。小組件不見時可以關掉試試</small></span>
           <input type="checkbox" class="switch" id="desktopLayer" />
         </label>
         <div class="row">
@@ -379,13 +366,12 @@
         </div>
         <div class="row">
           <span class="row-icon blue" data-icon="refresh"></span>
-          <span class="row-text"><b>版本 <span id="version"></span></b><small id="updateMsg">會自動檢查更新</small></span>
+          <span class="row-text"><b>版本 <span id="version"></span></b><small id="updateMsg"></small></span>
           <button class="btn small ghost" id="updateBtn">檢查更新</button>
         </div>
       </div>
-      <p class="hint">關掉這個視窗不會關掉小組件，程式會留在右下角的系統匣。點系統匣的圖示可以再打開這個視窗。</p>
       <div class="actions">
-        <button class="btn danger" id="quitApp"><span data-icon="power_settings_new"></span>完全離開程式</button>
+        <button class="btn danger" id="quitApp"><span data-icon="power_settings_new"></span>結束程式（小組件也會關閉）</button>
       </div>
     </section>
   </main>
@@ -393,6 +379,7 @@
   <div class="toast" id="toast" hidden></div>
 
   <script src="icons.js"></script>
+  <script src="home-icons.js"></script>
   <script src="devices.js"></script>
   <script src="devart.js"></script>
   <script src="manager.js"></script>

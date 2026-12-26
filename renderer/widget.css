@@ -613,6 +613,7 @@ body:not(.clear-mode) .card.glass-panel.lens:not(.dragging) > .backdrop {
 .hm-tile.on .hm-text small { color: #000; }
 .hm-tile.on .hm-ico svg { fill: #ffca00; }
 .hm-tile.on.scene .hm-ico svg { fill: #ff9f0a; }
+body:not(.clear-mode) .hm-tile:is(.on, .scene) .hm-ico[data-tint] svg { fill: var(--tint); }
 .hm-tile:not(.hm-row) .hm-text :is(small, b) {
   mask-image: linear-gradient(to right, black calc(100% - 5px), transparent);
 }

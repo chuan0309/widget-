@@ -1,6 +1,5 @@
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-if (params.get("mica") === "1") document.body.classList.add("mica");
 
 // 把 data-icon="xxx" 換成真的圖示
 function fillIcons(root = document) {
@@ -29,14 +28,24 @@ async function save(patch, message) {
 }
 
 /* ───────── 左邊選單切換 ───────── */
-function go(section) {
-  if (!document.querySelector(`section[data-section="${section}"]`)) section = "widgets";
-  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.go === section));
-  document.querySelectorAll("section").forEach((s) => s.classList.toggle("on", s.dataset.section === section));
-  if (section === "pinterest") loadPinterest();
-  if (section === "calendar") loadGoogle();
-  if (section === "spotify") loadSpotify();
-  if (section === "home") loadHue();
+// 有些頁面把好幾段放在一起；從小組件按「去設定」進來時會捲到那一段
+const PAGES = { accounts: ["calendar", "spotify", "pinterest"], world: ["weather", "clock"] };
+const LOADERS = { pinterest: () => loadPinterest(), calendar: () => loadGoogle(), spotify: () => loadSpotify(), home: () => loadHue() };
+function go(target) {
+  const page = PAGES[target] ? target : Object.keys(PAGES).find((k) => PAGES[k].includes(target)) || target;
+  const known = PAGES[page] || document.querySelector(`section[data-section="${page}"]`);
+  if (!known) return go("widgets");
+  const shown = PAGES[page] || [page];
+  document.querySelectorAll("nav button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.go === page);
+    if (b.dataset.go === page) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
+  document.querySelectorAll("section").forEach((s) => s.classList.toggle("on", shown.includes(s.dataset.section)));
+  $("main").classList.toggle("multi", shown.length > 1);
+  $("main").scrollTop = 0;
+  const loading = shown.map((k) => LOADERS[k]?.());
+  // 上面幾段讀完才知道高度，讀完再捲過去
+  if (target !== page && shown.indexOf(target) > 0) Promise.allSettled(loading).then(() => document.querySelector(`section.on[data-section="${target}"]`)?.scrollIntoView());
 }
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
 window.api.onGoto((section) => go(section));
@@ -49,8 +58,8 @@ const WIDGET_INFO = [
   { kind: "battery", name: "電量", icon: "buds" },
   { kind: "calendar", name: "Google 日曆", icon: "calendar" },
   { kind: "pinterest", name: "Pinterest", icon: "pin" },
-  { kind: "home", name: "家庭（Hue）", icon: "home" },
-  { kind: "music", name: "音樂（Spotify）", icon: "music" },
+  { kind: "home", name: "家庭", icon: "home" },
+  { kind: "music", name: "音樂", icon: "music" },
   { kind: "bus", name: "公車", icon: "bus" },
 ];
 const SIZE_NAMES = { s: "小", m: "中", l: "大" };
@@ -67,7 +76,7 @@ function renderWidgets() {
     card.innerHTML = `
       <span class="w-preview">${icon(w.icon)}</span>
       <label class="w-foot">
-        <span class="row-text"><b>${w.name}</b><small>${on ? "在桌面上" : "沒有顯示"}</small></span>
+        <span class="row-text"><b>${w.name}</b></span>
         <input type="checkbox" class="switch" ${on ? "checked" : ""} />
       </label>
       <span class="seg">${["s", "m", "l"].map((z) => `<button data-size="${z}" class="${z === cur ? "on" : ""}">${SIZE_NAMES[z]}</button>`).join("")}</span>`;
@@ -84,8 +93,7 @@ function renderStacks() {
   const stacks = (state.settings.stacks || []).map((st) => ({ ...st, items: [...st.items] }));
   const box = $("stackList");
   if (stacks.length === 0) {
-    box.innerHTML = `<div class="group"><div class="row"><span class="row-icon">${icon("widgets")}</span>
-      <span class="row-text"><b>還沒有疊放</b><small>例如把時鐘、天氣、日曆疊在同一格，省空間</small></span></div></div>`;
+    box.replaceChildren();
     return;
   }
   box.replaceChildren(...stacks.map((st, si) => {
@@ -97,12 +105,12 @@ function renderStacks() {
       <div class="stack-top">
         <b>疊放 ${si + 1}</b>
         <span class="seg">${["s", "m", "l"].map((z) => `<button data-size="${z}" class="${z === st.size ? "on" : ""}">${SIZE_NAMES[z]}</button>`).join("")}</span>
-        <button class="btn small ghost" data-del>${icon("delete")}移除疊放</button>
+        <button class="btn small ghost" data-del>移除</button>
       </div>
       <div class="stack-items">${st.items.map((k, i) => `
         <div class="stack-item">
           <span class="row-icon">${icon(info(k).icon)}</span><span class="name">${info(k).name}</span>
-          <span class="move"><button data-up="${i}" ${i === 0 ? "disabled" : ""}>↑</button><button data-down="${i}" ${i === st.items.length - 1 ? "disabled" : ""}>↓</button><button data-rm="${i}" title="從疊放拿掉">✕</button></span>
+          <span class="move"><button data-up="${i}" ${i === 0 ? "disabled" : ""}>↑</button><button data-down="${i}" ${i === st.items.length - 1 ? "disabled" : ""}>↓</button><button data-rm="${i}" title="從疊放拿掉" aria-label="拿掉${info(k).name}">✕</button></span>
         </div>`).join("")}</div>
       <div class="stack-bottom">
         ${missing.length ? `<select data-add><option value="">＋ 加入小組件…</option>${missing.map((w) => `<option value="${w.kind}">${w.name}</option>`).join("")}</select>` : ""}
@@ -206,6 +214,7 @@ function renderBluetooth() {
   const bt = state.settings.bluetooth;
   $("btConnect").checked = bt.notifyConnect;
   $("btLow").checked = bt.notifyLow;
+  $("btThresholdRow").hidden = !bt.notifyLow;
   $("btThreshold").value = bt.lowThreshold;
   $("btThresholdOut").textContent = `${bt.lowThreshold}%`;
   const shape = state.settings.popupShape === "notch" ? "notch" : "card";
@@ -215,54 +224,71 @@ function renderBluetooth() {
   renderDevices();
 }
 
+// 我的裝置：一張表管通知、電量小組件，也可以整台移除（移除後都不出現，可以加回來）
 function renderDevices() {
-  renderBatteryList();
-  const list = state.devices.filter(notificationKind).sort((a, b) => Number(b.connected) - Number(a.connected) || a.name.localeCompare(b.name));
+  const prefs = state.settings.batteryWidget || {};
+  const { muted = {}, artwork = {} } = state.settings.bluetooth;
+  const removed = prefs.removed || {};
+  $("battSmall").value = prefs.small || "ios";
+  $("battPods").checked = prefs.nearbyPods === true;
+  $("removedBox").hidden = !Object.keys(removed).length;
+  $("removedList").replaceChildren(...Object.entries(removed).map(([id, name]) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = `<span class="row-text"><b>${escapeHTML(name)}</b></span><button class="btn small ghost">加回來</button>`;
+    row.querySelector("button").addEventListener("click", () => save({ batteryWidget: { remove: { [id]: "" } } }, `已加回「${name}」`));
+    return row;
+  }));
+
+  // 跟小組件同一個順序：最近連上或使用的在最前面
+  const list = state.devices.filter((d) => !removed[d.id])
+    .sort((a, b) => Number(b.connected) - Number(a.connected) || (b.since || 0) - (a.since || 0) || a.name.localeCompare(b.name));
   if (list.length === 0) {
-    $("deviceList").innerHTML = `<div class="row"><span class="row-text"><b>尚未偵測到指定裝置</b>
-      <small>可先測試通知，或使用藍牙配對、捷徑回報</small></span></div>`;
+    $("deviceList").innerHTML = `<div class="row"><span class="row-text"><small>還沒有偵測到裝置</small></span></div>`;
     return;
   }
-  const muted = state.settings.bluetooth.muted;
   const counts = new Map();
-  for (const d of list) counts.set(notificationName(d), (counts.get(notificationName(d)) || 0) + 1);
-  $("deviceList").replaceChildren(...list.map((d) => {
+  for (const d of list) counts.set(d.name, (counts.get(d.name) || 0) + 1);
+  const head = document.createElement("div");
+  head.className = "dev-head";
+  head.innerHTML = "<span>通知</span><span>電量</span><i></i>";
+  $("deviceList").replaceChildren(head, ...list.map((d) => {
     const row = document.createElement("div");
-    const type = deviceType(d.name, d.cod);
-    const title = notificationName(d);
-    const suffix = counts.get(title) > 1 ? " · " + String(d.id).slice(-4) : "";
     row.className = "row";
-    const status = d.connected
-      ? `已連線${d.battery != null ? `・電量 ${d.battery}%` : ""}`
-      : "未連線";
-    row.innerHTML = `
-      <img class="product" alt="" />
-      <span class="row-text"><b>${escapeHTML(title)}</b><small>${escapeHTML(status + suffix)}</small></span>
-      <button class="btn small ghost">預覽</button>
-      <input type="checkbox" class="switch" ${muted[d.id] ? "" : "checked"} title="這台裝置的通知" />`;
+    const kind = notificationKind(d), type = deviceType(d.name, d.cod);
+    const label = d.name + (counts.get(d.name) > 1 ? ` ${String(d.id).slice(-4)}` : ""); // 同名的手把用末四碼分辨
+    const pct = (v) => (v == null ? "—" : v + "%");
+    const status = !d.connected ? "未連線"
+      : d.id === "USB-INZONEBUDS" ? `左 ${pct(d.left)}・右 ${pct(d.right)}`
+      : d.battery != null ? `${d.battery}%` : "已連線";
+    row.innerHTML = `${kind ? `<img class="product" alt="" />` : `<span class="product plain">${deviceIcon(type)}</span>`}
+      <span class="row-text"><b>${escapeHTML(label)}</b><small>${status}</small></span>
+      <span class="dev-cell">${kind ? `<input type="checkbox" class="switch" data-notify ${muted[d.id] ? "" : "checked"} />` : ""}</span>
+      <span class="dev-cell"><input type="checkbox" class="switch" data-batt ${prefs.hidden?.[d.id] ? "" : "checked"} /></span>
+      <button class="dev-x" title="移除" aria-label="移除 ${escapeHTML(label)}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>`;
     // 每張 SVG 自成文件，同頁顯示兩支手把時不會共用漸層。
-    const svg = deviceArtFor(title, type, state.settings.bluetooth.artwork?.[d.id]);
-    row.querySelector(".product").src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-    const button = row.querySelector("button");
-    button.setAttribute("aria-label", "預覽通知 " + d.name + suffix);
-    button.onclick = () => window.api.mgrTestPopup(d.id);
-    row.querySelector("input").setAttribute("aria-label", "允許通知 " + d.name + suffix);
-    if (notificationKind(d) === "ps5") {
-      const choices = [["dualsense", "珍珠白"], ["dualsenseBlack", "午夜黑"]];
+    if (kind) row.querySelector(".product").src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(deviceArtFor(notificationName(d), type, artwork[d.id]));
+    if (kind === "ps5") {
       const select = document.createElement("select");
       select.className = "select";
-      select.setAttribute("aria-label", "通知圖示 " + d.name + suffix);
-      for (const [value, label] of choices) select.add(new Option(label, value));
-      select.value = state.settings.bluetooth.artwork?.[d.id] || "dualsense";
-      select.onchange = () => save({ bluetooth: { artwork: { [d.id]: select.value } } }, "已更新通知圖示");
-      row.insertBefore(select, button);
+      select.setAttribute("aria-label", "手把顏色 " + label);
+      for (const [value, name] of [["dualsense", "白色"], ["dualsenseBlack", "黑色"]]) select.add(new Option(name, value));
+      select.value = artwork[d.id] || "dualsense";
+      select.onchange = async () => {
+        await save({ bluetooth: { artwork: { [d.id]: select.value } } }, "已換顏色");
+        window.api.mgrTestPopup(d.id); // 跳一次讓你看
+      };
+      row.querySelector(".row-text").after(select);
     }
-    row.querySelector("input").addEventListener("change", (e) =>
-      save({ bluetooth: { mute: { [d.id]: !e.target.checked } } }, e.target.checked ? "會通知" : "不會再通知這台"));
+    const notify = row.querySelector("[data-notify]"), batt = row.querySelector("[data-batt]");
+    notify?.setAttribute("aria-label", "通知 " + label);
+    batt.setAttribute("aria-label", "顯示在電量小組件 " + label);
+    notify?.addEventListener("change", (e) => save({ bluetooth: { mute: { [d.id]: !e.target.checked } } }, e.target.checked ? "會通知" : "不再通知"));
+    batt.addEventListener("change", (e) => save({ batteryWidget: { hide: { [d.id]: !e.target.checked } } }, e.target.checked ? "會顯示電量" : "不顯示電量"));
+    row.querySelector(".dev-x").addEventListener("click", () => save({ batteryWidget: { remove: { [d.id]: label } } }, `已移除「${label}」，下面可以加回來`));
     return row;
   }));
 }
-
 
 /* ───────── 清單拖曳排序：按住一列（或左邊的 ⋮⋮）上下拖，放開就存 ───────── */
 // rows 要有 data-id；按鈕、開關、選單上按下去不會開始拖
@@ -298,35 +324,6 @@ function makeSortable(box, onDrop) {
   };
   box.addEventListener("pointerup", end);
   box.addEventListener("pointercancel", end);
-}
-
-// 電量小組件：顯示哪些、順序
-function renderBatteryList() {
-  const prefs = state.settings.batteryWidget || { hidden: {}, order: [] };
-  $("battSmall").value = prefs.small || "ios";
-  $("battPods").checked = prefs.nearbyPods === true;
-  const known = [...state.devices];
-  // 跟小組件同一個順序：最近連上或使用的在最前面
-  const order = known.sort((a, b) => Number(b.connected) - Number(a.connected) || (b.since || 0) - (a.since || 0) || a.name.localeCompare(b.name)).map((d) => d.id);
-  if (order.length === 0) {
-    $("battList").innerHTML = `<div class="row"><span class="row-text"><small>還沒有偵測到裝置</small></span></div>`;
-    return;
-  }
-  $("battList").replaceChildren(...order.map((id) => {
-    const d = known.find((x) => x.id === id);
-    const row = document.createElement("div");
-    row.className = "row";
-    row.dataset.id = id;
-    const batteryStatus = d.id === "USB-INZONEBUDS" && d.connected
-      ? ['左耳 ' + (d.left == null ? '—' : d.left + '%'), '右耳 ' + (d.right == null ? '—' : d.right + '%')].join(" · ")
-      : d.connected ? (d.battery != null ? `電量 ${d.battery}%` : "已連線・讀不到電量") : "未連線";
-    row.innerHTML = `<span class="row-icon ${d.connected ? "blue" : ""}">${deviceIcon(deviceType(d.name, d.cod))}</span>
-      <span class="row-text"><b>${escapeHTML(d.name)}</b><small>${batteryStatus}</small></span>
-      <input type="checkbox" class="switch" title="顯示在電量小組件" ${prefs.hidden?.[id] ? "" : "checked"} />`;
-    row.querySelector("input").addEventListener("change", (e) =>
-      save({ batteryWidget: { hide: { [id]: !e.target.checked } } }, e.target.checked ? "會顯示" : "不顯示在電量小組件"));
-    return row;
-  }));
 }
 
 $("battSmall").addEventListener("change", (e) => {
@@ -380,9 +377,10 @@ async function loadPinterest() {
       </div>`;
   } else {
     html = `<div class="row"><span class="row-icon">${icon("pin")}</span>
-      <span class="row-text"><b>還沒設定</b><small>登入帳號，或貼一個公開的 Pinterest 網址</small></span></div>`;
+      <span class="row-text"><b>還沒設定</b><small>登入或貼公開網址</small></span></div>`;
   }
   $("pnStatus").innerHTML = html;
+  $("pnStatus").hidden = !st.loggedIn && !(pins.pins || pins.title) && st.builtIn; // 下面已經有登入那一列
   $("pnLogout")?.addEventListener("click", () => {
     window.api.pinterestLogout();
     window.api.mgrPinsChanged();
@@ -428,7 +426,7 @@ async function loadBoards(currentId) {
 $("pnQuickLogin").addEventListener("click", async () => {
   $("pnQuickLogin").disabled = true;
   $("pnQuickErr").classList.remove("err");
-  $("pnQuickErr").textContent = "請在瀏覽器按「允許」，完成後會自動回到這裡…";
+  $("pnQuickErr").textContent = "請在瀏覽器按「允許」，完成後會自動回來";
   const res = await window.api.pinterestLogin("", "");
   $("pnQuickLogin").disabled = false;
   if (res.ok) { window.api.mgrPinsChanged(); toast("登入成功！選一個圖版吧"); loadPinterest(); }
@@ -441,11 +439,11 @@ $("pnCopy").addEventListener("click", async () => {
 $("pnLogin").addEventListener("click", async () => {
   $("pnLoginErr").textContent = "";
   $("pnLogin").disabled = true;
-  $("pnLoginMsg").textContent = "請在瀏覽器按「允許」，完成後會自動回到這裡…";
+  $("pnLoginMsg").textContent = "請在瀏覽器按「允許」，完成後會自動回來";
   const res = await window.api.pinterestLogin($("pnAppId").value, $("pnSecret").value);
   $("pnLogin").disabled = false;
   $("pnSecret").value = "";
-  $("pnLoginMsg").textContent = "按下後會打開瀏覽器，按「允許」就完成";
+  $("pnLoginMsg").textContent = "到瀏覽器按「允許」就完成";
   if (res.ok) { window.api.mgrPinsChanged(); toast("登入成功！選一個圖版吧"); loadPinterest(); }
   else $("pnLoginErr").textContent = res.error;
 });
@@ -469,17 +467,16 @@ async function loadGoogle() {
   if (!st.configured) {
     box.innerHTML = `<div class="row"><span class="row-icon">${icon("calendar")}</span>
       <span class="row-text"><b>這個版本還不能用 Google 帳號登入</b>
-      <small>開發者還沒設定 Google 登入（README 裡有步驟）。</small></span></div>`;
+      <small>設定步驟在 README</small></span></div>`;
     return;
   }
   if (!st.loggedIn) {
-    box.innerHTML = `<div class="row signin-big">
-      <span class="row-text"><b>登入後會自動列出你所有的日曆</b>
-        <small id="gMsg">會打開瀏覽器，選你的 Google 帳號、按「允許」就完成。只會讀取行程，不會修改。</small></span>
-      <button class="btn signin google" id="gLogin"><span class="g">G</span>使用 Google 帳號登入</button></div>`;
+    box.innerHTML = `<div class="row">
+      <span class="row-text"><b>還沒登入</b><small id="gMsg"></small></span>
+      <button class="btn signin google" id="gLogin"><span class="g">G</span>登入 Google</button></div>`;
     $("gLogin").addEventListener("click", async () => {
       $("gLogin").disabled = true;
-      $("gMsg").textContent = "請在瀏覽器登入並按「允許」，完成後會自動回到這裡…";
+      $("gMsg").textContent = "請在瀏覽器登入並按「允許」，完成後會自動回來";
       const r = await window.api.googleLogin();
       if (r.ok) { toast("登入成功"); loadGoogle(); }
       else { $("gLogin").disabled = false; $("gMsg").textContent = r.error; $("gMsg").classList.add("err"); }
@@ -526,9 +523,9 @@ async function loadSpotify() {
   if (st.loggedIn) {
     $("spSetup").hidden = true;
     // 舊版登入的沒有「讀取正在播放」的權限：請他重新登入一次（不用先登出）
-    const again = st.needsRelogin ? `<div class="row signin-big">
+    const again = st.needsRelogin ? `<div class="row">
         <span class="row-text"><b>重新登入一次，就能顯示正在播的歌</b>
-          <small id="spMsg">手機、喇叭上播的也看得到，封面也一定抓得到</small></span>
+          <small id="spMsg"></small></span>
         <button class="btn signin spotify" id="spLogin">${icon("login")}重新登入</button></div>` : "";
     box.innerHTML = `<div class="row">
         <span class="row-icon blue">${icon("check_circle")}</span>
@@ -545,16 +542,16 @@ async function loadSpotify() {
   const ready = !!(st.clientId || st.builtIn);
   $("spSetup").hidden = !!st.builtIn && !st.clientId;
   if (document.activeElement !== $("spClientId")) $("spClientId").value = st.clientId || "";
-  box.innerHTML = `<div class="row signin-big">
-      <span class="row-text"><b>${ready ? "登入後就會顯示你常聽的" : "先照下面 3 個步驟建立 Spotify App"}</b>
-        <small id="spMsg">${ready ? "會打開瀏覽器，按「同意」就完成。會讀取你在聽什麼，小組件的按鈕也能暫停、切歌，不會改你的歌單。" : "做完再回來按登入"}</small></span>
-      <button class="btn signin spotify" id="spLogin" ${ready ? "" : "disabled"}>${icon("login")}使用 Spotify 帳號登入</button></div>`;
+  box.innerHTML = `<div class="row">
+      <span class="row-text"><b>${ready ? "還沒登入" : "先完成下面 3 步"}</b>
+        <small id="spMsg">${ready ? "登入後，沒播歌時會顯示你常聽的" : ""}</small></span>
+      <button class="btn signin spotify" id="spLogin" ${ready ? "" : "disabled"}>${icon("login")}登入 Spotify</button></div>`;
   bindSpLogin();
 }
 function bindSpLogin() {
   $("spLogin").addEventListener("click", async () => {
     $("spLogin").disabled = true;
-    $("spMsg").textContent = "請在瀏覽器登入並按「同意」，完成後會自動回到這裡…";
+    $("spMsg").textContent = "請在瀏覽器登入並按「同意」，完成後會自動回來";
     const r = await window.api.spotifyLogin();
     if (r.ok) { toast("登入成功"); loadSpotify(); }
     else { $("spLogin").disabled = false; $("spMsg").textContent = r.error; $("spMsg").classList.add("err"); }
@@ -578,12 +575,11 @@ function renderCity() {
   $("weatherAuto").checked = state.settings.weatherAuto !== false;
   const li = state.locate || {};
   $("locMsg").textContent = li.error ? `定位失敗：${li.error}`
-    : li.source === "windows" ? "用 Windows 定位服務（比較準）"
-    : li.source === "ip" ? "用網路估的大概位置（Windows 定位服務沒開）"
-    : "用 Windows 定位服務找你在哪裡；沒開的話用網路估大概的城市";
+    : state.settings.weatherAuto === false ? "手動選的城市"
+    : li.source === "ip" ? "大概位置，打開 Windows 的「位置」權限會比較準"
+    : "自動定位";
   const c = state.settings.city;
   $("cityName").textContent = c.name;
-  $("cityCoord").textContent = `緯度 ${c.lat.toFixed(2)}・經度 ${c.lon.toFixed(2)}`;
 }
 
 $("citySearch").addEventListener("submit", async (e) => {
@@ -662,7 +658,7 @@ function renderUpdate(u) {
       btn.textContent = "立即重新啟動並更新";
       break;
     case "error": msg.textContent = "檢查更新失敗：" + u.error; break;
-    default: msg.textContent = "會自動檢查更新（每 6 小時）";
+    default: msg.textContent = "會自動檢查";
   }
 }
 $("updateBtn").addEventListener("click", async () => {
@@ -698,11 +694,8 @@ function renderWeatherSource() {
   const src = state.weatherSource || "openmeteo";
   document.querySelectorAll('input[name="wsrc"]').forEach((r) => (r.checked = r.value === src));
   $("cwaBox").hidden = src !== "cwa";
-  $("wsrcHint").textContent = src === "cwa"
-    ? "天氣資料來自中央氣象署開放資料平臺（鄉鎮天氣預報）。"
-    : "天氣資料來自 Open-Meteo（免費、不用註冊）。";
   if (src === "cwa" && !$("cwaMsg").dataset.set) {
-    $("cwaMsg").textContent = state.cwaHasKey ? "已經設定好授權碼了（想換的話再貼一次）" : "到氣象資料開放平臺註冊後，在「會員資訊 → 取得授權碼」複製過來";
+    $("cwaMsg").textContent = state.cwaHasKey ? "已設定" : "註冊後到「會員資訊」複製過來";
   }
 }
 document.querySelectorAll('input[name="wsrc"]').forEach((r) => r.addEventListener("change", () => {
@@ -750,8 +743,8 @@ function renderWorldClocks() {
     const row = document.createElement("div");
     row.className = "row";
     const cur = list[i] || {};
-    row.innerHTML = `<span class="row-text"><b>第 ${i + 1} 個城市</b><small>${["左上", "右上", "左下", "右下"][i]}</small></span>
-      <select class="select">${WORLD_CITIES.map(([n, tz]) => `<option value="${n}|${tz}" ${n === cur.name && tz === cur.tz ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+    row.innerHTML = `<span class="row-text"><b>${["左上", "右上", "左下", "右下"][i]}</b></span>
+      <select class="select" aria-label="${["左上", "右上", "左下", "右下"][i]}的城市">${WORLD_CITIES.map(([n, tz]) => `<option value="${n}|${tz}" ${n === cur.name && tz === cur.tz ? "selected" : ""}>${n}</option>`).join("")}</select>`;
     row.querySelector("select").addEventListener("change", (e) => {
       const next = [0, 1, 2, 3].map((k) => ({ ...(state.settings.worldClocks || [])[k] }));
       const [name, tz] = e.target.value.split("|");
@@ -772,7 +765,6 @@ function renderPhone(info) {
   $("phOn").checked = info.on;
   const kind = $("phKind").value, dev = info.devices[kind], last = dev.last;
   $("phBox").hidden = !info.on;
-  $("phSteps").hidden = !info.on;
   const warning = Object.values(info.devices).map(d => d.conflict).filter(Boolean).join(" ");
   $("phWarning").hidden = !warning;
   $("phConflict").textContent = warning;
@@ -784,18 +776,18 @@ function renderPhone(info) {
     st = [`上次收到 ${t.toLocaleString("zh-TW", { ...(today ? {} : { month: "numeric", day: "numeric" }), hour: "2-digit", minute: "2-digit" })}`,
       last.level != null && `${last.level}%`, last.charging && "充電中", last.present ? "在家" : "不在家，先不顯示"].filter(Boolean).join("・");
   }
-  if (dev.removed) st = "已移除，不會顯示在小組件上";
-  $("phRemoveName").textContent = dev.removed ? `${KIND_NAME[kind]} 已移除` : `不顯示 ${KIND_NAME[kind]}`;
-  $("phRemoveNote").textContent = dev.removed ? "已忽略這台的捷徑回報" : "移除後會忽略這台的捷徑回報，藍牙連線仍會顯示。";
-  $("phRemove").textContent = dev.removed ? "加回來" : "移除";
+  if (dev.removed) st = "捷徑已停用";
+  $("phRemoveName").textContent = dev.removed ? `${KIND_NAME[kind]} 的捷徑已停用` : `停用 ${KIND_NAME[kind]} 的捷徑`;
+  $("phRemoveNote").textContent = dev.removed ? "" : "忽略這台的捷徑回報";
+  $("phRemove").textContent = dev.removed ? "啟用" : "停用";
   $("phRemove").dataset.on = dev.removed ? "" : "1";
   if (info.on && !info.ips.length) st = "找不到這台電腦的 Wi-Fi 位址，先連上 Wi-Fi";
   $("phStatus").textContent = st;
   $("phLevel").textContent = dev.levelUrl;
-  $("phPlugName").textContent = KIND_NAME[kind] + " 接上充電器時的網址";
+  $("phPlugName").textContent = KIND_NAME[kind] + " 接上充電器";
   $("phPlug").textContent = dev.plugUrl;
   $("phUnplug").textContent = dev.unplugUrl;
-  $("phUnplugName").textContent = KIND_NAME[kind] + " 拔掉充電器時的網址";
+  $("phUnplugName").textContent = KIND_NAME[kind] + " 拔掉充電器";
   $("phPic").hidden = $("phPicClear").hidden = !dev.pic;
   if (dev.pic && $("phPic").src !== dev.pic) $("phPic").src = dev.pic;
   // 網址用名字（glass-widgets.local），連家裡哪個 Wi-Fi 都一樣；萬一名字找不到，才改用 IP
@@ -819,7 +811,7 @@ $("phUnbind").addEventListener("click", async () => {
 $("phRemove").addEventListener("click", async (e) => {
   const kind = $("phKind").value, on = !!e.target.dataset.on;
   renderPhone(await window.api.phoneRemove(kind, on));
-  toast(on ? `已移除 ${KIND_NAME[kind]}` : `已加回 ${KIND_NAME[kind]}，等下次捷徑回報就會顯示`);
+  toast(on ? `已停用 ${KIND_NAME[kind]} 的捷徑` : "已啟用，等下次回報");
 });
 $("phPicPick").addEventListener("click", async () => {
   const r = await window.api.phonePic($("phKind").value);
@@ -839,11 +831,10 @@ async function loadHue() {
   $("hueItemsWrap").hidden = true;
   if (!info.paired) {
     box.innerHTML = `<div class="row"><span class="row-icon">${icon("home")}</span>
-        <span class="row-text"><b>連接 Hue Bridge</b><small id="hueMsg">先按「搜尋」找你家的 Bridge</small></span>
+        <span class="row-text"><b>連接 Hue Bridge</b><small id="hueMsg">先按一下 Bridge 的大按鈕，30 秒內按「配對」</small></span>
         <button class="btn small" id="hueFind">搜尋</button></div>
       <div class="row"><input class="grow" id="hueIp" placeholder="Bridge 的 IP，例如 192.168.1.20" spellcheck="false" />
-        <button class="btn small" id="huePair">配對</button></div>
-      <div class="row"><span class="row-text"><small>配對方法：先按一下 Hue Bridge 正中間的大圓形按鈕，再在 30 秒內按「配對」。</small></span></div>`;
+        <button class="btn small" id="huePair">配對</button></div>`;
     $("hueFind").addEventListener("click", async () => {
       $("hueMsg").textContent = "搜尋中…";
       const list = await window.api.hueDiscover();
@@ -870,12 +861,12 @@ async function loadHue() {
   const mi = await window.api.matterInfo();
   $("matterBox").innerHTML = mi.paired
     ? `<div class="row"><span class="row-icon blue">${icon("check_circle")}</span>
-        <span class="row-text"><b>已加入 Matter 設備</b><small>想再加一台：在 iPhone 家庭 App 對那台按「開啟配對模式」，把配對碼貼到下面</small></span>
+        <span class="row-text"><b>已加入 Matter 設備</b></span>
         <button class="btn small ghost" id="matterUnpair">${icon("logout")}全部移除</button></div>`
     : "";
   $("matterBox").innerHTML += `<div class="row"><input class="grow" id="matterCode" placeholder="11 碼配對碼，例如 3497-011-2332" spellcheck="false" />
       <button class="btn small" id="matterPair">配對</button></div>
-    <div class="row"><span class="row-text"><small id="matterMsg">iPhone「家庭」App → 長按設備 → 往下滑到最底 →「開啟配對模式」→ 複製配對碼。第一次配對時 Windows 可能會問要不要允許網路存取，請按允許。</small></span></div>`;
+    <div class="row"><span class="row-text"><small id="matterMsg">iPhone「家庭」App → 長按設備 → 最下面「開啟配對模式」→ 複製配對碼</small></span></div>`;
   $("matterPair").addEventListener("click", async () => {
     $("matterPair").disabled = true;
     $("matterMsg").textContent = "配對中…（大概 30 秒～1 分鐘）";
@@ -894,100 +885,170 @@ async function loadHue() {
   const d = await window.api.homeGet();
   $("hueItemsWrap").hidden = false;
   if (!d.items) { $("hueItems").innerHTML = `<div class="row"><span class="row-text"><b class="err">${escapeHTML(d.error || "讀不到")}</b></span></div>`; return; }
+  homeEditor(d.items, info);
+}
+
+/* 方塊編輯：上面只列已經在小組件上的（拖曳排序、✕ 拿掉），下面用小方格找其他的來加（搜尋、分類） */
+let homeFind = { q: "", kind: "all" }; // 重新讀取時記得剛剛搜尋什麼
+const HOME_KINDS = [["all", "全部", () => true], ["scene", "場景", (it) => it.kind === "scene"], ["light", "燈", (it) => ["light", "room", "off"].includes(it.kind)], ["device", "設備", (it) => ["ac", "fan", "switch"].includes(it.kind)]];
+function homeEditor(all, info) {
   const hidden = { ...(info.hidden || {}) };
   const sceneMode = { ...(info.sceneMode || {}) };
   const icons = { ...(info.icons || {}) };
   const MODES = [["auto", "照 Hue App", null], ["static", "靜態", null], ["slow", "動態・慢", 0.25], ["mid", "動態・中", 0.55], ["fast", "動態・快", 0.9]];
   const modeKey = (m) => (!m || m.mode === "auto" ? "auto" : m.mode !== "dynamic" ? "static" : m.speed < 0.4 ? "slow" : m.speed < 0.75 ? "mid" : "fast");
-  // 全部隱藏／全部顯示（場景很多時，先全部藏起來再打開想要的幾個）
-  const bulk = document.createElement("div");
-  bulk.className = "row";
-  bulk.innerHTML = `<span class="row-text"><b>一次設定</b><small>先「全部隱藏」，再把想放在小組件上的打開</small></span>
-    <button class="btn small ghost" data-all="hide">全部隱藏</button><button class="btn small ghost" data-all="show">全部顯示</button>`;
-  bulk.querySelectorAll("[data-all]").forEach((b) => b.addEventListener("click", async () => {
-    const hide = b.dataset.all === "hide";
-    for (const it of d.items) if (hide) hidden[it.id] = true; else delete hidden[it.id];
-    await window.api.huePrefs({ hidden });
-    toast(hide ? "全部隱藏了，打開想要的就好" : "全部顯示");
-    loadHue();
-  }));
   // 順序跟小組件一樣：排過的照排的，沒排過的燈→房間→場景→全部關閉（冷氣、電扇在最後）
-  const ord = [...(info.order || [])];
+  const ord = info.order || [];
   const rank = (it) => { const i = ord.indexOf(it.id); return i < 0 ? 1e4 + ({ light: 0, room: 1000, scene: 2000, off: 3000 }[it.kind] ?? 4000) : i; };
-  const items = [...d.items].sort((a, b) => rank(a) - rank(b));
-  const move = async (i, dir) => {
-    const ids = items.map((x) => x.id);
-    [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
-    await window.api.huePrefs({ order: ids });
-    loadHue();
+  let items = [...all].sort((a, b) => rank(a) - rank(b));
+  const shown = () => items.filter((it) => !hidden[it.id]);
+  const rest = () => items.filter((it) => hidden[it.id]);
+  const rooms = new Set(all.map((it) => it.room).filter(Boolean));
+  const roomOf = (it) => (rooms.size > 1 && it.room ? it.room : ""); // 只有一個房間就不用每個都寫
+  const saveList = (msg) => { window.api.huePrefs({ hidden, order: items.map((it) => it.id) }); paint(); toast(msg); };
+  const reorder = (ids) => {
+    const byId = new Map(items.map((it) => [it.id, it]));
+    items = [...ids.map((id) => byId.get(id)), ...rest()];
+    saveList("順序改好了");
   };
-  if (!$("hueItems").dataset.sortable) {
-    $("hueItems").dataset.sortable = "1";
-    makeSortable($("hueItems"), async (ids) => { await window.api.huePrefs({ order: ids }); toast("順序改好了"); loadHue(); });
-  }
-  $("hueItems").replaceChildren(bulk, ...items.map((it, i) => {
+
+  const shownRow = (it, i, n) => {
     const row = document.createElement("div");
     row.className = "row";
     row.dataset.id = it.id;
-    const sub = it.kind === "room" ? `房間 · ${it.count} 盞燈`
-      : it.kind === "scene" && it.smart ? `智慧場景 · ${escapeHTML(it.room)} · 照時間自動變化（時段在 Hue App 設定）`
-      : it.kind === "scene" ? `場景 · ${escapeHTML(it.room)} · Hue App：${it.autoDynamic ? "自動播放（動態）" : "靜態"}${it.canDynamic ? "" : "（只有靜態）"}`
-      : it.kind === "off" ? "一鍵關掉全部的燈"
-      : it.kind === "ac" ? `冷氣（Matter）${it.setpoint != null ? ` · 設定 ${it.setpoint}°` : ""}`
-      : it.kind === "fan" ? "電扇（Matter）" : it.kind === "switch" ? "開關（Matter）" : "燈";
+    const name = escapeHTML(it.name), room = roomOf(it);
     const modeSel = it.kind === "scene" && !it.smart && it.canDynamic
-      ? `<select class="select small">${MODES.map(([k, n]) => `<option value="${k}" ${modeKey(sceneMode[it.id]) === k ? "selected" : ""}>${n}</option>`).join("")}</select>` : "";
-    row.innerHTML = `<span class="drag" title="按住拖曳排序">⋮⋮</span><button class="row-icon icon-pick" title="點一下換圖示">${homeIconHTML(homeIconName(it, icons))}</button>
-      <span class="row-text"><b>${escapeHTML(it.name)}</b><small>${sub}</small></span>
-      ${modeSel}<span class="move"><button title="往前" ${i === 0 ? "disabled" : ""}>↑</button><button title="往後" ${i === items.length - 1 ? "disabled" : ""}>↓</button></span>
-      <input type="checkbox" class="switch" title="顯示在小組件" ${hidden[it.id] ? "" : "checked"} />`;
-    const [up, down] = row.querySelectorAll(".move button");
-    up.addEventListener("click", () => move(i, -1));
-    down.addEventListener("click", () => move(i, 1));
-    row.querySelector("input").addEventListener("change", async (e) => {
-      if (e.target.checked) delete hidden[it.id]; else hidden[it.id] = true;
-      await window.api.huePrefs({ hidden });
-      toast(e.target.checked ? `會顯示「${it.name}」` : `不顯示「${it.name}」`);
-    });
-    const modeBox = row.querySelector("select");
-    // 點圖示：跳出一整格圖讓你挑，也可以用自己的照片
-    row.querySelector(".icon-pick").addEventListener("click", () => openIconPicker(it, icons[it.id] || "", async (v) => {
+      ? `<select class="select small" aria-label="${name}的播放方式">${MODES.map(([k, label]) => `<option value="${k}" ${modeKey(sceneMode[it.id]) === k ? "selected" : ""}>${label}</option>`).join("")}</select>` : "";
+    row.innerHTML = `<span class="drag" title="按住拖曳排序">⋮⋮</span><button class="row-icon icon-pick" title="換圖示" aria-label="換${name}的圖示"></button>
+      <span class="row-text"><b>${name}</b>${room ? `<small>${escapeHTML(room)}</small>` : ""}</span>${modeSel}
+      <span class="move"><button title="往前" aria-label="${name}往前" ${i === 0 ? "disabled" : ""}>↑</button><button title="往後" aria-label="${name}往後" ${i === n - 1 ? "disabled" : ""}>↓</button></span>
+      <button class="dev-x" title="從小組件拿掉" aria-label="拿掉${name}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button>`;
+    const pick = row.querySelector(".icon-pick");
+    const paintIcon = () => {
+      pick.innerHTML = homeIconHTML(homeIconName(it, icons));
+      pick.style.setProperty("--tint", homeIconColor(it, icons) || "#636366");
+    };
+    paintIcon();
+    pick.addEventListener("click", () => openIconPicker(it, icons[it.id] || "", async (v) => {
       if (v) icons[it.id] = v; else delete icons[it.id];
-      row.querySelector(".icon-pick").innerHTML = homeIconHTML(homeIconName(it, icons));
+      paintIcon();
       await window.api.huePrefs({ icons });
       toast(`「${it.name}」換圖示了`);
     }));
-    modeBox?.addEventListener("change", async (e) => {
+    row.querySelectorAll(".move button").forEach((b, k) => b.addEventListener("click", () => {
+      const ids = shown().map((x) => x.id), to = i + (k ? 1 : -1);
+      [ids[i], ids[to]] = [ids[to], ids[i]];
+      reorder(ids);
+    }));
+    row.querySelector(".dev-x").addEventListener("click", () => { hidden[it.id] = true; saveList(`拿掉「${it.name}」了`); });
+    row.querySelector("select")?.addEventListener("change", async (e) => {
       const [k, label, speed] = MODES.find(([key]) => key === e.target.value);
       sceneMode[it.id] = k === "auto" ? { mode: "auto" } : speed == null ? { mode: "static" } : { mode: "dynamic", speed };
       await window.api.huePrefs({ sceneMode });
-      toast(`「${it.name}」改成${label}（下次點這個場景時套用）`);
+      toast(`「${it.name}」改成${label}，下次點場景時套用`);
     });
     return row;
-  }));
-}
+  };
 
-/* ───────── 選圖示：一整格圖＋用自己的照片 ───────── */
+  const paintRest = () => {
+    const q = homeFind.q.trim().toLowerCase();
+    const test = HOME_KINDS.find(([k]) => k === homeFind.kind)[2];
+    const found = rest().filter((it) => test(it) && (!q || `${it.name} ${it.room || ""}`.toLowerCase().includes(q)));
+    $("hueKinds").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.kind === homeFind.kind); b.setAttribute("aria-pressed", b.dataset.kind === homeFind.kind); });
+    $("hueMore").replaceChildren(...found.map((it) => {
+      const b = document.createElement("button");
+      b.className = "add-tile";
+      b.title = `加入「${it.name}」`;
+      b.innerHTML = `${homeIconHTML(homeIconName(it, icons))}<span><b>${escapeHTML(it.name)}</b>${roomOf(it) ? `<small>${escapeHTML(roomOf(it))}</small>` : ""}</span><i aria-hidden="true">＋</i>`;
+      b.querySelector("svg")?.style.setProperty("fill", homeIconColor(it, icons) || "#636366");
+      b.addEventListener("click", () => {
+        delete hidden[it.id];
+        items = [...shown().filter((x) => x !== it), it, ...rest()]; // 新加的放在最後一格
+        saveList(`加入「${it.name}」了`);
+      });
+      return b;
+    }));
+    $("hueNone").hidden = found.length > 0;
+    $("hueNone").textContent = q ? `找不到「${homeFind.q.trim()}」` : "都已經在小組件上了";
+  };
+  const paint = () => {
+    const list = shown();
+    $("hueCount").textContent = `${list.length} 個`;
+    $("hueClear").hidden = list.length === 0;
+    if (list.length) $("hueItems").replaceChildren(...list.map((it, i) => shownRow(it, i, list.length)));
+    else $("hueItems").innerHTML = `<div class="row"><span class="row-text"><small>還沒有方塊，從下面點一個加進來</small></span></div>`;
+    paintRest();
+  };
+
+  $("hueKinds").innerHTML = HOME_KINDS.filter(([k, , test]) => k === "all" || all.some(test)).map(([k, n]) => `<button data-kind="${k}">${n}</button>`).join("");
+  if (!$("hueKinds").querySelector(`[data-kind="${homeFind.kind}"]`)) homeFind.kind = "all";
+  $("hueKinds").onclick = (e) => { const k = e.target.closest("[data-kind]")?.dataset.kind; if (k) { homeFind.kind = k; paintRest(); } };
+  $("hueFindBox").value = homeFind.q;
+  $("hueFindBox").oninput = (e) => { homeFind.q = e.target.value; paintRest(); };
+  $("hueClear").onclick = () => {
+    if (!confirm("把小組件上的方塊全部拿掉？")) return;
+    for (const it of items) hidden[it.id] = true;
+    saveList("全部拿掉了，從下面挑喜歡的加回來");
+  };
+  homeReorder = reorder;
+  if (!$("hueItems").dataset.sortable) {
+    $("hueItems").dataset.sortable = "1";
+    makeSortable($("hueItems"), (ids) => homeReorder(ids));
+  }
+  paint();
+}
+let homeReorder = () => {};
+
+/* ───────── 選圖示：照 iPhone「家庭」的「選擇圖像」，上面預覽和 12 個顏色，下面一整片圖示；按勾才套用 ───────── */
 function openIconPicker(it, current, done) {
   document.querySelector(".icon-modal")?.remove();
+  const opener = document.activeElement;
+  let { name, color } = parseHomeIcon(current);
   const m = document.createElement("div");
   m.className = "icon-modal";
-  m.innerHTML = `<div class="icon-sheet"><b>「${escapeHTML(it.name)}」的圖示</b>
-      <div class="icon-grid">${HOME_ICON_CHOICES.map(([k, n]) => `<button data-k="${k}" class="${current === k ? "on" : ""}">
-        <span>${k ? homeIconHTML(k) : homeIconHTML(homeAutoIcon(it))}</span><small>${n}</small></button>`).join("")}
-        <label class="photo"><span>${current.startsWith("data:") ? homeIconHTML(current) : icon("film")}</span><small>用自己的照片</small><input type="file" accept="image/*" /></label>
-      </div>
-      <div class="icon-foot"><button class="btn small ghost" data-close>取消</button></div></div>`;
-  document.body.append(m);
-  const close = () => m.remove();
-  m.addEventListener("click", (e) => { if (e.target === m || e.target.closest("[data-close]")) close(); });
-  m.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => { done(b.dataset.k); close(); }));
+  const cell = (k, n) => `<button data-k="${k}" title="${n}" aria-label="${n}">${homeIconHTML(k)}</button>`;
+  m.innerHTML = `<div class="icon-sheet" role="dialog" aria-modal="true" aria-label="選擇「${escapeHTML(it.name)}」的圖示">
+      <div class="icon-head"><button class="icon-round" data-close title="取消" aria-label="取消"><svg viewBox="0 0 20 20"><path d="M4 4l12 12M16 4L4 16"/></svg></button>
+        <span><b>選擇圖示</b><small>${escapeHTML(it.name)}</small></span>
+        <button class="icon-round ok" data-ok title="完成" aria-label="完成"><svg viewBox="0 0 20 20"><path d="M3.5 11l4.5 5 8.5-12"/></svg></button></div>
+      <div class="icon-scroll">
+        <div class="icon-now"></div>
+        <div class="icon-colors">${Object.entries(HOME_COLORS).map(([k, [n, c]]) => `<button data-c="${k}" style="--c:${c}" title="${n}" aria-label="${n}"></button>`).join("")}</div>
+        <div class="icon-quick"><button data-k="">自動挑圖</button><button data-nocolor>預設顏色</button>
+          <label>用自己的照片<input type="file" accept="image/*" /></label></div>
+        <div class="icon-grid">${Object.entries(HOME_ICONS).map(([k, [n]]) => cell(k, n)).join("")}${HOME_ICON_EXTRA.map(([k, n]) => cell(k, n)).join("")}</div>
+      </div></div>`;
+  const paint = () => {
+    m.querySelector(".icon-sheet").style.setProperty("--pick", HOME_COLORS[color]?.[1] || "#636366");
+    m.querySelector(".icon-now").innerHTML = homeIconHTML(name || homeAutoIcon(it));
+    const mark = (b, on) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); };
+    m.querySelectorAll("[data-k]").forEach((b) => mark(b, b.dataset.k === name));
+    m.querySelectorAll("[data-c]").forEach((b) => { mark(b, b.dataset.c === color); b.disabled = isPhotoIcon(name); });
+    mark(m.querySelector("[data-nocolor]"), !color);
+  };
+  const close = () => { m.remove(); document.removeEventListener("keydown", onKey); opener?.focus?.(); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  m.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (e.target === m || b?.hasAttribute("data-close")) return close();
+    if (!b) return;
+    if (b.hasAttribute("data-ok")) { done(isPhotoIcon(name) || !color ? name : `${name || "auto"}.${color}`); return close(); }
+    if (b.dataset.k != null) name = b.dataset.k;
+    else if (b.dataset.c) color = b.dataset.c;
+    else color = "";
+    paint();
+  });
   m.querySelector("input[type=file]").addEventListener("change", async (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
-    try { done(await photoToIcon(f)); close(); }
+    try { name = await photoToIcon(f); color = ""; paint(); }
     catch { toast("這張照片讀不了，換一張試試"); }
   });
+  paint();
+  document.body.append(m);
+  m.querySelector(".icon-grid .on")?.scrollIntoView({ block: "nearest" });
+  m.querySelector("[data-ok]").focus({ preventScroll: true });
 }
 // 照片縮成 128×128（從中間裁成正方形），存成小小的 JPEG
 function photoToIcon(file) {

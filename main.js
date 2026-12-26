@@ -76,7 +76,7 @@ const DEFAULTS = {
   pinterest: { mode: "rss", feed: "" },
   bluetooth: { notifyConnect: true, notifyLow: true, lowThreshold: 20, muted: {}, artwork: {} },
   calendar: {}, // calendar.google：Google 登入資料（google.js，加密存）
-  batteryWidget: { hidden: {}, order: [], nearbyPods: false }, // 電量小組件：哪些裝置不要顯示、排列順序、要不要顯示附近的 AirPods（分不出是誰的，預設關）
+  batteryWidget: { hidden: {}, removed: {}, order: [], nearbyPods: false }, // 電量小組件：哪些裝置不要顯示、從清單移除的裝置（id → 名稱，也不通知）、排列順序、要不要顯示附近的 AirPods（分不出是誰的，預設關）
   weatherSource: "openmeteo", // 天氣資料：openmeteo（免註冊）／cwa（中央氣象署，要授權碼）
   cwa: { key: "" },
   phonePush: { on: false, token: "" }, // 捷徑：iPhone、iPad 直接把電量傳給電腦
@@ -927,6 +927,8 @@ function mergePushed(list, pushed) {
 // USB 音訊端點在耳機收起時依然存在。電量只採用接收器本次能確認的左右耳及盒子。
 let inzoneLevels = null;
 let initialInzone = false;
+// 在管理程式關掉通知、或整台移除的裝置
+const isMuted = (id) => !!(settings.bluetooth.muted[id] || settings.batteryWidget.removed[id]);
 function handleInzone(values) {
   const previous = devices.find(d => d.id === "USB-INZONEBUDS");
   const sides = (v) => Array.isArray(v) ? v.map((n) => n == null ? "-" : "on").join() : "none";
@@ -936,7 +938,7 @@ function handleInzone(values) {
   evaluateDevices();
   if (initialInzone) { initialInzone = false; return; }
   const buds = devices.find(d => d.id === "USB-INZONEBUDS");
-  if (!buds?.connected || !settings.bluetooth.notifyConnect || settings.bluetooth.muted[buds.id]) return;
+  if (!buds?.connected || !settings.bluetooth.notifyConnect || isMuted(buds.id)) return;
   const left = buds.left != null && previous?.left == null;
   const right = buds.right != null && previous?.right == null;
   if (left || right) showPopup({ ...buds, joined: left && right ? "左右耳" : left ? "左耳" : "右耳" });
@@ -1016,7 +1018,7 @@ function evaluateDevices() {
   for (const d of next) {
     const kind = notificationKind(d);
     if (d.passive || !kind) continue; // 廣播讀到的 AirPods、捷徑回報的裝置不跳連線／低電量通知（它們沒用藍牙連這台電腦）
-    const muted = !!bt.muted[d.id]; // 在管理程式裡關掉這台的通知
+    const muted = isMuted(d.id);
     // 真的新連上的裝置 → 跳通知（開程式前就連著的不跳）
     if (!first && d.connected && !wasConnected.has(d.id)) {
       const recently = now - (lastNotified.get(d.id) ?? -Infinity) < NOTIFY_COOLDOWN;
@@ -1064,12 +1066,12 @@ function openManager(section) {
     icon: path.join(__dirname, "assets", "icon.png"),
     show: false,
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: "#00000000", symbolColor: "#ffffff", height: 40 },
-    ...(IS_WIN11 ? { backgroundMaterial: "mica", backgroundColor: "#00000000" } : { backgroundColor: "#1d1e26" }),
+    titleBarOverlay: { color: "#ffffff", symbolColor: "#1d1d1f", height: 40 },
+    backgroundColor: "#ffffff",
     webPreferences: { preload: path.join(__dirname, "preload.js"), sandbox: true },
   });
   managerWin.loadFile(path.join(__dirname, "renderer", "manager.html"), {
-    query: { mica: IS_WIN11 ? "1" : "0", section: section || "" },
+    query: { section: section || "" },
   });
   managerWin.once("ready-to-show", () => managerWin.show());
   managerWin.on("closed", () => (managerWin = null)); // 關掉視窗不會結束程式，小組件繼續在桌面
@@ -1154,6 +1156,9 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
     const b = patch.batteryWidget;
     if (b.hide) for (const [id, h] of Object.entries(b.hide)) {
       if (h) settings.batteryWidget.hidden[id] = true; else delete settings.batteryWidget.hidden[id];
+    }
+    if (b.remove) for (const [id, name] of Object.entries(b.remove)) {
+      if (name) settings.batteryWidget.removed[id] = String(name).slice(0, 80); else delete settings.batteryWidget.removed[id];
     }
     if (Array.isArray(b.order)) settings.batteryWidget.order = b.order.map(String).slice(0, 200);
     if (["arc", "ios", "one"].includes(b.small)) settings.batteryWidget.small = b.small; // 小尺寸的樣式
@@ -1417,7 +1422,7 @@ const phonePush = createPhonePush(settings, saveSettings, {
     const { name, re } = PHONE_KINDS[kind];
     const dev = devices.find((d) => d.connected && re.test(d.name) && notificationKind(d) === kind);
     const id = dev?.id ?? `push-${kind}`;
-    if (chargerEvent && st.charging && settings.bluetooth.notifyConnect && !settings.bluetooth.muted[id]) {
+    if (chargerEvent && st.charging && settings.bluetooth.notifyConnect && !isMuted(id)) {
       showPopup({ id, name, connected: true, ...dev, charging: true, battery: st.level ?? dev?.battery });
     } else if (dev && popupDevice?.id === dev.id && !popupDevice.preview && popupReady && popup && !popup.isDestroyed()) {
       popup.webContents.send("popup:device", popupPayload(dev));

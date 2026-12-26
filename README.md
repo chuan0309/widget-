@@ -21,7 +21,7 @@ Windows 11 桌面小組件 App，iOS 液態玻璃風格：
 
 ### iPhone 和 iPad 電量
 
-在「藍牙通知」開啟捷徑回報，選取裝置再複製網址。每台只設定一組接上和拔掉的自動化。原本的 iPhone 網址可以繼續用，只有 iPad 使用含有 `d=ipad` 的網址。請勿公開含密碼的完整網址。
+在「裝置與通知」開啟捷徑回報，選取裝置再複製網址。每台只設定一組接上和拔掉的自動化。原本的 iPhone 網址可以繼續用，只有 iPad 使用含有 `d=ipad` 的網址。請勿公開含密碼的完整網址。
 
 首次回報會綁定區網來源，能取得 MAC 位址時優先比對，否則使用 IP。若同一來源使用兩種網址，程式會忽略衝突回報並提示。請先停用多餘的自動化。換機、更換網路或綁錯時，選擇原本的裝置，按「解除綁定」後從正確裝置回報。連續兩週沒回報的綁定會自動清除。
 
@@ -61,9 +61,9 @@ npm run dist
 - **拖曳**：按住小組件任何地方就能拖，放開會自動對齊格子（不會疊到別的小組件上），位置會記住
 - **右鍵**：在小組件上按右鍵可以改大小或移除。大小只有三種：小（1 格）、中（橫 2 格）、大（2×2 格）
 - **管理程式**：所有設定都在這個視窗裡。打開方式：點右下角系統匣的圖示，或是再點一次程式捷徑。第一次啟動時會自動打開
-  - **小組件**：開關每個小組件、把小組件叫回來、重設位置
+  - **小組件**：開關每個小組件、顯示小組件、重設位置
   - **外觀**：調整玻璃的透明程度（蘋果那種大圓角毛玻璃，後面是模糊的桌布）
-  - **藍牙通知**：連線通知、電量低提醒的開關、低電量門檻、每台裝置要不要通知、測試通知
+  - **裝置與通知**：每台裝置的通知和電量開關、移除或加回裝置、連線通知、低電量提醒、iPhone／iPad 捷徑
   - **Google 日曆**：用 Google 帳號登入，自動列出你的日曆和行程（只讀取，不會修改）
   - **Pinterest**：登入／登出、選圖版，或改用公開網址
   - **天氣**：搜尋並更換城市
@@ -143,4 +143,4 @@ Pinterest 規定要用官方 API，得先申請一個「開發者 App」，只�
 
 ## 圖示來源
 
-裝置、天氣等圖示來自 Google 的 [Material Symbols](https://fonts.google.com/icons)（Apache License 2.0），授權全文在 `renderer/ICONS-LICENSE.txt`。
+裝置、天氣等圖示來自 Google 的 [Material Symbols](https://fonts.google.com/icons)（Apache License 2.0），家庭小組件的圖示另外用了 [Material Design Icons](https://pictogrammers.com/library/mdi/)（Apache License 2.0）和 Microsoft 的 [Fluent Emoji](https://github.com/microsoft/fluentui-emoji)（MIT）。授權全文在 `renderer/ICONS-LICENSE.txt`。
