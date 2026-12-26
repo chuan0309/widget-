@@ -70,6 +70,61 @@ test("a slow reply after connecting fails once, and events arrive on the open st
   open.close();
 });
 
+// 假的 Bridge：一次超過 3 個請求就回「太忙」（內容是網頁），跟真的一樣
+test("a busy Bridge never turns the active scene dark, and a tapped scene is the only one lit", async (t) => {
+  const A = "00000000-0000-0000-0000-00000000000a", B = "00000000-0000-0000-0000-00000000000b", Z = "00000000-0000-0000-0000-0000000000cc";
+  let busy = 0, now = 0, most = 0, denied = "", recalled = A, smartOn = false;
+  const group = { rid: "r1" };
+  const data = {
+    room: () => [{ id: "r1", metadata: { name: "房間" }, services: [{ rtype: "grouped_light", rid: "gl" }] }],
+    zone: () => [],
+    grouped_light: () => [{ id: "gl", on: { on: true } }],
+    scene: () => [A, B].map((id) => ({ id, group, metadata: { name: id === A ? "A" : "B" }, status: { active: "inactive", last_recall: id === recalled ? "2026-01-02T00:00:00Z" : "2026-01-01T00:00:00Z" } })),
+    smart_scene: () => [{ id: Z, group, metadata: { name: "自然光" }, state: smartOn ? "active" : "inactive", week_timeslots: [] }],
+  };
+  const s = bridgeServer((req, res) => {
+    most = Math.max(most, ++now);
+    setTimeout(() => {
+      now--;
+      const type = req.url.split("/")[4];
+      if (denied === type || busy > 0) { busy--; res.writeHead(429); return res.end("<html>Too Many Requests</html>"); }
+      if (req.method === "PUT") return res.end('{"data":[],"errors":[]}');
+      res.end(req.url.startsWith("/clip/") ? JSON.stringify({ data: data[type]() }) : "{}");
+    }, 5);
+  });
+  const port = await listen(s);
+  const mod = { exports: {} };
+  vm.runInNewContext(read("hue.js"), {
+    module: mod, setTimeout, clearTimeout, AbortSignal, console,
+    require: (id) => id === "electron" ? electron : id === "./hue-bridge" ? { createBridge: (o) => createBridge({ ...o, port }) } : require(path.join(root, id)),
+  });
+  const hue = mod.exports.createHue({ hue: { ip: "127.0.0.1", key: seal("k") } }, () => {});
+  t.after(() => { hue.unpair(); s.closeAllConnections(); s.close(); });
+  const lit = async () => (await hue.state(true)).items.filter((x) => x.kind === "scene" && x.on).map((x) => x.name).join();
+
+  busy = 3;
+  assert.equal(await lit(), "A", "太忙要等一下再問");
+  assert.ok(most <= 3, `同時問了 ${most} 個`);
+  denied = "grouped_light";
+  assert.equal(await lit(), "A", "一直讀不到燈的狀態：用上次的，不能當成關著");
+  denied = "";
+
+  // Bridge 還沒更新（recalled 還是 A）也要馬上只亮剛點的那個
+  assert.equal((await hue.set("z" + Z, true)).ok, true);
+  assert.equal(await lit(), "自然光");
+  assert.equal((await hue.set("v" + B, true)).ok, true);
+  assert.equal(await lit(), "B");
+  recalled = B; // Bridge 更新好了
+  denied = "scene";
+  assert.match((await hue.set("v" + A, true)).error, /太忙/);
+  denied = "";
+  assert.equal(await lit(), "B", "沒套用成功就不能亮");
+  assert.equal((await hue.set("v" + B, false)).ok, true);
+  assert.equal(await lit(), "");
+  await new Promise((r) => setTimeout(r, 4100)); // 過了幾秒，改回照 Bridge 說的，不會跳回之前點的自然光
+  assert.equal(await lit(), "B");
+});
+
 test("Hue is only read again when something changed", async (t) => {
   let stream, reads = 0;
   const puts = [];

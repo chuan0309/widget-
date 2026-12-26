@@ -9,6 +9,12 @@ const https = require("https");
 const tls = require("tls");
 
 const TIMEOUT = 5000;
+// Bridge 很小台，一次問太多、太快會回「太忙」（429／503，內容是網頁不是 JSON）。
+// 所以同時最多 3 個請求，其他的排隊；太忙就等一下再試
+// （Agent 的 maxSockets 不能用：連線要等憑證核對完才算數，剛開始會一次全部衝進去）
+const AT_ONCE = 3;
+const BUSY_WAIT = [250, 500, 1000];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class BridgeChanged extends Error {
   constructor() { super("這台 Hue Bridge 跟之前配對的不一樣。Bridge 重設過的話，請到設定解除配對，再配對一次"); this.bridgeChanged = true; }
@@ -33,7 +39,7 @@ function createBridge({ getPin, setPin, port = 443, plainPort = 80 }) {
       });
     }
   }
-  const agent = new PinnedAgent({ keepAlive: true, maxSockets: 8 });
+  const agent = new PinnedAgent({ keepAlive: true, maxFreeSockets: AT_ONCE });
 
   function send(mod, options, body, onResponse) {
     return new Promise((resolve, reject) => {
@@ -51,19 +57,37 @@ function createBridge({ getPin, setPin, port = 443, plainPort = 80 }) {
     res.on("error", reject);
   };
 
+  let running = 0;
+  const line = [];
+  const next = () => { while (running < AT_ONCE && line.length) { running++; line.shift()(); } };
+  // 使用者按的（PUT）排最前面，不用等讀取
+  function request(ip, path, options = {}) {
+    return new Promise((resolve, reject) => {
+      const go = () => talk(ip, path, options).then(resolve, reject).finally(() => { running--; next(); });
+      if (options.method === "PUT") line.unshift(go); else line.push(go);
+      next();
+    });
+  }
   // → { status, data }；回應不是 JSON 就丟錯誤
-  async function request(ip, path, { method = "GET", body, key } = {}) {
+  async function talk(ip, path, { method = "GET", body, key }) {
     const data = body ? JSON.stringify(body) : undefined;
     const options = {
       host: ip, path, method, timeout: TIMEOUT,
       headers: { ...(key ? { "hue-application-key": key } : {}), ...(data ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) } : {}) },
     };
     const secure = () => send(https, { ...options, port, agent }, data, readAll);
-    const r = await secure().catch((e) => {
+    const once = () => secure().catch((e) => {
       if (e.reused && e.code === "ECONNRESET") return secure(); // 留著重用的連線剛好被 Bridge 關掉：重連一次
       if (e.code === "ECONNREFUSED" && !getPin()) return send(http, { ...options, port: plainPort }, data, readAll);
       throw e;
     });
+    let r = await once();
+    for (const wait of BUSY_WAIT) {
+      if (r.status !== 429 && r.status !== 503) break;
+      await sleep(wait);
+      r = await once();
+    }
+    if (r.status === 429 || r.status === 503) throw Object.assign(new Error("busy " + r.status), { busy: true });
     return { status: r.status, data: JSON.parse(r.text) };
   }
 
