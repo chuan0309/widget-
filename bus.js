@@ -60,7 +60,6 @@ function createBus(net, log = () => {}) {
   }
 
   return {
-    stops: () => STOPS.map(({ id, label, name }) => ({ id, label, name })),
     async arrivals(stopId) {
       try { return await arrivals(stopId); } catch (e) { log("bus", e.message); return { error: e.message }; }
     },

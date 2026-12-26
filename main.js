@@ -18,6 +18,7 @@ const { notificationKind, notificationName, NOTIFICATION_MODELS } = require("./r
 const { createDevicePics } = require("./device-pics");
 const { createHue } = require("./hue");
 const { createMatterHome } = require("./matter-home");
+const { imageData } = require("./login");
 
 // Chromium 會判斷視窗「有沒有被擋住」，被擋住就不畫。我們的小組件視窗是放在桌面最底層的
 // 全螢幕透明視窗，Windows 上常被誤判成「一直被擋住」，結果整個不畫、小組件全部不見。
@@ -113,6 +114,8 @@ function loadSettings() {
       bluetooth: { ...DEFAULTS.bluetooth, ...saved.bluetooth, muted: { ...saved.bluetooth?.muted }, artwork: { ...saved.bluetooth?.artwork }, motion: undefined },
     };
   } catch {
+    // 檔案壞了：留一份起來，不然下次存檔就整個蓋掉了
+    if (!FIRST_RUN) try { fs.copyFileSync(SETTINGS_FILE, SETTINGS_FILE + ".broken"); } catch {}
     return structuredClone(DEFAULTS);
   }
 }
@@ -126,9 +129,28 @@ function fontWeightOf(v) {
 function widgetFontSettings() {
   return { fontWeight: fontWeightOf(settings.fontWeight), boldText: settings.boldText === true };
 }
+// 先寫到旁邊的暫存檔再換過去：寫到一半當機、斷電，原本的設定還在
 function saveSettings() {
+  const text = JSON.stringify(settings, null, 2);
   fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
-  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
+  try {
+    fs.writeFileSync(SETTINGS_FILE + ".tmp", text);
+    fs.renameSync(SETTINGS_FILE + ".tmp", SETTINGS_FILE);
+  } catch { fs.writeFileSync(SETTINGS_FILE, text); } // 檔案剛好被防毒軟體之類的占住，換不過去
+}
+
+/* ───────── 鎖住視窗 ───────── */
+// 我們的視窗只顯示程式自己的頁面：不准跳到別的網頁、開新視窗、嵌入網頁。
+// 萬一哪天有外面的內容混進來，也拿不到小組件能用的功能
+app.on("web-contents-created", (_e, wc) => {
+  wc.setWindowOpenHandler(() => ({ action: "deny" }));
+  for (const ev of ["will-navigate", "will-frame-navigate", "will-redirect", "will-attach-webview"]) wc.on(ev, (e) => e.preventDefault());
+});
+// 相機、麥克風、定位…都不給，只留「複製文字」
+function lockPermissions() {
+  const ok = (permission) => permission === "clipboard-sanitized-write";
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, done) => done(ok(permission)));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => ok(permission));
 }
 
 /* ───────── 小組件：全部放在「一個」透明視窗裡 ───────── */
@@ -820,9 +842,8 @@ async function lookupArt(m) {
     }
     if (found?.artworkUrl100) {
       const r = await fetch(found.artworkUrl100.replace(/\/\d+x\d+bb\./, "/300x300bb."), { signal: AbortSignal.timeout(8000) });
-      if (r.ok) {
-        const buf = Buffer.from(await r.arrayBuffer());
-        const art = `data:${r.headers.get("content-type") || "image/jpeg"};base64,${buf.toString("base64")}`;
+      const art = await imageData(r);
+      if (art) {
         artCache.set(m.key, art);
         log("media art from itunes", m.key);
         if (mediaArt?.key !== m.key) handleMediaArt({ key: m.key, art });
@@ -1099,7 +1120,8 @@ function syncPods() {
 }
 
 function managerState() {
-  const { pinterest, calendar: _cal, spotify: _sp, ...rest } = settings;
+  // 金鑰、密碼、登入資料不給畫面（畫面用不到）
+  const { pinterest, calendar: _cal, spotify: _sp, hue: _hue, cwa: _cwa, phonePush: _push, matter: _matter, ...rest } = settings;
   return {
     sysLight,
     settings: { ...rest, positions: undefined },
@@ -1293,6 +1315,7 @@ function buildTrayMenu() {
 // 把使用者貼的網址轉成 RSS 網址：
 //   pinterest.com/帳號/        → pinterest.com/帳號/feed.rss（最新的 pin）
 //   pinterest.com/帳號/圖版/   → pinterest.com/帳號/圖版.rss
+const isPinterest = (host) => /(^|\.)pinterest\.(com|[a-z]{2}|com?\.[a-z]{2})$/i.test(host); // pinterest.com、.jp、.co.uk、.com.au
 function pinterestFeedFrom(input) {
   let text = String(input || "").trim();
   if (!text) return null;
@@ -1302,7 +1325,7 @@ function pinterestFeedFrom(input) {
   }
   let url;
   try { url = new URL(text); } catch { return null; }
-  if (!/(^|\.)pinterest\.[a-z.]+$/i.test(url.hostname)) return null;
+  if (!isPinterest(url.hostname)) return null;
   const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   if (parts.length === 0 || parts[0] === "pin") return null;
   const enc = parts.map(encodeURIComponent);
@@ -1393,15 +1416,11 @@ ipcMain.handle("pins:set", async (_e, input) => {
   else { settings.pinterest.mode = "rss"; saveSettings(); }
   return result.error ? { ...result, needSetup: true } : result;
 });
-ipcMain.on("pins:reset", () => {
-  settings.pinterest.feed = "";
-  saveSettings();
-});
 ipcMain.on("open-pin", (_e, link) => {
   // 只開 Pinterest 自己的網址
   try {
     const u = new URL(link);
-    if (u.protocol === "https:" && /(^|\.)pinterest\.[a-z.]+$/i.test(u.hostname)) shell.openExternal(u.href);
+    if (u.protocol === "https:" && isPinterest(u.hostname)) shell.openExternal(u.href);
   } catch {}
 });
 
@@ -1450,7 +1469,6 @@ ipcMain.handle("phone:pic", async (_e, kind) => {
 ipcMain.handle("phone:pic-clear", (_e, kind) => devicePics.clear(kind));
 // 公車到站：主程式抓（才能帶瀏覽器的 User-Agent，也不會被網頁的 CORS 擋）
 const bus = createBus(net, log);
-ipcMain.handle("bus:stops", () => bus.stops());
 ipcMain.handle("bus:get", (_e, id) => bus.arrivals(typeof id === "string" ? id : ""));
 ipcMain.handle("weather:cwa", async () => {
   if (settings.weatherSource !== "cwa" || !cwa.hasKey()) return null;
@@ -1635,8 +1653,8 @@ async function matterItems() {
   if (!matterOn()) return [];
   try { return await matterHome().state(); } catch (e) { log("matter state failed", e.message); return []; }
 }
-ipcMain.handle("home:get", async () => {
-  const [h, m] = await Promise.all([hue.state(), matterItems()]);
+ipcMain.handle("home:get", async (_e, force) => {
+  const [h, m] = await Promise.all([hue.state(force !== false), matterItems()]);
   const prefs = hue.info();
   if (!m.length) return { ...h, prefs };
   // 有 Matter 設備：Hue 沒設定也照樣顯示 Matter 的方塊
@@ -1671,7 +1689,6 @@ ipcMain.handle("matter:unpair", async () => {
   sendToKind("home", "home:changed");
   return { ok: true };
 });
-ipcMain.handle("home:bri", (_e, id, pct) => hue.setBri(String(id), Number(pct)));
 ipcMain.handle("hue:info", () => hue.info());
 ipcMain.handle("hue:discover", () => hue.discover());
 ipcMain.handle("hue:pair", async (_e, ip) => {
@@ -1712,6 +1729,7 @@ if (!app.requestSingleInstanceLock()) {
     tray.on("click", () => openManager());
     tray.on("balloon-click", () => openManager("bluetooth"));
     buildTrayMenu();
+    lockPermissions();
     startHelper();
     syncPods();
     cleanupPinterestHome();

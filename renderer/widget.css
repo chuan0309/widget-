@@ -613,7 +613,8 @@ body:not(.clear-mode) .card.glass-panel.lens:not(.dragging) > .backdrop {
 .hm-tile.on .hm-text small { color: #000; }
 .hm-tile.on .hm-ico svg { fill: #ffca00; }
 .hm-tile.on.scene .hm-ico svg { fill: #ff9f0a; }
-body:not(.clear-mode) .hm-tile:is(.on, .scene) .hm-ico[data-tint] svg { fill: var(--tint); }
+/* 自己選的顏色：開著的燈、正在使用的情境才上色，平常跟其他圖示一樣是白的 */
+body:not(.clear-mode) .hm-tile.on .hm-ico[data-tint] svg { fill: var(--tint); }
 .hm-tile:not(.hm-row) .hm-text :is(small, b) {
   mask-image: linear-gradient(to right, black calc(100% - 5px), transparent);
 }
@@ -715,7 +716,6 @@ body.bg-dark .card.home-card.bright-wall:not(.no-wall) .hm-tile:not(.on, .adjust
 /* 自己挑的照片圖示：圓形 */
 .hm-photo { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; display: block; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); }
 .hm-s .hm-photo { width: 22px; height: 22px; }
-.hm-pop-ico .hm-photo { width: 40px; height: 40px; }
 /* Alt＋拖：換順序時拿起來的方塊 */
 .hm-tile.lifting { transform: scale(1.08); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35); z-index: 3; cursor: grabbing; opacity: 0.92; }
 

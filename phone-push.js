@@ -18,23 +18,12 @@ const MDNS = "224.0.0.251";
 // 只接受區域網路來的連線（家裡 Wi-Fi、熱點）
 const isLan = (ip) => /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|::1$|fe80:|f[cd])/i.test(String(ip).replace(/^::ffff:/, ""));
 
-function lanAddresses() {
-  const out = [];
-  for (const list of Object.values(os.networkInterfaces())) {
-    for (const a of list || []) if (a.family === "IPv4" && !a.internal && isLan(a.address) && !a.address.startsWith("169.254.")) out.push(a.address);
-  }
-  // 家裡 Wi-Fi 常見的 192.168 排前面
-  return out.sort((a, b) => (b.startsWith("192.168.") ? 1 : 0) - (a.startsWith("192.168.") ? 1 : 0));
-}
-
 // 這台電腦每張網卡的 IPv4 和網路遮罩（用來挑「跟問的人在同一個網路」的那個 IP）
-function lanNets() {
-  const out = [];
-  for (const list of Object.values(os.networkInterfaces())) {
-    for (const a of list || []) if (a.family === "IPv4" && !a.internal && isLan(a.address) && !a.address.startsWith("169.254.")) out.push(a);
-  }
-  return out;
-}
+const lanNets = () => Object.values(os.networkInterfaces()).flat()
+  .filter((a) => a?.family === "IPv4" && !a.internal && isLan(a.address) && !a.address.startsWith("169.254."));
+// 家裡 Wi-Fi 常見的 192.168 排前面
+const lanAddresses = () => lanNets().map((a) => a.address).sort((a, b) => b.startsWith("192.168.") - a.startsWith("192.168."));
+
 const ip4 = (s) => s.split(".").reduce((n, x) => (n << 8) + Number(x), 0) >>> 0;
 const sameNet = (a, b, mask) => ((ip4(a) & ip4(mask)) >>> 0) === ((ip4(b) & ip4(mask)) >>> 0);
 
@@ -99,17 +88,19 @@ function createMdns(log) {
         const q = asksForUs(buf);
         if (!q) return;
         const nets = lanNets();
+        // 送不出去（剛好斷網）就算了；沒接住的話整個 socket 會出錯停掉，之後手機就找不到電腦
+        const send = (pkt, port, to) => sock?.send(pkt, port, to, () => {});
         const me = nets.find((a) => sameNet(a.address, from.address, a.netmask)) || nets[0];
         if (!me) return;
         if (from.port !== 5353) {
           // 一般的 DNS 查詢方式（從別的埠問）：直接回給它，附上原本的問題
-          sock.send(answer(me.address, { id: buf.readUInt16BE(0), question: buf.subarray(q.qStart, q.end) }), from.port, from.address);
+          send(answer(me.address, { id: buf.readUInt16BE(0), question: buf.subarray(q.qStart, q.end) }), from.port, from.address);
           return;
         }
         const pkt = answer(me.address);
         try { sock.setMulticastInterface(me.address); } catch {}
-        sock.send(pkt, 5353, MDNS);
-        sock.send(pkt, 5353, from.address); // 有些手機只聽直接回給它的
+        send(pkt, 5353, MDNS);
+        send(pkt, 5353, from.address); // 有些手機只聽直接回給它的
       });
       sock.bind(5353, () => {
         try { sock.setMulticastTTL(255); sock.setMulticastLoopback(true); } catch {}

@@ -7,39 +7,24 @@
 // Client ID 來自使用者自己在 developer.spotify.com 建的 App（設定頁裡貼上），或打包時的 oauth.json。
 // refresh token 用 Windows 加密（safeStorage）存起來。
 
-const { net, shell, safeStorage } = require("electron");
-const http = require("http");
+const { net } = require("electron");
+const { seal, unseal, LoginExpired, pkce, createLogin, imageData } = require("./login");
 const ArtCache = require("./art-cache");
-const crypto = require("crypto");
 
 const AUTH_URL = "https://accounts.spotify.com/authorize";
 const TOKEN_URL = "https://accounts.spotify.com/api/token";
 const API = "https://api.spotify.com/v1";
 const PORT = 47834;
-const REDIRECT = `http://127.0.0.1:${PORT}/callback`;
+const REDIRECT = `http://127.0.0.1:${PORT}/callback`; // 給使用者貼到 Spotify App 設定的
 // 讀：最常聽的歌和歌手、最近播放紀錄、自己的播放清單、現在正在播什麼（手機、喇叭上播的也算）
 // 改：只有「播放／暫停／上一首／下一首」（在手機上播時，小組件的按鈕才按得動；這個 Spotify 要 Premium）
 const NOW_SCOPE = "user-read-playback-state";
 const SCOPES = `user-top-read user-read-recently-played playlist-read-private ${NOW_SCOPE} user-modify-playback-state`;
-const LOGIN_TIMEOUT = 5 * 60 * 1000;
 const FAV_TTL = 30 * 60 * 1000; // 常聽清單 30 分鐘更新一次就夠了
-
-const b64url = (buf) => buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
   const S = () => settings.spotify || (settings.spotify = {});
   const clientId = () => String(S().clientId || builtInClientId || "").trim();
-
-  const seal = (t) => (!t ? "" : safeStorage.isEncryptionAvailable()
-    ? "enc:" + safeStorage.encryptString(t).toString("base64") : t);
-  const unseal = (t) => {
-    if (!t?.startsWith("enc:")) return t || "";
-    try { return safeStorage.decryptString(Buffer.from(t.slice(4), "base64")); } catch { return ""; }
-  };
-
-  class LoginExpired extends Error {
-    constructor() { super("Spotify 登入過期了，請到設定重新登入"); this.loginExpired = true; }
-  }
 
   async function tokenRequest(form) {
     const res = await net.fetch(TOKEN_URL, {
@@ -49,7 +34,7 @@ function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.access_token) {
-      if (data.error === "invalid_grant") throw new LoginExpired();
+      if (data.error === "invalid_grant") throw new LoginExpired("Spotify");
       throw new Error(data.error_description || data.error || `Spotify 拒絕了登入（${res.status}）`);
     }
     const s = S();
@@ -62,7 +47,7 @@ function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
 
   async function accessToken() {
     const s = S();
-    if (!unseal(s.refreshToken)) throw new LoginExpired();
+    if (!unseal(s.refreshToken)) throw new LoginExpired("Spotify");
     if (!unseal(s.accessToken) || (s.expiresAt || 0) - Date.now() < 60 * 1000) {
       await tokenRequest({ grant_type: "refresh_token", refresh_token: unseal(s.refreshToken) });
     }
@@ -82,67 +67,29 @@ function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
   }
 
   /* ───── 登入 ───── */
-  let pending = null;
+  const signIn = createLogin();
   function login() {
     if (!clientId()) return Promise.resolve({ error: "請先貼上 Spotify App 的 Client ID" });
-    pending?.cancel("已經重新開始登入");
-    const verifier = b64url(crypto.randomBytes(48));
-    const challenge = b64url(crypto.createHash("sha256").update(verifier).digest());
-    const state = b64url(crypto.randomBytes(16));
-
-    return new Promise((resolve) => {
-      let finished = false;
-      const server = http.createServer();
-      const finish = (result) => {
-        if (finished) return;
-        finished = true;
-        clearTimeout(timer);
-        server.close();
-        pending = null;
-        resolve(result);
-      };
-      const timer = setTimeout(() => finish({ error: "等太久了，請再按一次登入" }), LOGIN_TIMEOUT);
-      pending = { cancel: (why) => finish({ error: why }) };
-
-      server.on("request", async (req, res) => {
-        const url = new URL(req.url, "http://127.0.0.1");
-        if (url.pathname !== "/callback") { res.writeHead(404).end(); return; }
-        const reply = (ok, text) => {
-          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-          res.end(resultPage(ok, text));
-        };
-        if (url.searchParams.get("state") !== state) return reply(false, "登入驗證失敗，請回到 Glass Widgets 重新登入。");
-        const code = url.searchParams.get("code");
-        if (!code) {
-          const why = url.searchParams.get("error") === "access_denied" ? "你沒有按同意。" : `Spotify 回傳：${url.searchParams.get("error") || "沒有授權碼"}`;
-          reply(false, why);
-          return finish({ error: why });
-        }
-        try {
-          await tokenRequest({ grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: REDIRECT });
-          try { const me = await get("/me"); S().name = me.display_name || me.id || ""; save(); } catch {}
-          fav = null;
-          reply(true, "登入成功！可以關掉這個分頁，回到 Glass Widgets。");
-          finish({ ok: true, name: S().name || "" });
-        } catch (e) {
-          reply(false, e.message);
-          finish({ error: e.message });
-        }
-      });
-      server.on("error", (e) => finish({ error: e.code === "EADDRINUSE" ? `本機的 ${PORT} 埠被別的程式占用了` : "沒辦法在本機開啟登入用的連線" }));
-      server.listen(PORT, "127.0.0.1", () => {
-        const u = new URL(AUTH_URL);
-        u.search = new URLSearchParams({
-          client_id: clientId(), response_type: "code", redirect_uri: REDIRECT, scope: SCOPES,
-          code_challenge_method: "S256", code_challenge: challenge, state,
-        }).toString();
-        shell.openExternal(u.href);
-      });
+    const { verifier, challenge } = pkce();
+    return signIn.start({
+      port: PORT, path: "/callback", background: "#0f3d24,#1db954 55%,#1ed760",
+      done: "登入成功！可以關掉這個分頁，回到 Glass Widgets。",
+      denied: (q) => (q.get("error") === "access_denied" ? "你沒有按同意。" : `Spotify 回傳：${q.get("error") || "沒有授權碼"}`),
+      authUrl: (redirect_uri, state) => `${AUTH_URL}?${new URLSearchParams({
+        client_id: clientId(), response_type: "code", redirect_uri, scope: SCOPES,
+        code_challenge_method: "S256", code_challenge: challenge, state,
+      })}`,
+      async exchange(code, redirect_uri) {
+        await tokenRequest({ grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri });
+        try { const me = await get("/me"); S().name = me.display_name || me.id || ""; save(); } catch {}
+        fav = null;
+        return { name: S().name || "" };
+      },
     });
   }
 
   function logout() {
-    pending?.cancel("已登出");
+    signIn.cancel("已登出");
     const keep = S().clientId;
     settings.spotify = keep ? { clientId: keep } : {};
     fav = null;
@@ -167,10 +114,8 @@ function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
     if (!url) return null;
     if (imgCache.has(url)) return imgCache.get(url);
     try {
-      const r = await net.fetch(url);
-      if (!r.ok) return null;
-      const buf = Buffer.from(await r.arrayBuffer());
-      const data = `data:${r.headers.get("content-type") || "image/jpeg"};base64,${buf.toString("base64")}`;
+      const data = await imageData(await net.fetch(url));
+      if (!data) return null;
       imgCache.set(url, data);
       return data;
     } catch { return null; }
@@ -290,16 +235,6 @@ function createSpotify({ settings, save, builtInClientId, log = () => {} }) {
     status: () => ({ loggedIn: isLoggedIn(), needsRelogin: needsRelogin(), name: S().name || "", clientId: S().clientId || "", builtIn: !!builtInClientId, redirect: REDIRECT }),
     setClientId: (id) => { S().clientId = String(id || "").trim(); save(); },
   };
-}
-
-function resultPage(ok, text) {
-  const esc = String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  return `<!doctype html><meta charset="utf-8"><title>Glass Widgets</title>
-<body style="margin:0;min-height:100vh;display:grid;place-items:center;font-family:'Segoe UI','Microsoft JhengHei',sans-serif;
-background:linear-gradient(160deg,#0f3d24,#1db954 55%,#1ed760);color:#fff">
-<div style="padding:36px 44px;border-radius:28px;text-align:center;background:rgba(0,0,0,.22);
-backdrop-filter:blur(20px);box-shadow:inset 0 1px 1px rgba(255,255,255,.4),0 20px 50px rgba(0,0,0,.25)">
-<div style="font-size:44px">${ok ? "✓" : "!"}</div><p style="font-size:18px;margin:12px 0 0">${esc}</p></div></body>`;
 }
 
 module.exports = { createSpotify };

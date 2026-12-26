@@ -6,9 +6,8 @@
 //   4. 用 code 換 access token（30 天）＋ refresh token（60 天，每次更新會延長）
 // 金鑰和 token 都用 Windows 的加密（DPAPI，透過 safeStorage）存起來，不會是明文。
 
-const { net, shell, safeStorage } = require("electron");
-const http = require("http");
-const crypto = require("crypto");
+const { net } = require("electron");
+const { seal, unseal, LoginExpired, createLogin } = require("./login");
 
 const API = "https://api.pinterest.com/v5";
 const AUTH_URL = "https://www.pinterest.com/oauth/";
@@ -16,20 +15,9 @@ const TOKEN_URL = "https://api.pinterest.com/v5/oauth/token";
 const PORT = 8085;
 const REDIRECT_URI = `http://localhost:${PORT}/`;
 const SCOPES = "user_accounts:read,boards:read,boards:read_secret,pins:read,pins:read_secret";
-const LOGIN_TIMEOUT = 5 * 60 * 1000;
 
 function createPinterestApi({ settings, save }) {
   const P = () => settings.pinterest;
-
-  const seal = (text) => {
-    if (!text) return "";
-    if (!safeStorage.isEncryptionAvailable()) return text;
-    return "enc:" + safeStorage.encryptString(text).toString("base64");
-  };
-  const unseal = (text) => {
-    if (!text?.startsWith("enc:")) return text || "";
-    try { return safeStorage.decryptString(Buffer.from(text.slice(4), "base64")); } catch { return ""; }
-  };
 
   /* ───── 換 token ───── */
   async function tokenRequest(form) {
@@ -59,21 +47,17 @@ function createPinterestApi({ settings, save }) {
 
   async function refresh() {
     const rt = unseal(P().refreshToken);
-    if (!rt) throw new LoginExpired();
+    if (!rt) throw new LoginExpired("Pinterest");
     try {
       await tokenRequest({ grant_type: "refresh_token", refresh_token: rt });
     } catch {
-      throw new LoginExpired();
+      throw new LoginExpired("Pinterest");
     }
-  }
-
-  class LoginExpired extends Error {
-    constructor() { super("登入過期了，請重新登入"); this.loginExpired = true; }
   }
 
   /* ───── 呼叫 API ───── */
   async function get(path, retried = false) {
-    if (!unseal(P().accessToken)) throw new LoginExpired();
+    if (!unseal(P().accessToken)) throw new LoginExpired("Pinterest");
     // 還剩不到一天就先更新
     if (P().accessExpiresAt && P().accessExpiresAt - Date.now() < 24 * 3600 * 1000) await refresh();
 
@@ -89,14 +73,14 @@ function createPinterestApi({ settings, save }) {
         e.accessDenied = true;
         throw e;
       }
-      if (res.status === 401) throw new LoginExpired();
+      if (res.status === 401) throw new LoginExpired("Pinterest");
       throw new Error(msg || `Pinterest 回應錯誤（${res.status}）`);
     }
     return data;
   }
 
   /* ───── 登入 ───── */
-  let pendingLogin = null;
+  const signIn = createLogin();
 
   function login(clientId, clientSecret) {
     clientId = String(clientId || "").trim();
@@ -104,81 +88,27 @@ function createPinterestApi({ settings, save }) {
     if (!/^\d+$/.test(clientId)) return Promise.resolve({ error: "App ID 應該是一串數字" });
     if (!clientSecret) return Promise.resolve({ error: "請填 App secret" });
 
-    pendingLogin?.cancel("已經重新開始登入");
     P().clientId = clientId;
     P().clientSecret = seal(clientSecret);
     save();
-
-    const state = crypto.randomBytes(16).toString("hex");
-    return new Promise((resolve) => {
-      const servers = [];
-      let finished = false;
-      const finish = (result) => {
-        if (finished) return;
-        finished = true;
-        clearTimeout(timer);
-        servers.forEach((s) => s.close());
-        pendingLogin = null;
-        resolve(result);
-      };
-      const timer = setTimeout(() => finish({ error: "等太久了，請再按一次登入" }), LOGIN_TIMEOUT);
-      pendingLogin = { cancel: (why) => finish({ error: why }) };
-
-      const handler = async (req, res) => {
-        const url = new URL(req.url, REDIRECT_URI);
-        if (url.pathname !== "/") { res.writeHead(404).end(); return; }
-        const reply = (ok, text) => {
-          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-          res.end(resultPage(ok, text));
-        };
-        if (url.searchParams.get("state") !== state) return reply(false, "登入驗證失敗，請回到小組件重新登入。");
-        const code = url.searchParams.get("code");
-        if (!code) {
-          reply(false, "你沒有允許存取，或是 Pinterest 回傳錯誤。");
-          return finish({ error: "沒有完成授權" });
-        }
-        try {
-          await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: REDIRECT_URI });
-          const me = await get("/user_account").catch(() => ({}));
-          P().mode = "api";
-          P().username = me.username || "";
-          save();
-          reply(true, "登入成功！可以關掉這個分頁，回到桌面選圖版。");
-          finish({ ok: true, username: P().username });
-        } catch (e) {
-          reply(false, e.message);
-          finish({ error: e.message });
-        }
-      };
-
-      // localhost 可能是 IPv4 也可能是 IPv6，兩個都聽；只綁本機，不會對外開放
-      let listening = 0, failed = 0;
-      for (const host of ["127.0.0.1", "::1"]) {
-        const server = http.createServer(handler);
-        server.on("error", () => {
-          failed++;
-          if (failed === 2) finish({ error: `本機 ${PORT} 埠被別的程式占用了` });
-        });
-        server.listen(PORT, host, () => {
-          if (++listening === 1) {
-            const url = new URL(AUTH_URL);
-            url.search = new URLSearchParams({
-              client_id: clientId,
-              redirect_uri: REDIRECT_URI,
-              response_type: "code",
-              scope: SCOPES,
-              state,
-            }).toString();
-            shell.openExternal(url.href);
-          }
-        });
-        servers.push(server);
-      }
+    return signIn.start({
+      port: PORT, host: "localhost", hosts: ["127.0.0.1", "::1"], // localhost 可能是 IPv4 也可能是 IPv6，兩個都聽
+      done: "登入成功！可以關掉這個分頁，回到桌面選圖版。",
+      denied: () => "你沒有允許存取，或是 Pinterest 回傳錯誤。",
+      authUrl: (redirect_uri, state) => `${AUTH_URL}?${new URLSearchParams({ client_id: clientId, redirect_uri, response_type: "code", scope: SCOPES, state })}`,
+      async exchange(code, redirect_uri) {
+        await tokenRequest({ grant_type: "authorization_code", code, redirect_uri });
+        const me = await get("/user_account").catch(() => ({}));
+        P().mode = "api";
+        P().username = me.username || "";
+        save();
+        return { username: P().username };
+      },
     });
   }
 
   function logout() {
-    pendingLogin?.cancel("已登出");
+    signIn.cancel("已登出");
     Object.assign(P(), {
       mode: "rss", accessToken: "", refreshToken: "", accessExpiresAt: 0, refreshExpiresAt: 0,
       username: "", source: null,
@@ -249,16 +179,6 @@ function createPinterestApi({ settings, save }) {
   const isLoggedIn = () => P().mode === "api" && !!unseal(P().accessToken);
 
   return { login, logout, listBoards, fetchPins, chooseSource, isLoggedIn, REDIRECT_URI };
-}
-
-function resultPage(ok, text) {
-  const esc = String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  return `<!doctype html><meta charset="utf-8"><title>Glass Widgets</title>
-<body style="margin:0;min-height:100vh;display:grid;place-items:center;font-family:'Segoe UI','Microsoft JhengHei',sans-serif;
-background:linear-gradient(160deg,#1b2a6b,#5b2a86 45%,#c2477a 80%,#f39a5c);color:#fff">
-<div style="padding:36px 44px;border-radius:28px;text-align:center;background:rgba(255,255,255,.16);
-backdrop-filter:blur(20px);box-shadow:inset 0 1px 1px rgba(255,255,255,.6),0 20px 50px rgba(0,0,0,.25)">
-<div style="font-size:44px">${ok ? "✓" : "!"}</div><p style="font-size:18px;margin:12px 0 0">${esc}</p></div></body>`;
 }
 
 module.exports = { createPinterestApi };
