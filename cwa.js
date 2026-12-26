@@ -3,7 +3,8 @@
 // - 用座標找出在哪個縣市、哪個鄉鎮市區，抓那裡的「未來 3 天（逐 3 小時）」和「未來 1 週」預報
 // - 轉成跟 Open-Meteo 一樣的格式，小組件不用改；抓不到時回傳錯誤，小組件會改用 Open-Meteo
 
-const { net, safeStorage } = require("electron");
+const { net } = require("electron");
+const { seal, unseal } = require("./login");
 
 const API = "https://opendata.cwa.gov.tw/api/v1/rest/datastore/";
 // 每個縣市的資料編號（從氣象署 API 文件整理）：[未來 3 天, 未來 1 週]
@@ -19,13 +20,6 @@ const DATASETS = {
   高雄市: ["F-D0047-065", "F-D0047-067"], 新北市: ["F-D0047-069", "F-D0047-071"],
   臺中市: ["F-D0047-073", "F-D0047-075"], 臺南市: ["F-D0047-077", "F-D0047-079"],
   連江縣: ["F-D0047-081", "F-D0047-083"], 金門縣: ["F-D0047-085", "F-D0047-087"],
-};
-
-const seal = (t) => (!t ? "" : safeStorage.isEncryptionAvailable()
-  ? "enc:" + safeStorage.encryptString(t).toString("base64") : t);
-const unseal = (t) => {
-  if (!t || !t.startsWith("enc:")) return t || "";
-  try { return safeStorage.decryptString(Buffer.from(t.slice(4), "base64")); } catch { return ""; }
 };
 
 const norm = (s) => String(s || "").replace(/台/g, "臺").trim();

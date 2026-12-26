@@ -409,7 +409,7 @@ async function loadBoards(currentId) {
     const row = document.createElement("div");
     row.className = "row clickable" + (b.id === currentId ? " on" : "");
     const thumb = b.cover
-      ? `<span class="row-icon thumb" style="background-image:url('${encodeURI(b.cover)}')"></span>`
+      ? `<span class="row-icon thumb" style="background-image:url('${escapeHTML(encodeURI(b.cover).replace(/'/g, "%27"))}')"></span>`
       : `<span class="row-icon">${icon("pin")}</span>`;
     row.innerHTML = `${thumb}
       <span class="row-text"><b>${escapeHTML(b.name)}</b>
@@ -506,7 +506,7 @@ async function loadGoogle() {
   $("gCals").replaceChildren(...res.calendars.map((c) => {
     const row = document.createElement("label");
     row.className = "row";
-    row.innerHTML = `<span class="dot" style="background:${c.color}"></span>
+    row.innerHTML = `<span class="dot" style="background:${escapeHTML(c.color)}"></span>
       <span class="row-text"><b>${escapeHTML(c.name)}</b>${c.primary ? "<small>主要日曆</small>" : ""}</span>
       <input type="checkbox" class="switch" ${c.on ? "checked" : ""} />`;
     row.querySelector("input").addEventListener("change", async (e) => {

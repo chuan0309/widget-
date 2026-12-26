@@ -385,7 +385,6 @@ select.select {
   padding: 6px 10px; cursor: pointer;
 }
 
-.bg-grid.two { grid-template-columns: repeat(2, 1fr); max-width: 66%; }
 /* 字體粗細滑桿 */
 .font-box { display: flex; align-items: center; gap: 18px; padding: 14px 16px; border-radius: 14px; background: var(--group); }
 .font-sample {

@@ -1285,7 +1285,7 @@ async function loadHome(force = false) {
   homeBusy = true;
   homeAt = Date.now();
   try {
-    const next = await api.homeGet();
+    const next = await api.homeGet(force); // 定時讀的那次，Hue 沒變動就直接用上次的
     // 讀取期間收到的手機開關回報比這次快照新，不讓舊資料把方塊切回去。
     const items = next.items?.map(it => it.kind === "ac" ? { ...it, ...pendingPower.get(it.id) } : it);
     store.home = { ...next, items };

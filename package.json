@@ -7,6 +7,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
+    "test": "node --test \"tests/*.test.js\"",
     "dist": "electron-builder --win"
   },
   "devDependencies": {
@@ -30,6 +31,8 @@
       "phone-push.js",
       "device-pics.js",
       "hue.js",
+      "hue-bridge.js",
+      "login.js",
       "oauth.json",
       "helper.ps1",
       "helper/Inzone.cs",
@@ -80,5 +83,10 @@
     "electron-updater": "6.8.11",
     "@matter/main": "0.18.1",
     "@project-chip/matter.js": "0.18.1"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "7.8.6"
+    }
   }
 }
