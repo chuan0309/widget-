@@ -104,7 +104,7 @@ function loadSettings() {
       widgets: { ...DEFAULTS.widgets, ...saved.widgets, audio: undefined }, // 音訊輸出拿掉了
       sizes: { ...DEFAULTS.sizes, ...saved.sizes },
       calendar: { ...DEFAULTS.calendar, ...saved.calendar, sources: undefined }, // 舊版的 iCal 網址不再使用
-      batteryWidget: { ...DEFAULTS.batteryWidget, ...saved.batteryWidget },
+      batteryWidget: { ...DEFAULTS.batteryWidget, ...saved.batteryWidget, small: undefined }, // small：以前可以選的樣式，現在固定
       audio: undefined, // 音訊輸出拿掉了
       // 拿掉已經不存在的小組件（例如舊版的手機連結、音訊輸出）
       stacks: (Array.isArray(saved.stacks) ? saved.stacks : [])
@@ -1183,7 +1183,6 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
       if (name) settings.batteryWidget.removed[id] = String(name).slice(0, 80); else delete settings.batteryWidget.removed[id];
     }
     if (Array.isArray(b.order)) settings.batteryWidget.order = b.order.map(String).slice(0, 200);
-    if (["arc", "ios", "one"].includes(b.small)) settings.batteryWidget.small = b.small; // 小尺寸的樣式
     if (typeof b.nearbyPods === "boolean") {
       settings.batteryWidget.nearbyPods = b.nearbyPods;
       if (!b.nearbyPods) pods = null; // 關掉就馬上從小組件拿掉，不等 3 小時
