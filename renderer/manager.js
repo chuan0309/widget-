@@ -304,6 +304,7 @@ function makeSortable(box, onDrop) {
 function renderBatteryList() {
   const prefs = state.settings.batteryWidget || { hidden: {}, order: [] };
   $("battSmall").value = prefs.small || "ios";
+  $("battPods").checked = prefs.nearbyPods === true;
   const known = [...state.devices];
   // 跟小組件同一個順序：最近連上或使用的在最前面
   const order = known.sort((a, b) => Number(b.connected) - Number(a.connected) || (b.since || 0) - (a.since || 0) || a.name.localeCompare(b.name)).map((d) => d.id);
@@ -331,6 +332,10 @@ function renderBatteryList() {
 $("battSmall").addEventListener("change", (e) => {
   state.settings.batteryWidget = { ...(state.settings.batteryWidget || {}), small: e.target.value };
   save({ batteryWidget: { small: e.target.value } }, "已套用");
+});
+$("battPods").addEventListener("change", (e) => {
+  state.settings.batteryWidget = { ...(state.settings.batteryWidget || {}), nearbyPods: e.target.checked };
+  save({ batteryWidget: { nearbyPods: e.target.checked } }, e.target.checked ? "會顯示附近的 AirPods" : "不顯示附近的 AirPods");
 });
 $("btConnect").addEventListener("change", (e) => save({ bluetooth: { notifyConnect: e.target.checked } }));
 $("btLow").addEventListener("change", (e) => save({ bluetooth: { notifyLow: e.target.checked } }));
