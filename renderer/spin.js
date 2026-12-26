@@ -40,8 +40,9 @@
     return gl;
   }
   /* 回傳 { ready, done, ended, play, stop, stats }；done 在轉完一圈時完成、ended 說轉完了沒；ready 等到第一格畫好才完成，任何一步失敗就 reject（外面改用畫的圖） */
-  window.createSpin = (canvas, load) => {
-    let gl, dec, raf = 0, stopped = false, clip, fed = 0, at = 0, last = 0, queue = [], fail, finish;
+  // group：並排的幾支動畫傳同一個陣列，有一支還沒解碼好就一起等，角度永遠一樣
+  window.createSpin = (canvas, load, group = []) => {
+    let gl, dec, raf = 0, stopped = false, clip, fed = 0, newest = 0, at = 0, last = 0, queue = [], fail, finish;
     const stats = { drawn: 0, held: 0, late: 0 };
     let ended = false;
     const broken = new Promise((_, no) => { fail = no; });
@@ -68,7 +69,7 @@
       const end = clip.frames.length, want = Math.min(end, Math.floor(next + 1e-3));
       if (want > Math.floor(at + 1e-3)) {
         // 還沒解碼到就停在原地等，不要硬跳
-        if (!queue.length || queue[queue.length - 1].timestamp < want) { stats.held++; feed(); return; }
+        if (group.some((p) => !p.has(want))) { stats.held++; feed(); return; }
         while (queue[0].timestamp < want) queue.shift().close();
         const f = queue.shift();
         draw(f); f.close();
@@ -96,6 +97,7 @@
         dec = new VideoDecoder({
           output: (f) => {
             if (stopped) return f.close();
+            newest = f.timestamp;
             if (f.timestamp === 0) { draw(f); f.close(); ok(); } else queue.push(f);
           },
           error: fail,
@@ -106,6 +108,8 @@
       });
     };
     const ready = Promise.race([start(), broken]).catch((e) => { stop(); throw e; });
-    return { ready, broken, done, get ended() { return ended; }, stats, stop, play: () => { if (!stopped && !raf) raf = requestAnimationFrame(tick); } };
+    const player = { ready, broken, done, has: (n) => stopped || newest >= n, get ended() { return ended; }, stats, stop, play: () => { if (!stopped && !raf) raf = requestAnimationFrame(tick); } };
+    group.push(player);
+    return player;
   };
 })();

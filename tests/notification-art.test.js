@@ -138,7 +138,7 @@ test("INZONE popup labels each active side, including a real 0% reading", () => 
   const source = fs.readFileSync(require.resolve("../renderer/popup.js"), "utf8");
   const el = { dataset: {}, classList: { toggle() {} }, style: {} };
   const batt = { querySelectorAll: () => [] }, sub = {};
-  const ctx = { document: { body: el, getElementById: id => ({ batt, sub })[id] || el }, deviceType, deviceArtFor, setGlass() {} };
+  const ctx = { document: { body: el, getElementById: id => ({ batt, sub })[id] || el }, deviceType, deviceArtFor, deviceSpinFor: renderer.deviceSpinFor, setGlass() {} };
   vm.runInNewContext(source.slice(0, source.indexOf("let glassKey")), ctx);
   ctx.render({ name: "INZONE Buds", left: 0, right: 79, joined: "左右耳" })();
   assert.equal(sub.textContent, "左右耳已連線");
@@ -146,11 +146,16 @@ test("INZONE popup labels each active side, including a real 0% reading", () => 
   ctx.render({ name: "INZONE Buds", left: null, right: 78, joined: "右耳" })();
   assert.doesNotMatch(batt.innerHTML, /左|0%/);
   assert.match(batt.innerHTML, /右.*78%/);
+  // 大卡片：讀得到充電盒電量就並排顯示盒子；小瀏海、讀不到時不顯示
+  const buds = { name: "INZONE Buds", left: 85, right: 87 };
+  ctx.render({ ...buds, box: 0, shape: "card" });
+  assert.match(batt.innerHTML, /左.*85%.*右.*87%.*盒.*0%/);
+  for (const d of [{ ...buds, box: 20 }, { ...buds, box: null, shape: "card" }]) { ctx.render(d); assert.doesNotMatch(batt.innerHTML, /盒/); }
 });
 
 test("each known device gets its one spin and nothing is left unused", () => {
   const { deviceSpinFor } = renderer, pad = "DualSense Wireless Controller", dir = `${__dirname}/../renderer/`;
-  const files = [["INZONE Buds", "inzone"], ["INZONE Buds", "inzone", "inzoneLeft"], ["INZONE Buds", "inzone", "inzoneRight"], ["iPhone 16 Pro", "phone"], ["iPad Air", "tablet"], ["MX Master 3S M", "mouse"],
+  const files = [["INZONE Buds", "inzone"], ["INZONE Buds", "inzone", "inzoneLeft"], ["INZONE Buds", "inzone", "inzoneRight"], ["", "inzonecase"], ["iPhone 16 Pro", "phone"], ["iPad Air", "tablet"], ["MX Master 3S M", "mouse"],
     ["NuPhy Air60 V2-3", "keyboard"], [pad, "gamepad"], [pad, "gamepad", "dualsenseBlack"]].map((d) => deviceSpinFor(...d));
   for (const file of files) assert.ok(fs.statSync(dir + file).size > 50000, file);
   assert.deepEqual(files.map((f) => f.slice(5)).sort(), fs.readdirSync(dir + "spin").sort());

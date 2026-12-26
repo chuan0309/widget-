@@ -160,6 +160,11 @@ body.card .text small { font-size: 13.5px; }
 body.card .dev { order: 1; flex: 1; width: 100%; height: auto; min-height: 0; }
 body.card .dev .art { width: 136px; height: 136px; animation: none; }
 body.card .dev .spin { width: 210px; height: 148px; }
+/* 耳機和充電盒並排：左半邊耳機、右半邊盒子，圓環對齊各自的產品 */
+body.card .dev:has(.duo) { display: flex; align-items: center; justify-content: center; }
+body.card .dev .spin.duo { width: 148px; height: 104px; }
+body.card .batt.with-box .lv { width: 74px; }
+body.card .batt.with-box .lv:last-child, body.card .batt.with-box .lv:first-child:nth-last-child(2) { width: 148px; }
 body.card .batt { order: 2; gap: 0; font-size: 17px; font-weight: 500; }
 body.card .batt .lv { width: 116px; margin: 0; } /* 兩個圓環各自對齊上面的左右耳 */
 body.card .lv { flex-direction: column; gap: 5px; margin: 0; }

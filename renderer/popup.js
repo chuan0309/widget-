@@ -13,32 +13,49 @@ function stopSpin() {
   curSpin = null;
 }
 
-// 這台裝置要用哪個圖、哪支動畫
+const isLevel = (n) => Number.isInteger(n) && n >= 0 && n <= 100;
+// 這台裝置要用哪個圖、哪些動畫（INZONE 有讀到充電盒電量時，盒子跟耳機並排一起轉）
 const brokenSpins = new Set(); // 播不出來的就不再試，直接用畫的
 function artFor(device) {
-  const sides = [device.left, device.right].filter((n) => Number.isInteger(n) && n >= 0 && n <= 100);
+  const sides = [device.left, device.right].filter(isLevel);
   const artwork = sides.length === 1 ? (device.left != null ? "inzoneLeft" : "inzoneRight") : device.artwork;
   const type = deviceType(device.name, device.cod);
   const spin = device.shape === "card" ? deviceSpinFor(device.name, type, artwork) : null;
-  return { spin: brokenSpins.has(spin) ? null : spin, drawn: () => deviceArtFor(device.name, type, artwork) };
+  const spins = !spin || brokenSpins.has(spin) ? [] : [spin];
+  const box = spins.length && type === "inzone" && isLevel(device.box) ? deviceSpinFor("", "inzonecase") : null;
+  if (box && !brokenSpins.has(box)) spins.push(box);
+  return { spins, key: spins.join(), drawn: () => deviceArtFor(device.name, type, artwork) };
 }
 // 先在看不見的地方把動畫準備好（讀檔、解碼、畫好第一格）再換卡片；
 // 以前是先換再準備，換裝置時產品會空白一下
 async function prepareSpin(device) {
-  const dev = $("dev"), { spin } = artFor(device);
-  if (!spin || (dev.dataset.deviceId === String(device.id) && dev.currentArt === spin && !curSpin?.ended)) return null; // 轉完了又來通知就重轉一圈
+  const dev = $("dev"), { spins, key } = artFor(device);
+  if (!key || (dev.dataset.deviceId === String(device.id) && dev.currentArt === key && !curSpin?.ended)) return null; // 轉完了又來通知就重轉一圈
   document.body.classList.add("card"); // 尺寸要照卡片的算
-  const canvas = document.createElement("canvas");
-  canvas.className = "art spin";
-  canvas.style.cssText = "position:absolute;visibility:hidden";
-  dev.append(canvas);
-  const player = createSpin(canvas, () => window.api.spinLoad(spin));
-  const bad = () => brokenSpins.add(spin);
-  player.ready.catch(bad);
-  player.broken.catch(bad);
-  await Promise.race([player.ready.catch(() => {}), new Promise((r) => setTimeout(r, 1000))]);
-  if (brokenSpins.has(spin)) { player.stop(); canvas.remove(); return null; }
-  return { spin, canvas, player, drop() { player.stop(); canvas.remove(); } };
+  const group = [];
+  const made = spins.map((spin) => {
+    const canvas = document.createElement("canvas");
+    canvas.className = spins.length > 1 ? "art spin duo" : "art spin";
+    canvas.style.cssText = "position:absolute;visibility:hidden";
+    dev.append(canvas);
+    const player = createSpin(canvas, () => window.api.spinLoad(spin), group);
+    const bad = () => brokenSpins.add(spin);
+    player.ready.catch(bad);
+    player.broken.catch(bad);
+    return { canvas, player };
+  });
+  const drop = () => made.forEach(({ canvas, player }) => { player.stop(); canvas.remove(); });
+  await Promise.race([Promise.allSettled(made.map((m) => m.player.ready)), new Promise((r) => setTimeout(r, 1000))]);
+  if (spins.some((spin) => brokenSpins.has(spin))) { drop(); return brokenSpins.has(spins[0]) ? null : prepareSpin(device); } // 只有盒子壞掉就單放耳機
+  const players = made.map((m) => m.player);
+  return { canvases: made.map((m) => m.canvas), drop, player: {
+    play: () => players.forEach((p) => p.play()),
+    stop: () => players.forEach((p) => p.stop()),
+    done: Promise.all(players.map((p) => p.done)),
+    broken: Promise.race(players.map((p) => p.broken)),
+    stats: players[0].stats,
+    get ended() { return players.every((p) => p.ended); },
+  } };
 }
 
 function render(device, ready) {
@@ -47,21 +64,21 @@ function render(device, ready) {
   notch.classList.toggle("low", low);
   $("name").textContent = device.name;
   const charging = device.charging === true;
-  const sides = [["左", device.left], ["右", device.right]].filter(([, n]) => Number.isInteger(n) && n >= 0 && n <= 100);
+  const sides = [["左", device.left], ["右", device.right]].filter(([, n]) => isLevel(n));
   $("sub").textContent = device.preview ? "通知預覽" : low ? "電量偏低，記得充電" : charging ? "充電中" : (device.joined || "") + "已連線";
   // 同一次通知的電量更新沿用現有圖稿，避免反覆建立 SVG、重播入場動畫。
   const dev = $("dev");
   document.body.classList.toggle("card", device.shape === "card");
-  const { spin, drawn } = artFor(device);
-  const pic = spin ? "" : device.pic;
-  const art = spin || pic || drawn();
+  const { key, drawn } = artFor(device);
+  const pic = key ? "" : device.pic;
+  const art = key || pic || drawn();
   if (ready || dev.dataset.deviceId !== String(device.id) || dev.currentArt !== art) {
     dev.dataset.deviceId = String(device.id);
     dev.currentArt = art;
     stopSpin();
-    if (spin && ready) {
-      ready.canvas.style.cssText = "";
-      dev.replaceChildren(ready.canvas);
+    if (key && ready) {
+      ready.canvases.forEach((c) => { c.style.cssText = ""; });
+      dev.replaceChildren(...ready.canvases);
       const mine = curSpin = ready.player;
       mine.broken.catch(() => { // 播到一半壞掉就用畫的
         if (curSpin !== mine) return;
@@ -69,7 +86,7 @@ function render(device, ready) {
         dev.innerHTML = dev.currentArt = drawn();
       });
     } else {
-      dev.innerHTML = pic ? `<img class="art" alt="">` : spin ? drawn() : art;
+      dev.innerHTML = pic ? `<img class="art" alt="">` : key ? drawn() : art;
       if (pic) dev.firstChild.src = art;
     }
   }
@@ -86,6 +103,9 @@ function render(device, ready) {
   const C = 2 * Math.PI * 11.4;
   const ring = (label, value) => `<span class="ring ${charging ? "charging" : value <= 20 ? "low" : ""}"><svg class="r" viewBox="0 0 26 26"><circle class="track" cx="13" cy="13" r="11.4"/><circle class="fill" cx="13" cy="13" r="11.4" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}"/></svg>${bolt}${label ? `<small>${label}</small>` : ""}</span><i>${value}%</i>`;
   const levels = sides.length ? sides : b == null ? [] : [["", b]];
+  const withBox = sides.length > 0 && device.shape === "card" && isLevel(device.box);
+  if (withBox) levels.push(["盒", device.box]);
+  $("batt").className = withBox ? "batt with-box" : "batt";
   $("batt").innerHTML = levels.map(([label, value]) => `<span class="lv">${ring(label, value)}</span>`).join("");
   return () => {
     $("batt").querySelectorAll(".fill").forEach((f, i) => {

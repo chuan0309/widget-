@@ -976,6 +976,7 @@ function addInzoneBattery(list, values) {
   usb.left = valid(left) ? left : null;
   usb.right = valid(right) ? right : null;
   usb.passive = true;
+  usb.box = valid(box) ? box : null; // 通知卡片右邊的充電盒
   if (valid(box)) list.push({
     id: "USB-INZONEBUDS-case", name: "INZONE Buds 充電盒", connected: true, passive: true, battery: box,
   });
@@ -1257,7 +1258,7 @@ function previewNotification(id) {
   const kind = id == null ? "ps5" : String(id).startsWith("demo:") ? id.slice(5) : "";
   const device = Object.hasOwn(NOTIFICATION_MODELS, kind)
     ? { id: "demo:" + kind, name: NOTIFICATION_MODELS[kind], battery: 85,
-        ...(kind === "inzone" ? { left: 85, right: 85 } : {}) }
+        ...(kind === "inzone" ? { left: 85, right: 85, box: 85 } : {}) }
     : devices.find(d => d.id === id);
   if (device) showPopup({ ...device, preview: true });
 }
