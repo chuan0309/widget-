@@ -80,9 +80,10 @@ img.art { object-fit: contain; }
 .ring svg.r { position: absolute; inset: 0; width: 26px; height: 26px; transform: rotate(-90deg); }
 .ring .track { fill: none; stroke: rgba(255, 255, 255, 0.18); stroke-width: 3.2; }
 .ring .fill { fill: none; stroke: var(--c, #30d158); stroke-width: 3.2; stroke-linecap: round; transition: stroke-dashoffset 0.8s cubic-bezier(0.3, 0.8, 0.3, 1) 0.25s; }
-.ring small { font-size: 11px; line-height: 1; }
 .lv { display: flex; align-items: center; gap: 7px; }
-.lv i { font-style: normal; }
+.lv i { font-style: normal; display: flex; align-items: center; gap: 3px; }
+.lv i svg { width: 13px; height: 13px; flex: none; fill: currentColor; }
+.lv i svg.case { width: 16px; height: 16px; } /* 充電盒 */
 .batt .lv:not(:first-child) { margin-left: 3px; }
 .x { display: none; }
 .ring.low { --c: #ff453a; }
@@ -164,7 +165,7 @@ body.card .dev .spin { width: 210px; height: 148px; }
 body.card .dev:has(.duo) { display: flex; align-items: center; justify-content: center; }
 body.card .dev .spin.duo { width: 148px; height: 104px; }
 body.card .batt.with-box .lv { width: 74px; }
-body.card .batt.with-box .lv:last-child, body.card .batt.with-box .lv:first-child:nth-last-child(2) { width: 148px; }
+body.card .batt.with-box .lv:last-child, body.card .batt.with-box .lv:first-child:nth-last-child(2) { width: 148px; } /* 兩耳都拿出來時只有兩個圓環 */
 body.card .batt { order: 2; gap: 0; font-size: 17px; font-weight: 500; }
 body.card .batt .lv { width: 116px; margin: 0; } /* 兩個圓環各自對齊上面的左右耳 */
 body.card .lv { flex-direction: column; gap: 5px; margin: 0; }

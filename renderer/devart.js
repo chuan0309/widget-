@@ -163,7 +163,7 @@
   }
 
   // 左右耳共用同一個外殼，面板與矽膠耳塞朝向相反。
-  function inzoneArt(side) {
+  function inzoneArt() {
     const bud = `<g transform="rotate(14 17 32)">
       <path d="M18 27C26 23 31 26 31 31S26 39 19 36Z" fill="url(#da-w2)" stroke="#929ba8" stroke-width=".7"/>
       <path d="M5 24C5 9 28 9 28 24C28 31 23 33 23 41C23 54 5 54 5 41Z" fill="url(#da-ceramic)" stroke="#8e99ae" stroke-width=".75"/>
@@ -174,8 +174,7 @@
       <path d="M10 17Q16 11 23 17" stroke="#fff" stroke-linecap="round" stroke-width="1.3" fill="none"/>
       <circle cx="23" cy="23" r=".95" fill="#959fae"/>
     </g>`;
-    if (!side) return shadow(52, 27) + pair(bud);
-    return shadow(56, 16) + `<g transform="${side === "right" ? "translate(64 0) scale(-1 1)" : ""} translate(11 -7) scale(1.23)">${bud}</g>`;
+    return shadow(52, 27) + pair(bud);
   }
 
   // 螢幕關著的黑色玻璃：由上往下微微變暗，左上角一道斜斜的反光
@@ -210,8 +209,6 @@
       <rect x="26" y="26" width="12" height="12" rx="2" fill="#fd5b35"/>
       <path d="M32 29V33M32 35V35.2" stroke="white" stroke-width="2.2" stroke-linecap="round"/></g>`,
     inzone: inzoneArt(),
-    inzoneLeft: inzoneArt("left"),
-    inzoneRight: inzoneArt("right"),
     dualsense: controller(false),
     dualsenseBlack: controller(true),
     // 羅技 MX Master 3S（淺灰色）：外形照使用者的照片描出來的輪廓；
@@ -325,8 +322,7 @@
   // 只掛入該型號會用到的漸層；快取鍵取自固定圖庫，不儲存裝置名稱。
   const cache = new Map();
   function artwork(name, type, preferred) {
-    const model = type === "inzone" && ["inzoneLeft", "inzoneRight"].includes(preferred) ? preferred
-      : type === "gamepad" && ["dualsense", "dualsenseBlack"].includes(preferred) ? preferred
+    const model = type === "gamepad" && ["dualsense", "dualsenseBlack"].includes(preferred) ? preferred
       : Object.hasOwn(MODEL_MATCH, type) && MODEL_MATCH[type].find(([pattern]) => pattern.test(name))?.[1];
     const drawing = model ? MODEL[model] : Object.hasOwn(ART, type) ? ART[type] : ART.other;
     const key = model || (Object.hasOwn(ART, type) ? type : "other");
@@ -337,11 +333,10 @@
     return cache.get(key);
   }
   // 會轉的產品動畫（去背）：只有大卡片通知用，跳出來時才載入。檔名：spin/型號.ivf，由 spin.js 播放
-  const SPIN = ["inzone", "inzoneLeft", "inzoneRight", "inzonecase", "iphone", "ipad", "mxmaster", "nuphy", "dualsense", "dualsenseBlack"];
+  const SPIN = ["inzone", "inzonecase", "iphone", "ipad", "mxmaster", "nuphy", "dualsense", "dualsenseBlack"];
   window.deviceSpinFor = (name, type, preferred) => {
     const model = type === "inzonecase" ? type
       : type === "gamepad" && preferred === "dualsenseBlack" ? preferred
-      : type === "inzone" && (preferred === "inzoneLeft" || preferred === "inzoneRight") ? preferred // 只戴一耳：只轉那一顆
       : Object.hasOwn(MODEL_MATCH, type) && MODEL_MATCH[type].find(([pattern]) => pattern.test(name))?.[1];
     return SPIN.includes(model) ? `spin/${model}.ivf` : null;
   };
