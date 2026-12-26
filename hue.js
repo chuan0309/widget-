@@ -7,6 +7,7 @@ const { net } = require("electron");
 const { seal, unseal } = require("./login");
 const { createBridge } = require("./hue-bridge");
 
+const PICK_MS = 4000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 只收家裡網路的 IP：金鑰不會送到外面去
 const validIp = (ip) => /^(10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}$/.test(ip) && ip.split(".").length === 4 && ip.split(".").every((n) => Number(n) <= 255);
@@ -57,7 +58,9 @@ function createHue(settings, saveSettings, log = () => {}) {
   const sceneAuto = new Map(); // 場景 id → Hue App 裡有沒有開「自動播放」（套用時照這個）
   const sceneLights = new Map(); // 場景 id → 它那個房間的 grouped_light（再點一下＝關掉這個房間的燈）
   const sceneColors = new Map(); // 場景 id → { at, colors }（場景很少改，一小時讀一次）
-  const sceneRoom = new Map(); // 智慧場景 id → 房間 id
+  const sceneRoom = new Map(); // 場景 id → 房間 id
+  const picked = new Map(); // 房間 id → { id, at }：剛從小組件點的場景（id 空的＝剛關掉），幾秒內照這個顯示
+  const lastGood = new Map(); // 新介面每一種資料上次讀到的 { at, data }：這次沒讀到就先用上次的
   const smartMark = new Map(); // 房間 id → { id, at }：從小組件開的智慧場景（Hue 有時候過一陣子就說它「沒在用」）
   const H = () => (settings.hue ||= { ip: "", key: "", hidden: {}, order: [] });
   const bridge = createBridge({ getPin: () => H().cert || "", setPin: (cert) => { H().cert = cert; saveSettings(); log("hue certificate remembered"); } });
@@ -70,7 +73,26 @@ function createHue(settings, saveSettings, log = () => {}) {
     if (r.status === 404) throw new Error("no v2");
     return r.data;
   }
-  const failed = (e) => ({ error: e.bridgeChanged ? e.message : "連不到 Hue Bridge" });
+  const failed = (e) => {
+    log("hue request failed", e.code || e.message);
+    return { error: e.bridgeChanged ? e.message : e.busy ? "Hue 太忙，請再按一次" : "連不到 Hue Bridge" };
+  };
+  // 讀一種新介面的資料。沒讀到不能當成「沒有」：少了燈的開關狀態，所有場景都會變成暗的
+  async function resource(type, keep = 0) {
+    const old = lastGood.get(type);
+    if (old && Date.now() - old.at < keep) return old.data;
+    try {
+      const d = await v2(type);
+      if (!Array.isArray(d?.data)) throw new Error("no data");
+      lastGood.set(type, { at: Date.now(), data: d });
+      return d;
+    } catch (e) {
+      if (e.bridgeChanged) throw e;
+      if (old) { log("hue read kept", type, e.code || e.message); stale = true; return old.data; }
+      if (type === "scene" || e.message !== "no v2") throw e;
+      return { data: [] }; // 比較舊的 Bridge 沒有智慧場景
+    }
+  }
   // 送出一個指令 → { ok } 或 { error }（兩種介面回報錯誤的格式不一樣）
   async function act(send) {
     touch();
@@ -83,8 +105,9 @@ function createHue(settings, saveSettings, log = () => {}) {
     } catch (e) { return failed(e); }
   }
   // 事件連線通的時候，有人動燈 Bridge 會馬上說；沒說就代表沒變，定時讀取直接用上次的（最多 60 秒）
-  let live = false, fresh = null, changes = 0;
+  let live = false, fresh = null, changes = 0, stale = false, lastItems = null;
   const touch = () => { changes++; fresh = null; };
+  const forget = () => { for (const m of [lastGood, picked, smartMark]) m.clear(); lastItems = null; }; // 換 Bridge：舊的都不能用
 
   async function discover() {
     try {
@@ -112,6 +135,7 @@ function createHue(settings, saveSettings, log = () => {}) {
           stopWatch();
           bridge.close(); // 舊 Bridge 的連線不要留著用
           Object.assign(H(), { ip, key: seal(ok), cert: found.cert });
+          forget();
           touch();
           saveSettings();
           log("hue paired", ip);
@@ -131,6 +155,7 @@ function createHue(settings, saveSettings, log = () => {}) {
     stopWatch();
     bridge.close();
     Object.assign(H(), { ip: "", key: "", cert: "" });
+    forget();
     touch();
     saveSettings();
   }
@@ -138,8 +163,8 @@ function createHue(settings, saveSettings, log = () => {}) {
   // 新介面的場景＋智慧場景；Bridge 太舊沒有新介面時回傳 null，改用舊介面的場景
   async function scenesV2() {
     try {
-      const [sc, smart, rooms, zones, gls] = await Promise.all(["scene", "smart_scene", "room", "zone", "grouped_light"].map((t) => v2(t).catch((e) => (t === "scene" ? Promise.reject(e) : { data: [] }))));
-      if (!Array.isArray(sc?.data)) return null;
+      const [sc, smart, rooms, zones, gls] = await Promise.all([
+        resource("scene"), resource("smart_scene"), resource("room", 60000), resource("zone", 60000), resource("grouped_light")]);
       const names = new Map([...(rooms.data || []), ...(zones.data || [])].map((r) => [r.id, r.metadata?.name || ""]));
       const groupLight = new Map([...(rooms.data || []), ...(zones.data || [])].map((r) => [r.id, (r.services || []).find((x) => x.rtype === "grouped_light")?.rid]));
       const colorsOf = (scene) => {
@@ -189,14 +214,20 @@ function createHue(settings, saveSettings, log = () => {}) {
         const canDynamic = (x.palette?.color?.length || 0) + (x.palette?.color_temperature?.length || 0) > 0;
         sceneAuto.set("v" + x.id, !!x.auto_dynamic);
         sceneLights.set("v" + x.id, groupLight.get(x.group?.rid));
+        sceneRoom.set("v" + x.id, x.group?.rid);
         const g = x.group?.rid;
         const on = (!!x.status?.active && x.status.active !== "inactive")
           || (roomOn(x.group) && latest.get(g)?.id === x.id && !smartNow.has(g));
         items.push({ id: "v" + x.id, kind: "scene", name: x.metadata?.name || "場景", room: names.get(g) || "Hue", on, dynamicNow: x.status?.active === "dynamic_palette", canDynamic, autoDynamic: !!x.auto_dynamic, colors: colorsOf(x) });
       }
+      // 剛點的場景：Bridge 要一兩秒才會更新，這段時間讀到的還是舊的，照使用者按的顯示（同房間只會亮一個）
+      for (const it of items) {
+        const p = picked.get(sceneRoom.get(it.id));
+        if (p && Date.now() - p.at < PICK_MS) it.on = it.id === p.id;
+      }
       return items;
     } catch (e) {
-      if (e.bridgeChanged) throw e;
+      if (e.bridgeChanged || e.busy) throw e;
       log("hue v2 unavailable", e.message);
       return null;
     }
@@ -207,6 +238,7 @@ function createHue(settings, saveSettings, log = () => {}) {
     if (!paired()) return { needSetup: true };
     if (!force && live && fresh && Date.now() - fresh.at < 60000) return { items: fresh.items };
     const seen = changes;
+    stale = false;
     try {
       const [lights, groups, newer] = await Promise.all([v1("lights"), v1("groups"), scenesV2()]);
       const scenes = newer ? {} : await v1("scenes").catch(() => ({}));
@@ -255,16 +287,31 @@ function createHue(settings, saveSettings, log = () => {}) {
       for (const it of items) if (it.sid) it.colors = sceneColors.get(it.sid)?.colors || [];
       // 最後一格：全部關閉（跟 Hue 的小工具一樣）
       items.push({ id: "off", kind: "off", name: "全部關閉", room: "", on: false });
-      if (seen === changes) fresh = { at: Date.now(), items }; // 讀到一半又有變動的不算
+      if (seen === changes && !stale && ![...picked.values()].some((p) => Date.now() - p.at < PICK_MS)) fresh = { at: Date.now(), items }; // 讀到一半又有變動的不算
+      lastItems = items;
       return { items };
     } catch (e) {
-      return { ...failed(e), offline: true };
+      const r = failed(e);
+      return e.busy && lastItems ? { items: lastItems } : { ...r, offline: true }; // 只是太忙：先留著上次的畫面
     }
   }
 
   // 開／關：id 是 g房間 或 l燈；場景（s場景@房間）是「套用」
   async function set(id, on) {
     if (!paired()) return { error: "還沒配對" };
+    const room = sceneRoom.get(id);
+    if (!room) { picked.clear(); return send(id, on); } // 全部關閉、開關燈：以讀到的為準
+    const before = picked.get(room), mine = { id: on ? id : "", at: Date.now() };
+    picked.set(room, mine);
+    const r = await send(id, on);
+    if (picked.get(room) === mine) {
+      if (!r.error) { mine.at = Date.now(); if (on && id[0] === "v") smartMark.delete(room); } // 換成一般場景：智慧場景不算在用了
+      else if (before) picked.set(room, before);
+      else picked.delete(room);
+    }
+    return r;
+  }
+  async function send(id, on) {
     if (id === "off") return act(() => v1("groups/0/action", "PUT", { on: false }));
     const vm = String(id).match(/^([vz])([0-9a-f-]{36})$/i);
     if (vm) {

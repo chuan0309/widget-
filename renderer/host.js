@@ -1294,7 +1294,7 @@ async function loadHome(force = false) {
   } finally {
     pendingPower.clear();
     homeBusy = false;
-    if (homeAgain) { homeAgain = false; setTimeout(() => loadHome(true), 0); }
+    if (homeAgain) { homeAgain = false; setTimeout(() => loadHome(true), 400); } // 隔一下再讀，動態場景一直換色時才不會一直問 Bridge
   }
   renderHomeState();
 }
@@ -1771,6 +1771,14 @@ WIDGETS.home = {
       t.dataset.on = turnOff ? "0" : "1";
       const st = t.querySelector("small");
       const sub = st?.textContent;
+      // 同一個房間一次只有一個場景：馬上把其他格關掉，資料也一起改，中途重畫才不會閃回去
+      const items = store.home?.items || [], me = items.find((x) => x.id === t.dataset.hid);
+      if (me?.kind === "scene") for (const x of items) {
+        if (x.kind !== "scene" || x.room !== me.room) continue;
+        x.on = x === me && !turnOff;
+        const tile = x !== me && pane.querySelector(`[data-hid="${CSS.escape(x.id)}"]`);
+        if (tile) { tile.classList.remove("on"); tile.dataset.on = "0"; }
+      }
       if (st) st.textContent = turnOff ? "關閉中…" : "套用中…";
       api.homeSet(t.dataset.hid, !turnOff).then((r) => {
         if (st) st.textContent = r?.error ? `失敗：${r.error}` : turnOff ? "已關閉" : "已套用";
