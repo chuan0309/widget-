@@ -76,7 +76,7 @@ const DEFAULTS = {
   pinterest: { mode: "rss", feed: "" },
   bluetooth: { notifyConnect: true, notifyLow: true, lowThreshold: 20, muted: {}, artwork: {} },
   calendar: {}, // calendar.google：Google 登入資料（google.js，加密存）
-  batteryWidget: { hidden: {}, order: [] }, // 電量小組件：哪些裝置不要顯示、排列順序
+  batteryWidget: { hidden: {}, order: [], nearbyPods: false }, // 電量小組件：哪些裝置不要顯示、排列順序、要不要顯示附近的 AirPods（分不出是誰的，預設關）
   weatherSource: "openmeteo", // 天氣資料：openmeteo（免註冊）／cwa（中央氣象署，要授權碼）
   cwa: { key: "" },
   phonePush: { on: false, token: "" }, // 捷徑：iPhone、iPad 直接把電量傳給電腦
@@ -888,6 +888,7 @@ let lastBroadcast = "";
 let pods = null; // { name, left, right, case, chargeLeft, chargeRight, chargeCase, model, at }
 const PODS_SHOW_MS = 3 * 3600e3; // 3 小時沒聽到就不顯示
 function handlePods(p) {
+  if (!settings.batteryWidget.nearbyPods) return; // 剛關掉時，小幫手可能還有一筆在路上
   if (!pods || pods.model !== p.model) log("airpods seen", p.name, "model 0x" + Number(p.model).toString(16));
   pods = { ...p, at: Date.now() };
   if (!firstSnapshot) evaluateDevices(); // 藍牙清單第一次到之前先不算（不然開程式時會亂跳連線通知）
@@ -1079,10 +1080,10 @@ function setWidgetEnabled(kind, on) {
   sendLayout();
   syncPods();
 }
-// AirPods 廣播監聽只在電量小組件有顯示時開著（沒顯示就不用一直收藍牙廣播）
+// AirPods 廣播監聽：設定有打開、而且電量小組件有顯示時才開（不然不用一直收藍牙廣播）
 function syncPods() {
   const shownKind = (k) => settings.widgets[k] || (settings.stacks || []).some((st) => st.items.includes(k));
-  helperSend(`pods ${shownKind("battery") ? "on" : "off"}`);
+  helperSend(`pods ${settings.batteryWidget.nearbyPods && shownKind("battery") ? "on" : "off"}`);
   // 音樂小組件有顯示才去讀「正在播放」（沒顯示就不讀，省資源）
   const music = shownKind("music");
   if (!music) {
@@ -1156,6 +1157,12 @@ ipcMain.handle("mgr:set", (_e, patch = {}) => {
     }
     if (Array.isArray(b.order)) settings.batteryWidget.order = b.order.map(String).slice(0, 200);
     if (["arc", "ios", "one"].includes(b.small)) settings.batteryWidget.small = b.small; // 小尺寸的樣式
+    if (typeof b.nearbyPods === "boolean") {
+      settings.batteryWidget.nearbyPods = b.nearbyPods;
+      if (!b.nearbyPods) pods = null; // 關掉就馬上從小組件拿掉，不等 3 小時
+      syncPods();
+      if (!firstSnapshot) evaluateDevices();
+    }
     broadcast("battery:prefs", settings.batteryWidget);
   }
   if (patch.sizes) for (const [k, v] of Object.entries(patch.sizes)) if (KINDS.includes(k)) setWidgetSize(k, v);
