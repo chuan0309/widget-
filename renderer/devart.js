@@ -337,9 +337,10 @@
     return cache.get(key);
   }
   // 會轉的產品動畫（去背）：只有大卡片通知用，跳出來時才載入。檔名：spin/型號.ivf，由 spin.js 播放
-  const SPIN = ["inzone", "inzoneLeft", "inzoneRight", "iphone", "ipad", "mxmaster", "nuphy", "dualsense", "dualsenseBlack"];
+  const SPIN = ["inzone", "inzoneLeft", "inzoneRight", "inzonecase", "iphone", "ipad", "mxmaster", "nuphy", "dualsense", "dualsenseBlack"];
   window.deviceSpinFor = (name, type, preferred) => {
-    const model = type === "gamepad" && preferred === "dualsenseBlack" ? preferred
+    const model = type === "inzonecase" ? type
+      : type === "gamepad" && preferred === "dualsenseBlack" ? preferred
       : type === "inzone" && (preferred === "inzoneLeft" || preferred === "inzoneRight") ? preferred // 只戴一耳：只轉那一顆
       : Object.hasOwn(MODEL_MATCH, type) && MODEL_MATCH[type].find(([pattern]) => pattern.test(name))?.[1];
     return SPIN.includes(model) ? `spin/${model}.ivf` : null;

@@ -45,3 +45,33 @@ test("a spin plays exactly one turn, ends on the front and stops", async () => {
   assert.deepEqual(shown, Array.from({ length: 361 }, (_, i) => i)); // 第 360 格就是第一格（正面）
   assert.ok(done && spin.ended && !raf.length);
 });
+
+test("spins shown side by side wait for each other, so they stay at the same angle", async () => {
+  const raf = [], drawn = [[], []], held = [];
+  const ctx = {
+    window: {}, devicePixelRatio: 1, requestAnimationFrame: (f) => raf.push(f), cancelAnimationFrame() {},
+    EncodedVideoChunk: class { constructor(o) { Object.assign(this, o); } },
+    VideoDecoder: class {
+      constructor(o) { this.o = o; this.decodeQueueSize = 0; this.slow = ctx.made++ === 1; }
+      configure() { this.state = "configured"; }
+      decode(c) { const out = () => this.o.output({ timestamp: c.timestamp, close() {} }); this.slow && c.timestamp === 5 ? held.push(out) : held.length && this.slow ? held.push(out) : Promise.resolve().then(out); }
+      close() { this.state = "closed"; }
+    },
+    made: 0,
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(dir, "spin.js"), "utf8"), ctx);
+  const file = fs.readFileSync(path.join(dir, "spin", "inzonecase.ivf")), group = [];
+  const canvas = (i) => ({ getContext: () => new Proxy({}, { get: (_t, k) => k === "texImage2D" ? (...a) => drawn[i].push(a.at(-1).timestamp) : k === "getExtension" ? () => null : () => ({}) }), clientWidth: 1, clientHeight: 1 });
+  const spins = [0, 1].map((i) => ctx.window.createSpin(canvas(i), async () => file, group));
+  await Promise.all(spins.map((s) => s.ready));
+  spins.forEach((s) => s.play());
+  let now = 1000;
+  const frame = async () => { now += 1000 / 60; raf.splice(0).forEach((f) => f(now)); await new Promise((r) => setImmediate(r)); };
+  for (let i = 0; i < 12; i++) await frame();
+  assert.deepEqual(drawn, [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4]]); // 第二支卡在第 5 格，第一支也停下來等
+  held.splice(0).forEach((f) => f());
+  for (let i = 0; i < 3; i++) await frame();
+  assert.deepEqual(drawn[0], drawn[1]);
+  assert.ok(drawn[0].length > 5);
+  spins.forEach((s) => s.stop());
+});
