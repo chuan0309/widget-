@@ -111,8 +111,8 @@ test("two DualSense controllers keep their identity, appearance and mute setting
 test("INZONE alerts on newly active sides only and respects mute", () => {
   const main = fs.readFileSync(require.resolve("../main.js"), "utf8");
   const notices = [];
-  const bluetooth = { notifyConnect: true, muted: {} };
-  const ctx = { devices: [], firstSnapshot: false, settings: { bluetooth }, log() {}, showPopup: d => notices.push(d.joined) };
+  const bluetooth = { notifyConnect: true, muted: {} }, batteryWidget = { removed: {} };
+  const ctx = { devices: [], firstSnapshot: false, settings: { bluetooth, batteryWidget }, log() {}, showPopup: d => notices.push(d.joined) };
   vm.runInNewContext(main.slice(main.indexOf("let inzoneLevels"), main.indexOf("function handleDevices(")) + `
     function evaluateDevices() {
       devices = [{ name: "INZONE Buds", id: "USB-INZONEBUDS" }];
@@ -125,6 +125,10 @@ test("INZONE alerts on newly active sides only and respects mute", () => {
   bluetooth.muted["USB-INZONEBUDS"] = true;
   ctx.handleInzone([93, null, 16]);
   bluetooth.muted = {};
+  ctx.handleInzone(null);
+  batteryWidget.removed["USB-INZONEBUDS"] = "INZONE Buds"; // 整台移除的也不通知
+  ctx.handleInzone([93, null, 16]);
+  batteryWidget.removed = {};
   bluetooth.notifyConnect = false;
   ctx.handleInzone([93, 95, 16]);
   assert.deepEqual(notices, ["左耳", "右耳", "左右耳"]);

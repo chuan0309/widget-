@@ -1001,7 +1001,7 @@ function batteryList() {
   const order = store.batteryPrefs.order || [];
   const rank = (it) => { const i = order.indexOf(it.id); return i < 0 ? 1e6 + (it.battery ?? 101) : i; };
   const since = (it) => (it.id === "pc" ? Number.MAX_SAFE_INTEGER : it.since || 0);
-  return list.filter((it) => !store.batteryPrefs.hidden?.[it.id]).sort((a, b) => since(b) - since(a) || rank(a) - rank(b));
+  return list.filter((it) => !store.batteryPrefs.hidden?.[it.id] && !store.batteryPrefs.removed?.[it.id]).sort((a, b) => since(b) - since(a) || rank(a) - rank(b));
 }
 // 電量圓環（照 Mac「電池」小工具）：SVG 畫，圓頭；open＝下面開一個缺口、百分比放在缺口裡
 const BOLT_PATH = "M7.2 0 0 10.2h4.6L3.6 18 12 7.2H7.1z";
@@ -1343,6 +1343,11 @@ function homeIcon(it) {
     <path d="M3 6a5.25 5.25 0 1 1 10.5 0c0 2.3-1.5 3.5-1.5 6.3v1.1a.8.8 0 0 1-.8.8H5.3a.8.8 0 0 1-.8-.8v-1.1C4.5 9.5 3 8.3 3 6Z"/>
     <rect x="4.5" y="15.2" width="7.5" height="1.4" rx=".7"/><path d="M6 17.6h4.5a2.5 2.5 0 0 1-4.5 0Z"/>
   </svg>`;
+}
+// 使用者幫圖示選的顏色（場景一直有顏色，其他的開著才有）
+function homeTint(it) {
+  const c = homeIconColor(it, store.home?.prefs?.icons);
+  return c ? ` data-tint style="--tint:${c}"` : "";
 }
 function homeTop(it) {
   if (it.reachable === false) return "沒有回應";
@@ -1798,12 +1803,12 @@ WIDGETS.home = {
     if (!list.length) { setHTML(pane, `<button class="setup-msg" data-setup><small>沒有要顯示的燈，點這裡選</small></button>`); return; }
     if (inst.size === "l") {
       setHTML(pane, `<div class="hm hm-list">${list.map((it) => `<button class="hm-tile hm-row ${it.kind} ${it.on ? "on" : ""} ${it.reachable === false ? "dead" : ""}" data-hid="${esc(it.id)}" data-on="${it.on ? 1 : 0}" title="${esc(homeName(it))}">
-        <span class="hm-ico">${acShowsTemp(it) ? `<span class="hm-temp">${Number(it.setpoint).toFixed(1)}°</span>` : homeIcon(it)}</span>
+        <span class="hm-ico"${homeTint(it)}>${acShowsTemp(it) ? `<span class="hm-temp">${Number(it.setpoint).toFixed(1)}°</span>` : homeIcon(it)}</span>
         <span class="hm-text">${it.kind === "scene" ? "" : `<small>${esc(it.kind === "room" ? it.name : it.room || "")}</small>`}<b>${esc(homeName(it))}</b>${homeState(it) ? `<small class="st">${esc(homeState(it))}</small>` : ""}</span></button>`).join("")}</div>`);
       return;
     }
     setHTML(pane, `<div class="hm hm-${inst.size}">${list.map((it) => `<button class="hm-tile ${it.kind} ${it.on ? "on" : ""} ${it.reachable === false ? "dead" : ""}" data-hid="${esc(it.id)}" data-on="${it.on ? 1 : 0}" title="${esc(homeTop(it) ? homeTop(it) + " " : "")}${esc(homeName(it))}">
-      <span class="hm-ico">${acShowsTemp(it) ? `<span class="hm-temp">${Number(it.setpoint).toFixed(1)}°</span>` : homeIcon(it)}</span>
+      <span class="hm-ico"${homeTint(it)}>${acShowsTemp(it) ? `<span class="hm-temp">${Number(it.setpoint).toFixed(1)}°</span>` : homeIcon(it)}</span>
       <span class="hm-text"><small>${esc(homeTop(it))}</small><b>${esc(homeName(it))}</b></span></button>`).join("")}</div>`);
   },
 };

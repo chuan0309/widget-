@@ -387,8 +387,8 @@ function createHue(settings, saveSettings, log = () => {}) {
     info: () => ({ paired: paired(), ip: H().ip, hidden: H().hidden || {}, order: H().order || [], sceneMode: H().sceneMode || {}, icons: H().icons || {} }),
     setPrefs({ hidden, order, sceneMode, icons } = {}) {
       if (icons && typeof icons === "object") {
-        // 內建圖示名稱，或自己挑的照片（管理程式先縮成小圖，每張最多約 80KB）
-        const ok = (v) => /^[a-z_]{1,20}$/.test(v) || (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 80000);
+        // 內建圖示名稱（可以加「.顏色」），或自己挑的照片（管理程式先縮成小圖，每張最多約 80KB）
+        const ok = (v) => /^[a-z_]{1,20}(\.[a-z]{1,10})?$/.test(v) || (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 80000);
         H().icons = Object.fromEntries(Object.entries(icons).filter(([, v]) => ok(String(v))).slice(0, 300).map(([k, v]) => [String(k).slice(0, 64), String(v)]));
       }
       // id 最長是 "v" + 36 字的 UUID，以前切到 20 字會對不上（藏不起來）

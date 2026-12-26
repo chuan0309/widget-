@@ -19,7 +19,7 @@ function setup(nearbyPods) {
 }
 
 test("nearby AirPods are off by default", () => {
-  assert.match(cut("const DEFAULTS = {", "\n};"), /batteryWidget: \{[^}]*\{\}[^}]*nearbyPods: false/);
+  assert.match(cut("const DEFAULTS = {", "\n};"), /batteryWidget: \{.*nearbyPods: false \}/);
 });
 
 test("nearby AirPods stay out of the battery widget unless turned on", () => {

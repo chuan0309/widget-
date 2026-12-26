@@ -107,10 +107,23 @@ function deviceIcon(type) {
   return p ? `<svg class="ms dev" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>` : icon(type);
 }
 
-// 家庭小組件的圖示：可以自己選；沒選就照名稱挑（舒睡→月亮、春花→花、銀河→星星、極光→波浪…）
-const HOME_ICON_CHOICES = [["", "自動"], ["scene", "星光"], ["moon", "月亮"], ["star", "星星"], ["sun", "太陽"], ["flower", "花"], ["wave", "極光"], ["drop", "水滴"], ["fire", "火"], ["heart", "愛心"], ["bed", "床"], ["book", "閱讀"], ["film", "電影"], ["bulb", "燈泡"], ["ac", "冷氣"], ["fan", "電扇"], ["snow", "雪花"], ["home", "房子"], ["schedule", "時鐘"]];
-// 圖示可以是內建的名字，也可以是使用者自己挑的照片（data:image/...，存在設定裡）
-const homeIconHTML = (name) => (String(name).startsWith("data:image/") ? `<img class="hm-photo" src="${name}" alt="" />` : icon(name));
+// 家庭小組件的圖示：可以自己選（圖在 home-icons.js）；沒選就照名稱挑（舒睡→月亮、春花→花、銀河→星星、極光→波浪…）
+// iPhone 沒有、但以前就能選的，排在最後面
+const HOME_ICON_EXTRA = [["star", "星星"], ["flower", "花"], ["wave", "極光"], ["ac", "冷氣"]];
+// 舊名稱對到新圖，以前選好的不用重選
+const HOME_ICON_ALIAS = { scene: "hk_sparkles", moon: "hk_moonstars", sun: "hk_sunmax", drop: "hk_water", fire: "hk_flame", heart: "hk_love", bed: "hk_bed", book: "hk_bookopen", film: "hk_movie", bulb: "hk_lightbulb", fan: "hk_fan", snow: "hk_snowflake", home: "hk_house", schedule: "hk_clock" };
+const isPhotoIcon = (v) => String(v).startsWith("data:image/");
+// 存的是「圖示」或「圖示.顏色」（例如 hk_sunmax.yellow；auto.yellow = 自動挑圖、只指定顏色），或使用者自己的照片（data:image/...）
+function parseHomeIcon(v) {
+  if (isPhotoIcon(v)) return { name: v, color: "" };
+  const [name, color = ""] = String(v || "").split(".");
+  return { name: name === "auto" ? "" : HOME_ICON_ALIAS[name] || name, color: HOME_COLORS[color] ? color : "" };
+}
+function homeIconHTML(name) {
+  if (isPhotoIcon(name)) return `<img class="hm-photo" src="${name}" alt="" />`;
+  const it = HOME_ICONS[HOME_ICON_ALIAS[name] || name];
+  return it ? `<svg class="ms" viewBox="${it[1]}" aria-hidden="true">${it[2]}</svg>` : icon(name);
+}
 function homeAutoIcon(it) {
   if (it.kind === "room") return "home";
   if (it.kind === "light" || it.kind === "off") return "bulb";
@@ -126,4 +139,5 @@ function homeAutoIcon(it) {
   if (/愛|心|love|romance/i.test(n)) return "heart";
   return it.smart ? "schedule" : "scene";
 }
-const homeIconName = (it, icons) => icons?.[it.id] || homeAutoIcon(it);
+const homeIconName = (it, icons) => parseHomeIcon(icons?.[it.id]).name || homeAutoIcon(it);
+const homeIconColor = (it, icons) => HOME_COLORS[parseHomeIcon(icons?.[it.id]).color]?.[1] || "";
