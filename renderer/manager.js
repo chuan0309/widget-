@@ -42,11 +42,13 @@ function go(target) {
   });
   document.querySelectorAll("section").forEach((s) => s.classList.toggle("on", shown.includes(s.dataset.section)));
   $("main").classList.toggle("multi", shown.length > 1);
+  $("pageTitle").textContent = $("barTitle").textContent = document.querySelector(`nav button[data-go="${page}"]`).textContent;
   $("main").scrollTop = 0;
   const loading = shown.map((k) => LOADERS[k]?.());
   // 上面幾段讀完才知道高度，讀完再捲過去
   if (target !== page && shown.indexOf(target) > 0) Promise.allSettled(loading).then(() => document.querySelector(`section.on[data-section="${target}"]`)?.scrollIntoView());
 }
+$("main").addEventListener("scroll", () => $("main").classList.toggle("scrolled", $("main").scrollTop > 40), { passive: true });
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
 window.api.onGoto((section) => go(section));
 
@@ -365,7 +367,7 @@ async function loadPinterest() {
   let html;
   if (st.loggedIn) {
     html = `<div class="row">
-        <span class="row-icon blue">${icon("check_circle")}</span>
+        <span class="row-icon">${icon("check_circle")}</span>
         <span class="row-text"><b>已登入 ${st.username ? "@" + escapeHTML(st.username) : "Pinterest"}</b>
           <small>${st.source ? "顯示中：" + escapeHTML(st.source.name) : "還沒選圖版"}</small></span>
         <button class="btn small ghost" id="pnLogout">${icon("logout")}登出</button>
@@ -473,7 +475,7 @@ async function loadGoogle() {
   if (!st.loggedIn) {
     box.innerHTML = `<div class="row">
       <span class="row-text"><b>還沒登入</b><small id="gMsg"></small></span>
-      <button class="btn signin google" id="gLogin"><span class="g">G</span>登入 Google</button></div>`;
+      <button class="btn small signin" id="gLogin"><span class="g">G</span>登入 Google</button></div>`;
     $("gLogin").addEventListener("click", async () => {
       $("gLogin").disabled = true;
       $("gMsg").textContent = "請在瀏覽器登入並按「允許」，完成後會自動回來";
@@ -485,7 +487,7 @@ async function loadGoogle() {
   }
 
   box.innerHTML = `<div class="row">
-      <span class="row-icon blue">${icon("check_circle")}</span>
+      <span class="row-icon">${icon("check_circle")}</span>
       <span class="row-text"><b>已登入 Google</b><small>${escapeHTML(st.email)}</small></span>
       <button class="btn small ghost" id="gLogout">${icon("logout")}登出</button></div>`;
   $("gLogout").addEventListener("click", async () => {
@@ -526,9 +528,9 @@ async function loadSpotify() {
     const again = st.needsRelogin ? `<div class="row">
         <span class="row-text"><b>重新登入一次，就能顯示正在播的歌</b>
           <small id="spMsg"></small></span>
-        <button class="btn signin spotify" id="spLogin">${icon("login")}重新登入</button></div>` : "";
+        <button class="btn small signin" id="spLogin">${icon("login")}重新登入</button></div>` : "";
     box.innerHTML = `<div class="row">
-        <span class="row-icon blue">${icon("check_circle")}</span>
+        <span class="row-icon">${icon("check_circle")}</span>
         <span class="row-text"><b>已登入 Spotify</b><small>${escapeHTML(st.name || "")}</small></span>
         <button class="btn small ghost" id="spLogout">${icon("logout")}登出</button></div>${again}`;
     $("spLogout").addEventListener("click", async () => {
@@ -545,7 +547,7 @@ async function loadSpotify() {
   box.innerHTML = `<div class="row">
       <span class="row-text"><b>${ready ? "還沒登入" : "先完成下面 3 步"}</b>
         <small id="spMsg">${ready ? "登入後，沒播歌時會顯示你常聽的" : ""}</small></span>
-      <button class="btn signin spotify" id="spLogin" ${ready ? "" : "disabled"}>${icon("login")}登入 Spotify</button></div>`;
+      <button class="btn small signin" id="spLogin" ${ready ? "" : "disabled"}>${icon("login")}登入 Spotify</button></div>`;
   bindSpLogin();
 }
 function bindSpLogin() {
@@ -851,7 +853,7 @@ async function loadHue() {
       else $("hueMsg").textContent = r.error;
     });
   } else {
-  box.innerHTML = `<div class="row"><span class="row-icon blue">${icon("check_circle")}</span>
+  box.innerHTML = `<div class="row"><span class="row-icon">${icon("check_circle")}</span>
       <span class="row-text"><b>已連接 Hue Bridge</b><small>${escapeHTML(info.ip)}</small></span>
       <button class="btn small ghost" id="hueUnpair">${icon("logout")}解除配對</button></div>`;
   $("hueUnpair").addEventListener("click", async () => { await window.api.hueUnpair(); toast("已解除配對"); loadHue(); });
@@ -860,7 +862,7 @@ async function loadHue() {
   // Matter（Tapo 冷氣、電扇…）
   const mi = await window.api.matterInfo();
   $("matterBox").innerHTML = mi.paired
-    ? `<div class="row"><span class="row-icon blue">${icon("check_circle")}</span>
+    ? `<div class="row"><span class="row-icon">${icon("check_circle")}</span>
         <span class="row-text"><b>已加入 Matter 設備</b></span>
         <button class="btn small ghost" id="matterUnpair">${icon("logout")}全部移除</button></div>`
     : "";

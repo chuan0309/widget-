@@ -1061,12 +1061,12 @@ function openManager(section) {
     return;
   }
   managerWin = new BrowserWindow({
-    width: 920, height: 640, minWidth: 780, minHeight: 520,
+    width: 960, height: 680, minWidth: 820, minHeight: 520,
     title: "Glass Widgets",
     icon: path.join(__dirname, "assets", "icon.png"),
     show: false,
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: "#ffffff", symbolColor: "#1d1d1f", height: 40 },
+    titleBarOverlay: { color: "#00000000", symbolColor: "#1d1d1f", height: 40 },
     backgroundColor: "#ffffff",
     webPreferences: { preload: path.join(__dirname, "preload.js"), sandbox: true },
   });

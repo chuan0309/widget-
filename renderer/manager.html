@@ -28,9 +28,10 @@
   </aside>
 
   <main id="main">
+    <div class="topbar"><span id="barTitle" aria-hidden="true"></span></div>
+    <h1 id="pageTitle"></h1>
     <!-- 小組件 -->
     <section data-section="widgets">
-      <h1>小組件</h1>
       <div class="widget-grid" id="widgetGrid"></div>
       <div class="actions">
         <button class="btn" id="showWidgets"><span data-icon="visibility"></span>顯示小組件</button>
@@ -47,7 +48,6 @@
 
     <!-- 外觀 -->
     <section data-section="look">
-      <h1>外觀</h1>
       <h2>背景</h2>
       <div class="bg-grid">
         <button class="bg-card" data-bg="clear"><span class="bg-swatch clear"><b>22°</b></span><span>透明</span></button>
@@ -97,7 +97,6 @@
 
     <!-- 裝置與通知 -->
     <section data-section="bluetooth">
-      <h1>裝置與通知</h1>
 
       <h2>我的裝置</h2>
       <div class="group" id="deviceList"></div>
@@ -187,7 +186,7 @@
 
     <!-- Google 日曆 -->
     <section data-section="calendar">
-      <h1>Google 日曆</h1>
+      <h2 class="big">Google 日曆</h2>
       <div class="group" id="gAccount"></div>
 
       <div id="gCalsWrap" hidden>
@@ -199,7 +198,7 @@
 
     <!-- Spotify -->
     <section data-section="spotify">
-      <h1>Spotify</h1>
+      <h2 class="big">Spotify</h2>
       <div class="group" id="spAccount"></div>
       <div id="spSetup" hidden>
         <h2>第一次使用要先建立 Spotify App</h2>
@@ -219,13 +218,13 @@
 
     <!-- Pinterest -->
     <section data-section="pinterest">
-      <h1>Pinterest</h1>
+      <h2 class="big">Pinterest</h2>
       <div class="group" id="pnStatus"></div>
 
       <div class="group" id="pnQuick" hidden>
         <div class="row">
           <span class="row-text"><b>還沒登入</b><small id="pnQuickErr"></small></span>
-          <button class="btn signin pinterest" id="pnQuickLogin"><span data-icon="pin"></span>登入 Pinterest</button>
+          <button class="btn small signin" id="pnQuickLogin"><span data-icon="pin"></span>登入 Pinterest</button>
         </div>
       </div>
 
@@ -281,7 +280,6 @@
 
     <!-- 智慧家庭 -->
     <section data-section="home">
-      <h1>智慧家庭</h1>
       <div id="hueItemsWrap" hidden>
         <h2 class="h2-row">小組件上的方塊<small id="hueCount"></small><button class="link" id="hueClear">全部拿掉</button></h2>
         <div class="group" id="hueItems"></div>
@@ -301,7 +299,7 @@
 
     <!-- 天氣 -->
     <section data-section="weather">
-      <h1>天氣</h1>
+      <h2 class="big">天氣</h2>
       <div class="group">
         <div class="row">
           <span class="row-icon" data-icon="location_on"></span>
@@ -343,14 +341,13 @@
 
     <!-- 世界時鐘 -->
     <section data-section="clock">
-      <h1>世界時鐘</h1>
+      <h2 class="big">世界時鐘</h2>
       <p class="note">時鐘設成「大」時顯示這 4 個城市</p>
       <div class="group" id="worldList"></div>
     </section>
 
     <!-- 一般 -->
     <section data-section="general">
-      <h1>一般</h1>
       <div class="group">
         <label class="row">
           <span class="row-text"><b>開機自動啟動</b></span>
@@ -365,7 +362,7 @@
           <button class="btn small ghost" id="openFolder"><span data-icon="folder_open"></span>打開</button>
         </div>
         <div class="row">
-          <span class="row-icon blue" data-icon="refresh"></span>
+          <span class="row-icon" data-icon="refresh"></span>
           <span class="row-text"><b>版本 <span id="version"></span></b><small id="updateMsg"></small></span>
           <button class="btn small ghost" id="updateBtn">檢查更新</button>
         </div>
