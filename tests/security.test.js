@@ -104,7 +104,7 @@ test("a busy Bridge never turns the active scene dark, and a tapped scene is the
 
   busy = 3;
   assert.equal(await lit(), "A", "太忙要等一下再問");
-  assert.ok(most <= 4, `同時問了 ${most} 個`);
+  assert.ok(most <= 3, `同時問了 ${most} 個`);
   denied = "grouped_light";
   assert.equal(await lit(), "A", "一直讀不到燈的狀態：用上次的，不能當成關著");
   denied = "";
