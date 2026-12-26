@@ -17,14 +17,26 @@ const isLevel = (n) => Number.isInteger(n) && n >= 0 && n <= 100;
 // 這台裝置要用哪個圖、哪些動畫（INZONE 有讀到充電盒電量時，盒子跟耳機並排一起轉）
 const brokenSpins = new Set(); // 播不出來的就不再試，直接用畫的
 function artFor(device) {
-  const sides = [device.left, device.right].filter(isLevel);
-  const artwork = sides.length === 1 ? (device.left != null ? "inzoneLeft" : "inzoneRight") : device.artwork;
   const type = deviceType(device.name, device.cod);
-  const spin = device.shape === "card" ? deviceSpinFor(device.name, type, artwork) : null;
+  const spin = device.shape === "card" ? deviceSpinFor(device.name, type, device.artwork) : null;
   const spins = !spin || brokenSpins.has(spin) ? [] : [spin];
   const box = spins.length && type === "inzone" && isLevel(device.box) ? deviceSpinFor("", "inzonecase") : null;
   if (box && !brokenSpins.has(box)) spins.push(box);
-  return { spins, key: spins.join(), drawn: () => deviceArtFor(device.name, type, artwork) };
+  return { spins, key: spins.join(), drawn: () => deviceArtFor(device.name, type, device.artwork) };
+}
+// 跟 iPhone 一樣，電量前面的小標示：白底圓圈挖空的 L、R
+const badge = (letter) => `<svg class="mark" viewBox="0 0 16 16" role="img" aria-label="${letter}"><path fill-rule="evenodd" d="M8 0a8 8 0 1 0 0 16A8 8 0 1 0 8 0Z${letter === "L"
+  ? "M5.7 4.1h1.8v6.2h3.2v1.6h-5Z" : "M5.2 4.1h3.4a2.4 2.4 0 0 1 1.2 4.5l1.7 3.3H9.5L8 8.9H7v3H5.2ZM7 5.6v1.9h1.4a.95.95 0 0 0 0-1.9Z"}"/></svg>`;
+// 每個圓環：[標示, 電量, 充電中]。
+// INZONE 有一耳還在盒子裡：左右分開顯示（盒子裡那耳是最後讀到的電量）；兩耳都拿出來：合成一個（取低的），不加標示
+function ringsFor(device) {
+  const { left, right, box, last } = device, out = [left, right].map(isLevel);
+  if (!out[0] && !out[1]) return device.battery == null ? [] : [["", device.battery, device.charging === true]];
+  const both = out[0] && out[1];
+  const rings = both ? [["", Math.min(left, right), false]]
+    : [left, right].map((n, i) => [badge("LR"[i]), out[i] ? n : isLevel(last?.[i]) ? last[i] : null, !out[i]]);
+  if (device.shape === "card" && isLevel(box)) rings.push([both ? "" : deviceIcon("inzonecase").replace("ms dev", "case"), box, false]);
+  return rings;
 }
 // 先在看不見的地方把動畫準備好（讀檔、解碼、畫好第一格）再換卡片；
 // 以前是先換再準備，換裝置時產品會空白一下
@@ -64,7 +76,6 @@ function render(device, ready) {
   notch.classList.toggle("low", low);
   $("name").textContent = device.name;
   const charging = device.charging === true;
-  const sides = [["左", device.left], ["右", device.right]].filter(([, n]) => isLevel(n));
   $("sub").textContent = device.preview ? "通知預覽" : low ? "電量偏低，記得充電" : charging ? "充電中" : (device.joined || "") + "已連線";
   // 同一次通知的電量更新沿用現有圖稿，避免反覆建立 SVG、重播入場動畫。
   const dev = $("dev");
@@ -97,16 +108,13 @@ function render(device, ready) {
   body.classList.toggle("smoke", device.theme === "smoke");
   if (glass) body.style.setProperty("--t", String(Math.max(0, Math.min(100, device.tint ?? 30)) / 100));
   setGlass(glass && device.glass ? { ...device.glass, tint: device.tint } : null);
-  const b = device.battery;
   // 充電中：圓環一定是綠色，中間一個閃電
-  const bolt = charging ? `<svg class="bolt" viewBox="0 0 12 18"><path d="M7.2 0 0 10.2h4.6L3.6 18 12 7.2H7.1z"/></svg>` : "";
+  const bolt = `<svg class="bolt" viewBox="0 0 12 18"><path d="M7.2 0 0 10.2h4.6L3.6 18 12 7.2H7.1z"/></svg>`;
   const C = 2 * Math.PI * 11.4;
-  const ring = (label, value) => `<span class="ring ${charging ? "charging" : value <= 20 ? "low" : ""}"><svg class="r" viewBox="0 0 26 26"><circle class="track" cx="13" cy="13" r="11.4"/><circle class="fill" cx="13" cy="13" r="11.4" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}"/></svg>${bolt}${label ? `<small>${label}</small>` : ""}</span><i>${value}%</i>`;
-  const levels = sides.length ? sides : b == null ? [] : [["", b]];
-  const withBox = sides.length > 0 && device.shape === "card" && isLevel(device.box);
-  if (withBox) levels.push(["盒", device.box]);
-  $("batt").className = withBox ? "batt with-box" : "batt";
-  $("batt").innerHTML = levels.map(([label, value]) => `<span class="lv">${ring(label, value)}</span>`).join("");
+  const ring = ([mark, value, charging]) => `<span class="ring ${charging ? "charging" : value != null && value <= 20 ? "low" : ""}"><svg class="r" viewBox="0 0 26 26"><circle class="track" cx="13" cy="13" r="11.4"/><circle class="fill" cx="13" cy="13" r="11.4" stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${C.toFixed(2)}"/></svg>${charging ? bolt : ""}</span><i>${mark}${value == null ? "—" : value + "%"}</i>`;
+  const levels = ringsFor(device);
+  $("batt").className = device.shape === "card" && isLevel(device.box) ? "batt with-box" : "batt";
+  $("batt").innerHTML = levels.map((level) => `<span class="lv">${ring(level)}</span>`).join("");
   return () => {
     $("batt").querySelectorAll(".fill").forEach((f, i) => {
       const value = levels[i]?.[1] ?? 0;

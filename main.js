@@ -590,7 +590,7 @@ const captureOrNothing = () => Promise.race([
 const popupPayload = (d) => {
   const theme = popupTheme();
   const glass = theme === "glass" ? behindShot || popupGlass() : theme === "smoke" ? popupGlass() : null;
-  return { ...d, name: notificationName(d), shape: popupShape(), theme, tint: settings.tint, glass, artwork: settings.bluetooth.artwork[d.id], pic: devicePics.forName(d.name) };
+  return { ...d, last: d.left !== undefined ? settings.inzoneLast : undefined, name: notificationName(d), shape: popupShape(), theme, tint: settings.tint, glass, artwork: settings.bluetooth.artwork[d.id], pic: devicePics.forName(d.name) };
 };
 // 把目前的通知送給畫面（通知視窗準備好、截圖也好了才送；兩邊誰後完成誰送）
 function sendPopup() {
@@ -955,6 +955,10 @@ function handleInzone(values) {
   const sides = (v) => Array.isArray(v) ? v.map((n) => n == null ? "-" : "on").join() : "none";
   if (sides(values) !== sides(inzoneLevels)) log("inzone left,right,case", JSON.stringify(values)); // 左右耳判斷不對時可以查
   inzoneLevels = values;
+  // 放在盒子裡的那一耳接收器讀不到，記住它最後的電量給通知用（關掉程式再開也還在）
+  const last = settings.inzoneLast || [null, null];
+  const now = [0, 1].map((i) => Number.isInteger(values?.[i]) ? values[i] : last[i] ?? null);
+  if (now.join() !== last.join()) { settings.inzoneLast = now; saveSettings(); }
   if (firstSnapshot) return;
   evaluateDevices();
   if (initialInzone) { initialInzone = false; return; }

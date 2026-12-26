@@ -12,7 +12,7 @@ const { deviceType, deviceArtFor } = renderer;
 
 const samples = [
   ["iPhone", "phone"], ["Pixel 10", "phone"], ["iPad Air", "tablet"], ["Apple Watch", "watch"],
-  ["INZONE Buds", "inzone"], ["INZONE Buds", "inzone", "inzoneLeft"], ["INZONE Buds", "inzone", "inzoneRight"], ["AirPods", "buds"], ["AirPods Pro 2", "buds"], ["AirPods Pro 充電盒", "budscase"],
+  ["INZONE Buds", "inzone"], ["AirPods", "buds"], ["AirPods Pro 2", "buds"], ["AirPods Pro 充電盒", "budscase"],
   ["AirPods Max", "headphones"], ["WH-1000XM5", "headphones"],
   ["MX Master 3S M", "mouse"], ["Magic Mouse", "mouse"], ["Bluetooth Mouse", "mouse"],
   ["NuPhy Air60 V2-3", "keyboard"], ["Magic Keyboard", "keyboard"],
@@ -111,8 +111,8 @@ test("two DualSense controllers keep their identity, appearance and mute setting
 test("INZONE alerts on newly active sides only and respects mute", () => {
   const main = fs.readFileSync(require.resolve("../main.js"), "utf8");
   const notices = [];
-  const bluetooth = { notifyConnect: true, muted: {} }, batteryWidget = { removed: {} };
-  const ctx = { devices: [], firstSnapshot: false, settings: { bluetooth, batteryWidget }, log() {}, showPopup: d => notices.push(d.joined) };
+  const bluetooth = { notifyConnect: true, muted: {} }, batteryWidget = { removed: {} }, settings = { bluetooth, batteryWidget };
+  const ctx = { devices: [], firstSnapshot: false, settings, saveSettings() {}, log() {}, showPopup: d => notices.push(d.joined) };
   vm.runInNewContext(main.slice(main.indexOf("let inzoneLevels"), main.indexOf("function handleDevices(")) + `
     function evaluateDevices() {
       devices = [{ name: "INZONE Buds", id: "USB-INZONEBUDS" }];
@@ -132,34 +132,35 @@ test("INZONE alerts on newly active sides only and respects mute", () => {
   bluetooth.notifyConnect = false;
   ctx.handleInzone([93, 95, 16]);
   assert.deepEqual(notices, ["左耳", "右耳", "左右耳"]);
+  ctx.handleInzone([null, 60, 16]);
+  assert.deepEqual([...settings.inzoneLast], [93, 60]); // 放回盒子的那一耳記住最後的電量
 });
 
-test("INZONE popup labels each active side, including a real 0% reading", () => {
+test("INZONE popup: one bud in the case shows L and R, both out shows one ring, like AirPods", () => {
   const source = fs.readFileSync(require.resolve("../renderer/popup.js"), "utf8");
   const el = { dataset: {}, classList: { toggle() {} }, style: {} };
   const batt = { querySelectorAll: () => [] }, sub = {};
-  const ctx = { document: { body: el, getElementById: id => ({ batt, sub })[id] || el }, deviceType, deviceArtFor, deviceSpinFor: renderer.deviceSpinFor, setGlass() {} };
+  const ctx = { document: { body: el, getElementById: id => ({ batt, sub })[id] || el }, deviceType, deviceArtFor, deviceSpinFor: renderer.deviceSpinFor, deviceIcon: (t) => `<${t}>`, setGlass() {} };
   vm.runInNewContext(source.slice(0, source.indexOf("let glassKey")), ctx);
-  ctx.render({ name: "INZONE Buds", left: 0, right: 79, joined: "左右耳" })();
-  assert.equal(sub.textContent, "左右耳已連線");
-  assert.match(batt.innerHTML, /左.*0%.*右.*79%/);
-  ctx.render({ name: "INZONE Buds", left: null, right: 78, joined: "右耳" })();
-  assert.doesNotMatch(batt.innerHTML, /左|0%/);
-  assert.match(batt.innerHTML, /右.*78%/);
-  // 大卡片：讀得到充電盒電量就並排顯示盒子；小瀏海、讀不到時不顯示
-  const buds = { name: "INZONE Buds", left: 85, right: 87 };
-  ctx.render({ ...buds, box: 0, shape: "card" });
-  assert.match(batt.innerHTML, /左.*85%.*右.*87%.*盒.*0%/);
-  for (const d of [{ ...buds, box: 20 }, { ...buds, box: null, shape: "card" }]) { ctx.render(d); assert.doesNotMatch(batt.innerHTML, /盒/); }
+  const rings = (d) => {
+    ctx.render({ name: "INZONE Buds", shape: "card", last: [79, 76], ...d });
+    assert.doesNotMatch(batt.innerHTML, /[左右盒]/);
+    return batt.innerHTML.split('<span class="lv">').slice(1).map((h) => [h.match(/aria-label="(.)"/)?.[1] || (h.includes("<inzonecase>") ? "case" : ""), h.match(/([\d—]+%?)<\/i>/)[1], h.includes("bolt")].join(" "));
+  };
+  assert.deepEqual(rings({ left: 78, right: null, box: 92 }), ["L 78% false", "R 76% true", "case 92% false"]);
+  assert.deepEqual(rings({ left: null, right: 0, box: null }), ["L 79% true", "R 0% false"]);
+  assert.deepEqual(rings({ left: 85, right: null, box: 0, last: undefined }), ["L 85% false", "R — true", "case 0% false"]);
+  assert.deepEqual(rings({ left: 85, right: 77, box: 92 }), [" 77% false", " 92% false"]);
+  assert.deepEqual(rings({ left: 85, right: 77, box: 92, shape: "notch" }), [" 77% false"]);
 });
 
 test("each known device gets its one spin and nothing is left unused", () => {
   const { deviceSpinFor } = renderer, pad = "DualSense Wireless Controller", dir = `${__dirname}/../renderer/`;
-  const files = [["INZONE Buds", "inzone"], ["INZONE Buds", "inzone", "inzoneLeft"], ["INZONE Buds", "inzone", "inzoneRight"], ["", "inzonecase"], ["iPhone 16 Pro", "phone"], ["iPad Air", "tablet"], ["MX Master 3S M", "mouse"],
+  const files = [["INZONE Buds", "inzone"], ["", "inzonecase"], ["iPhone 16 Pro", "phone"], ["iPad Air", "tablet"], ["MX Master 3S M", "mouse"],
     ["NuPhy Air60 V2-3", "keyboard"], [pad, "gamepad"], [pad, "gamepad", "dualsenseBlack"]].map((d) => deviceSpinFor(...d));
   for (const file of files) assert.ok(fs.statSync(dir + file).size > 50000, file);
   assert.deepEqual(files.map((f) => f.slice(5)).sort(), fs.readdirSync(dir + "spin").sort());
-  for (const d of [["AirPods", "buds", "inzoneLeft"], ["Magic Keyboard", "keyboard"], ["Xbox Wireless Controller", "gamepad"], ["Unknown", "other"], ["x", "constructor"]])
+  for (const d of [["AirPods", "buds"], ["Magic Keyboard", "keyboard"], ["Xbox Wireless Controller", "gamepad"], ["Unknown", "other"], ["x", "constructor"]])
     assert.equal(deviceSpinFor(...d), null, d[0]);
 });
 
