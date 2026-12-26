@@ -231,7 +231,6 @@ function renderDevices() {
   const prefs = state.settings.batteryWidget || {};
   const { muted = {}, artwork = {} } = state.settings.bluetooth;
   const removed = prefs.removed || {};
-  $("battSmall").value = prefs.small || "ios";
   $("battPods").checked = prefs.nearbyPods === true;
   $("removedBox").hidden = !Object.keys(removed).length;
   $("removedList").replaceChildren(...Object.entries(removed).map(([id, name]) => {
@@ -328,10 +327,6 @@ function makeSortable(box, onDrop) {
   box.addEventListener("pointercancel", end);
 }
 
-$("battSmall").addEventListener("change", (e) => {
-  state.settings.batteryWidget = { ...(state.settings.batteryWidget || {}), small: e.target.value };
-  save({ batteryWidget: { small: e.target.value } }, "已套用");
-});
 $("battPods").addEventListener("change", (e) => {
   state.settings.batteryWidget = { ...(state.settings.batteryWidget || {}), nearbyPods: e.target.checked };
   save({ batteryWidget: { nearbyPods: e.target.checked } }, e.target.checked ? "會顯示附近的 AirPods" : "不顯示附近的 AirPods");

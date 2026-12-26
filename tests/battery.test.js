@@ -68,15 +68,11 @@ test("small and medium never show more than four devices; only large shows more"
   assert.deepEqual(["s", "m", "l"].map(shown), [4, 4, 6]);
 });
 
-test("percentage and list layouts keep their existing charging indicators", () => {
+test("every size keeps one fixed look with its charging indicators", () => {
   const { render, store } = setup([{ name: "MX Master 3S", battery: 90, charging: true }]);
-  for (const style of ["one", "arcs4"]) {
-    store.batteryPrefs.small = style;
-    const html = render({});
-    assert.match(html, /class="bbolt"/);
-    assert.match(html, /90%<\/span>/);
-    assert.doesNotMatch(html, /undefined/);
-  }
+  const html = render({});
+  store.batteryPrefs.small = "one"; // 以前選過的樣式不再有作用
+  assert.equal(render({}).replace(/bm\d+/g, ""), html.replace(/bm\d+/g, ""));
   assert.match(render({}, "m"), /class="bbig">90%/);
   assert.match(render({}, "l"), /bglyph charging/);
 });
